@@ -211,6 +211,15 @@ function fitChainedCaption(direction, road, measureName) {
   }
   return fitted;
 }
+// The styled lines of one source array for the lane and detail options. The same array comes back for the plain and the
+// handover build, so mapsec.js reuses its prepared display lines (28 Nov).
+const styledSource = new WeakMap();
+function styledLines(allLines, mopt) {
+  const key = (mopt.lanes === false) + ',' + (mopt.details !== false), m = styledSource.get(allLines) || new Map();
+  styledSource.set(allLines, m);
+  if (!m.has(key)) m.set(key, allLines.filter(L => L.fl & 1024 ? mopt.lanes !== false : L.fl & 512 ? mopt.lanes === false : L.fl & 256 ? mopt.details !== false : true));
+  return m.get(key);
+}
 export function buildRoute(gpx, allLines, opt) {
   const navigationPolicy=opt.navigationPolicy ?? 'legacy';
   if(!['legacy','junction-evidence-v1'].includes(navigationPolicy))throw new RangeError('Unknown navigation policy');
@@ -425,8 +434,7 @@ export function buildRoute(gpx, allLines, opt) {
   if (mopt.water) mopt.water = (opt.water || []).filter(a => nearRoute({ pts: a[0] }));
   if (mopt.rails) mopt.rails = (opt.rails || []).filter(pts => nearRoute({ pts }));
   const map = mopt.styled                                       // patched firmware: styled polylines and areas (patch v1)
-    ? buildStyledSection(sections, { lines: allLines.filter(L =>      // options: real carriageways (lanes), detail ways (details)
-        L.fl & 1024 ? mopt.lanes !== false : L.fl & 512 ? mopt.lanes === false : L.fl & 256 ? mopt.details !== false : true), areas: (opt.areas || []),
+    ? buildStyledSection(sections, { lines: styledLines(allLines, mopt), areas: (opt.areas || []),      // options: real carriageways (lanes), detail ways (details)
         green: (opt.green || []), water: (opt.water || []),
         rails: (opt.rails || []), trams: (opt.trams || []), wlines: (opt.wlines || []),
         signals: (opt.signals || []), stops: (opt.stops || []), landmarks: (opt.landmarks || []), opt: mopt,

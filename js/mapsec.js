@@ -414,12 +414,24 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
       got.push(q); out.push(sentry(styleOf(cls), [p, p])); } }
   return out;
 }
+// Prepared display lines of one source (plan T3, 28 Nov): the plain and the handover build of a route pass the same source
+// arrays and the same frame, so the second build reuses them. The frame is compared by value (frame() makes a new object).
+const PREPARED = new WeakMap();   // source lines array -> {key, rails, trams, wlines, parts}
+function preparedDisplay(data, F) {
+  const src = data.lines || [], key = JSON.stringify([F.m(0, 1), F.m(1, 0)]), hit = PREPARED.get(src);
+  if (hit && hit.key === key && hit.rails === data.rails && hit.trams === data.trams && hit.wlines === data.wlines) return hit.parts;
+  const parts = { lines: prepareDisplayLines(src, F),
+    rails: prepareDisplayLines((data.rails || []).map(pts => ({pts, fl: pts.fl || 0})), F),
+    trams: prepareDisplayLines((data.trams || []).map(pts => ({pts, fl: pts.fl || 0})), F),
+    wlines: prepareDisplayLines((data.wlines || []).map(pts => ({pts})), F) };
+  PREPARED.set(src, { key, rails: data.rails, trams: data.trams, wlines: data.wlines, parts });
+  return parts;
+}
 export function buildStyledSection(sections, data, F) {
   const toM = rs => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F) });
-  const D = { ...data, lines: prepareDisplayLines(data.lines || [], F),
-    displayRails: prepareDisplayLines((data.rails || []).map(pts => ({pts, fl: pts.fl || 0})), F),
-    displayTrams: prepareDisplayLines((data.trams || []).map(pts => ({pts, fl: pts.fl || 0})), F),
-    displayWlines: prepareDisplayLines((data.wlines || []).map(pts => ({pts})), F), areas: (data.areas || []).map(toM), green: (data.green || []).map(toM), water: (data.water || []).map(toM) };
+  const P = preparedDisplay(data, F);
+  const D = { ...data, lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
+    areas: (data.areas || []).map(toM), green: (data.green || []).map(toM), water: (data.water || []).map(toM) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
   D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(D.lines.map(L => ({...L, cls: lineClass(L)})), F, (...q) => routeCor.near(...q), data.routeNames || new Set(), data.landmarks || []);
