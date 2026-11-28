@@ -22,8 +22,8 @@ static unsigned failed_projection, labels, label_mode, probe_far;
 int host_proj_zoom = 15, host_proj_rot = 1; float host_map_head = 30.0f;
 static pt_t input_anchors[256];
 static int32_t input_names[256][64];
-static unsigned accepted[12];
-static int accepted_boxes[12][4];
+static unsigned accepted[24];
+static int accepted_boxes[24][4];
 static unsigned long long label_trace = 1469598103934665603ULL;   /* placed labels: x, y and the entry */
 static uint64_t trace=1469598103934665603ULL, visible_trace=1469598103934665603ULL;
 static unsigned visible_draws, first_frame_callbacks;
@@ -33,7 +33,7 @@ uint32_t host_clock(void) {clock_now+=clock_step;return clock_now;}   /* microse
 void host_text(int x,int y,const char *t,uint16_t col) {
   (void)col;
   if(x==6 && y==24) {snprintf(map_text,sizeof map_text,"%s",t);return;}
-  unsigned slot=labels%12;
+  unsigned slot=labels%24;
   unsigned nc=0;
   for(const unsigned char *q=(const unsigned char *)t;*q;q++) if((*q&0xc0)!=0x80) nc++;
   for(unsigned i=0;i<host_cnt;i++) if((const char *)host_ents[i].pts==t) {accepted[slot]=i;break;}
@@ -43,6 +43,31 @@ void host_text(int x,int y,const char *t,uint16_t col) {
   accepted_boxes[slot][2]=x+(int)nc*7+7;accepted_boxes[slot][3]=y+19;
   labels++;
 }
+/* Turned labels: map.c draws the glyphs of a turned label itself, through FW_LABEL_FONT and FW_CANVAS_BUF.
+ * host_label_turned is called once for each admitted turned label; it only counts the label. */
+void host_label_turned(int x, int y, int c, int s, uint16_t col) {
+  (void)x; (void)y; (void)c; (void)s; (void)col;
+  labels++;
+}
+static struct {int lat, lon, dlat, dlon;} turn_in[16];
+static unsigned turn_mode;     /* turn_json case: lat/lon in map units, dlat/dlon signed step bytes */
+#ifdef FW_HOST_FONT
+/* Host label font: one glyph 'L', box 3x5, 1 bpp, adv 4, ofs 0,0. Rows packed MSB first, no padding:
+ * 100 100 100 100 111 -> 0x92 0x4E. Layout as LVGL v8 lv_font_t (fw.h). */
+static _Bool host_L_dsc(const lv_font_t *f, lv_font_glyph_dsc_t *d, uint32_t letter, uint32_t next) {
+  (void)f; (void)next;
+  if (letter != 'L') return 0;
+  d->adv_w = 4; d->box_w = 3; d->box_h = 5; d->ofs_x = 0; d->ofs_y = 0; d->bpp = 1;
+  return 1;
+}
+static const uint8_t *host_L_bitmap(const lv_font_t *f, uint32_t letter) {
+  static const uint8_t bits[2] = {0x92, 0x4E};
+  (void)f; (void)letter;
+  return bits;
+}
+static lv_font_t host_L_font = {host_L_dsc, host_L_bitmap, 5, 0};
+void *host_label_font = &host_L_font;
+#endif
 static void hash(unsigned v) {trace=(trace^v)*1099511628211ULL;}
 /* cc27 cases: entry i has lat = 1000 * (i + 1) semicircles, so the projection knows the entry of each pass. */
 static unsigned entry_mode, seen_ops[64][40], seen_n[64], fills_seen;
@@ -157,6 +182,14 @@ int main(int argc, char **argv) {
       for(unsigned j=0;j<strlen(hex)/2;j++){unsigned b;require(sscanf(hex+2*j,"%2x",&b)==1,"hex input");((char *)input_names[i])[j]=b;}
     }
   }
+  else if (!strcmp(which,"turn_json")) {                /* n, then n lines: lat lon dlat dlon (text is always "L") */
+    turn_mode = 1; label_mode = 0;
+    require(scanf("%u",&n)==1 && n<=16,"turn input");
+    for (unsigned i=0;i<n;i++) {
+      require(scanf("%d%d%d%d",&turn_in[i].lat,&turn_in[i].lon,&turn_in[i].dlat,&turn_in[i].dlon)==4
+              && turn_in[i].dlat>=-128 && turn_in[i].dlat<=127 && turn_in[i].dlon>=-128 && turn_in[i].dlon<=127,"turn input");
+    }
+  }
   else if (!strcmp(which,"styles")) {n = 16*5*4; frames = 3;}
   else if (!strcmp(which,"oom")) {n = 2; fail_alloc = 1;}
   else if (!strcmp(which,"dense1201")) n = 1201;
@@ -203,6 +236,11 @@ int main(int argc, char **argv) {
     if (!strncmp(which,"main_",5)) style = 5 | (2<<4) | (which[5]=='f' ? 0x800u : 0);
     if (!strncmp(which,"labels",6)) style=12;
     host_ents[i] = (ent_t){i,style,4000,-4000,4,shape};
+  }
+  if (turn_mode) for (unsigned i=0;i<n;i++) {          /* style bits 16-23 dlat, 24-31 dlon, class 12 */
+    static int32_t turn_names[2]={0x004C,0};          /* 'L' */
+    host_ents[i]=(ent_t){i,12u|((uint32_t)(uint8_t)turn_in[i].dlat<<16)|((uint32_t)(uint8_t)turn_in[i].dlon<<24),
+                         turn_in[i].lat,turn_in[i].lon,1,turn_names};
   }
   if (!strncmp(which,"labels",6)) {
     static int32_t names[2]={0x0041,0};
@@ -257,6 +295,17 @@ int main(int argc, char **argv) {
     cc_iter(project);
     if (frame==0) first_frame_callbacks=callbacks;
     if (!strcmp(which,"slow")) clock_step=0;                    /* frame 2: a fast clock */
+  }
+  if (turn_mode) {                                    /* turn_json: placed count and every nonzero canvas pixel */
+    printf("{\"labels\":%u,\"pixels\":[", labels);
+    unsigned k = 0;
+    for (unsigned y=0;y<host_h;y++) for (unsigned x=0;x<host_w;x++) if (host_buf[y*host_w+x])
+      printf("%s[%u,%u,%u]", k++ ? "," : "", x, y, host_buf[y*host_w+x]);
+    printf("]}\n");
+    require(guarded[0]==0xbeef && guarded[pixels+1]==0xbeef, "guard changed");
+    free(host_ents); free(guarded);
+    require(!held && !live_bytes,"leaked renderer state");
+    return 0;
   }
   if(!strncmp(which,"hole",4)) for(unsigned y=0;y<host_h;y++) for(unsigned x=0;x<host_w;x++) {
     unsigned expected=x>=10 && x<60 && y>=10 && y<60 && !(x>=20 && x<40 && y>=23 && y<43);

@@ -327,11 +327,11 @@ function lineClass(L) {
 const lvOf = fl => { const v = (fl >> 2) & 7; return v && v !== 2 ? v : fl & 1 ? 3 : fl & 2 ? 1 : 2; };
 const styleOf = (cls, fl = 0) => cls | (lvOf(fl) << 4) | (fl & 1 ? 0x80 : 0) | (fl & 2 ? 0x100 : 0) | (fl & 64 ? 0x200 : 0) | (fl & 128 ? 0x800 : 0);   // bit 11: far from the route (A2: thinner, lighter)
 const FAR = 150, FAR_MAJ = 300, DOT_R = 300;   // A2 from FAR m; main roads from FAR_MAJ (25 Nov: one boundary with the 300 m reach of the other classes)
-function lentry(c, name) {                               // the map font has ASCII only
+function lentry(c, name, dir = [0, 0]) {                 // the map font has ASCII only; style bits 16-31: turned direction (dlat, dlon), 0 = upright
   const b = [...new TextEncoder().encode(labelName(name))];
   b.push(0); while (b.length % 8) b.push(0);
   const dv = new DataView(new Uint8Array(b).buffer), v = []; for (let i = 0; i < b.length; i += 4) v.push(dv.getInt32(i, true));
-  return [...fu(2, S.LABEL | (2 << 4)), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
+  return [...fu(2, (S.LABEL | (2 << 4) | ((dir[0] & 0xff) << 16) | ((dir[1] & 0xff) << 24)) >>> 0), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
 }
 // cc27 block switches (firmware/common/types.h): the last entry of each block, class 15, no points, lat = 0x7F434346 (above
 // 2^30: never a latitude), lon = the flags (F_OWN 1, F_TEXT 2, legacy strip flag 4). cc26 and the stock code skip it.
@@ -406,7 +406,7 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
   for (const [st, rs] of groups) for (const r of chainRuns(rs, q => sc(q[0]) + ',' + sc(q[1]), MAXPTS))
     for (let s = 0; s < r.length - 1; s += MAXPTS - 1) out.push(sentry(st, r.slice(s, s + MAXPTS)));
   // The same source anchor and priority survive adjacent block windows.
-  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q))) out.push(lentry(l.q, l.name));
+  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q))) out.push(lentry(l.q, l.name, l.dir));
   // one dot per junction or stop: OSM has a signal node per approach and a stop node per platform
   for (const [cls, list, gap] of [[S.SIG, data.signals, 30], [S.STOP, data.stops, 60]]) { const got = [];
     for (const p of list || []) { const q = F.m(p[0], p[1]);

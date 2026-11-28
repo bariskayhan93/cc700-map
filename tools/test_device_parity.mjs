@@ -9,13 +9,14 @@ import {execFileSync} from 'node:child_process';
 import {scanlineSpans} from '../js/device_draw.js';
 import {placeLabels} from '../js/map_labels.js';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const source=process.env.CC700_PATCH_SRC ? path.dirname(process.env.CC700_PATCH_SRC) : path.resolve(root,'../cc700-backup/patch/src');
-const available=fs.existsSync(path.join(source,'map.c'));
+const mapSrc=process.env.CC700_PATCH_SRC || path.resolve(root,'firmware/mapdraw/map.c');
+const source=path.dirname(mapSrc);
+const available=fs.existsSync(mapSrc);
 let dir,exe;
 function native(mode,input) {
  if(!exe) {
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'cc700-parity-'));exe=path.join(dir,'renderer');
-  execFileSync('cc',['-std=c11','-O1','-g','-DHOST','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-I',source,path.join(root,'tools/renderer_host.c'),path.join(source,'map.c'),'-o',exe],{stdio:'pipe'});
+  execFileSync('cc',['-std=c11','-O1','-g','-DHOST','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer','-I',source,'-I',path.join(root,'firmware/common'),'-I',path.join(root,'firmware/raster'),'-I',path.join(root,'firmware/mapdraw'),path.join(root,'tools/renderer_host.c'),mapSrc,path.join(root,'firmware/raster/raster.c'),path.join(root,'firmware/mapdraw/proj.c'),'-o',exe],{stdio:'pipe'});
  }
  return JSON.parse(execFileSync(exe,[mode],{input,encoding:'utf8'}));
 }
@@ -36,7 +37,7 @@ test('v19 preview scanlines match actual C raster fill across clipping winding h
   assert.equal(actual.mask,[...mask].join(''));
  }
 });
-test('v19 preview placement matches actual C UTF8 bounds halos HUD collisions and twelve label cap',{skip},()=>{
+test('v19 preview placement matches actual C UTF8 bounds halos HUD collisions and 24 label cap',{skip},()=>{
  for(let k=0;k<25;k++) {
   const labels=Array.from({length:100},(_,id)=>({id,label:(id%5?'Road':'Straße🛞').repeat(1+rand(3)),points:[[rand(300)-30,rand(300)-20]]}));
   const input=labels.map(l=>`${l.points[0].join(' ')} ${Buffer.from(l.label).toString('hex')}`).join('\n');

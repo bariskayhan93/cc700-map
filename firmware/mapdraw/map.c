@@ -100,26 +100,29 @@ static void dash(const pt_t *p, uint32_t n, uint16_t col, int w, uint8_t opa, in
 }
 // Placement and collision rules execute identically in HOST and target builds.
 typedef struct { int16_t x0,y0,x1,y1; } label_box_t;
-typedef struct { label_box_t boxes[12]; uint8_t count; } label_state_t;
+typedef struct { label_box_t boxes[24]; uint8_t count; proj_cb_t cb; const proj_t *P; } label_state_t;   // cb, P: set by draw_names
 #ifdef HOST
 void host_text(int, int, const char *, uint16_t);
+void host_label_turned(int, int, int, int, uint16_t);
 #endif
-static void text(pt_t p, uint32_t i, uint16_t col, label_state_t *state) {
-  if (state->count >= 12 || (uint32_t)i >= FW_BLK_CNT) return;
+static int label_add(label_state_t *s, label_box_t b) {   // 0 on overlap; else the box is kept
+  for (unsigned j = 0; j < s->count; j++) { label_box_t o = s->boxes[j]; if (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0) return 0; }
+  s->boxes[s->count++] = b; return 1;
+}
+static int turned(pt_t p, const ent_t *e, const char *t, uint32_t nb, uint16_t col, label_state_t *s, int dlat, int dlon);
+static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, label_state_t *state) {
+  if (state->count >= 24 || (uint32_t)i >= FW_BLK_CNT) return;
   const ent_t *e=&FW_BLK_ENTS[i]; const char *t=(const char *)e->pts;
   uint32_t max=e->cnt*8, nb=0,nc=0;
   if (!t || !max) return;
   while(nb<max && t[nb]) {if((t[nb]&0xc0)!=0x80) nc++;nb++;}
   if(nb>=max || !nc || nc>56) return; // wider than the native canvas
+  int dlat=(int8_t)(e->style>>16), dlon=(int8_t)(e->style>>24);
+  if((dlat||dlon) && turned(p,e,t,nb,col,state,dlat,dlon)) return;   // turned: admitted (drawn or skipped); else upright
   int w=nc*7+4,x=p.x-w/2,y=p.y-8;
   if(x<1 || x+w>FW_CANVAS_W-1 || y<1 || y+16>FW_CANVAS_H-1) return;
   if(x<90 && y+16>FW_CANVAS_H-100) return;
-  label_box_t box={x-3,y-3,x+w+3,y+19};
-  for(unsigned j=0;j<state->count;j++) {
-    label_box_t b=state->boxes[j];
-    if(box.x0<b.x1 && box.x1>b.x0 && box.y0<b.y1 && box.y1>b.y0) return;
-  }
-  state->boxes[state->count++]=box;
+  if (!label_add(state, (label_box_t){x-3,y-3,x+w+3,y+19})) return;
 #ifdef HOST
   host_text(x,y,t,col);
 #else
@@ -202,6 +205,70 @@ static int probe(proj_cb_t cb, int32_t lat, int32_t lon, int16_t *x, int16_t *y)
   ok = d->dash_gap; *x = (int16_t)d->color; *y = d->width;
   d->dash_gap = 0; d->color = oc; d->width = ow;
   return ok;
+}
+// Turned label (style bits 16-23 dlat, 24-31 dlon, signed; 100 = 29.8 m): glyphs read along the screen vector anchor -> end.
+// turned() returns 1 when admitted (drawn, or skipped by canvas or collision) and 0 for the upright fallback.
+static const lv_font_t *label_font(void) {
+#ifdef HOST
+  return (const lv_font_t *)host_label_font;
+#else
+  return 0;                                  // device font layout: to confirm on the unit; upright until then
+#endif
+}
+static int proj_pt(label_state_t *s, int32_t lat, int32_t lon, pt_t *q) {
+  if (s->P) { float x, y; proj_xy(s->P, lat, lon, &x, &y); q->x = rnd(x); q->y = rnd(y); return 1; }
+  return probe(s->cb, lat, lon, &q->x, &q->y);
+}
+static uint32_t u8(const char *t, uint32_t nb, uint32_t *k) {   // one UTF-8 code point at *k
+  uint32_t c = (uint8_t)t[(*k)++];
+  int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+  if (n) c &= 0x3Fu >> n;
+  while (n-- && *k < nb) c = (c << 6) | ((uint8_t)t[(*k)++] & 0x3Fu);
+  return c;
+}
+static void put(int x, int y, uint16_t col) { FW_CANVAS_BUF[y * FW_CANVAS_W + x] = col; }
+// Glyphs along (c, s) / 256 from p. mode 0: ink extent into *bx, 0 if a glyph is not admitted; mode 1: white on the
+// 4 neighbours of each ink pixel; mode 2: col on each ink pixel. Rows packed, no padding; ink = top bit of the pixel field.
+static int glyphs(const lv_font_t *f, const char *t, uint32_t nb, int c, int s, pt_t p, int mode, uint16_t col, label_box_t *bx) {
+  uint32_t k = 0; int pen = 0;
+  if (mode == 0) { bx->x0 = bx->y0 = 32767; bx->x1 = bx->y1 = -32768; }
+  while (k < nb) {
+    lv_font_glyph_dsc_t d; uint32_t cp = u8(t, nb, &k);
+    if (!f->get_glyph_dsc(f, &d, cp, 0)) return 0;
+    if (mode == 0 && d.bpp != 1 && d.bpp != 2 && d.bpp != 4 && d.bpp != 8) return 0;
+    const uint8_t *bm = f->get_glyph_bitmap(f, cp);
+    int gy0 = f->line_height - f->base_line - d.box_h - d.ofs_y;
+    for (int r = 0; r < d.box_h; r++) for (int q = 0; q < d.box_w; q++) {
+      uint32_t bit = (uint32_t)(r * d.box_w + q) * d.bpp;
+      if (!(bm[bit >> 3] & (0x80u >> (bit & 7)))) continue;
+      int gx = pen + d.ofs_x + q, gy = gy0 + r;
+      int X = p.x + ((gx * c - gy * s) >> 8), Y = p.y + ((gx * s + gy * c) >> 8);
+      if (mode == 0) { if (X < bx->x0) bx->x0 = X; if (X > bx->x1) bx->x1 = X; if (Y < bx->y0) bx->y0 = Y; if (Y > bx->y1) bx->y1 = Y; }
+      else if (mode == 1) for (int k = 0; k < 4; k++) put(X + (k == 0 ? -1 : k == 1 ? 1 : 0), Y + (k == 2 ? -1 : k == 3 ? 1 : 0), 0xFFFF);
+      else put(X, Y, col);
+    }
+    pen += FW_ADV_PX(d.adv_w);
+  }
+  return 1;
+}
+static int turned(pt_t p, const ent_t *e, const char *t, uint32_t nb, uint16_t col, label_state_t *s, int dlat, int dlon) {
+  const lv_font_t *f = label_font(); pt_t q; label_box_t b;
+  if (!f || !proj_pt(s, e->lat + dlat * 32, e->lon + dlon * 32, &q)) return 0;
+  int dx = q.x - p.x, dy = q.y - p.y, L = (int)rs_isqrt((uint32_t)(dx * dx + dy * dy));
+  if (L < 4) return 0;
+  if (dx < 0 || (dx == 0 && dy > 0)) { dx = -dx; dy = -dy; }   // heading-up map: flip on the screen vector
+  int c = dx * 256 / L, sn = dy * 256 / L;
+  if (!col) col = 1;                                            // RGB565 0 is the unpainted canvas; 1 looks black
+  if (!glyphs(f, t, nb, c, sn, p, 0, col, &b)) return 0;
+  if (b.x0 > b.x1) return 1;                                    // no ink
+  b.x0 -= 4; b.y0 -= 4; b.x1 += 5; b.y1 += 5;                   // halo 1 px, margin 3 px
+  if (b.x0 < 0 || b.y0 < 0 || b.x1 > FW_CANVAS_W || b.y1 > FW_CANVAS_H) return 1;
+  if (!label_add(s, b)) return 1;
+  for (int m = 1; m <= 2; m++) glyphs(f, t, nb, c, sn, p, m, col, 0);   // all halo, then all colour
+#ifdef HOST
+  host_label_turned(p.x, p.y, c, sn, col);
+#endif
+  return 1;
 }
 // Reference: an entry the stock projection reaches; then the canvas centre from it; 9 probes around the centre at
 // irregular steps (other pixel fractions). 0 = no own projection in this frame (the stock path draws it).
@@ -336,11 +403,10 @@ static void draw_stops(proj_cb_t cb, const ent_t *E, const entry_range_t *r, uin
   }
 }
 // Pass 8: street names: anchor only, text from the entry.
-static void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
-  label_state_t labels; labels.count = 0;
+static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
+  label_state_t labels; labels.count = 0; labels.cb = cb; labels.P = P;
   for (uint32_t i = r->first; i < r->end; i++, COUNT_ENTRY()) if ((E[i].style & 15) == C_LABEL) {
-    if (P) { float x, y; proj_xy(P, E[i].lat, E[i].lon, &x, &y); pt_t q = { rnd(x), rnd(y) }; text(q, i, fw_color_hex(OPS[23].rgb), &labels); continue; }
-    pt_t q; if (probe(cb, E[i].lat, E[i].lon, &q.x, &q.y)) text(q, i, fw_color_hex(OPS[23].rgb), &labels);
+    pt_t q; if (proj_pt(&labels, E[i].lat, E[i].lon, &q)) text(q, i, fw_color_hex(OPS[23].rgb), &labels);   // P: proj_xy; else probe
   }
 }
 // Far map (23 Nov, firmware/wayback/wb_far.c): drawn first, under the detail map, before the block lock.
