@@ -214,6 +214,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
   const cells = new Set(), lines = new Map(), areas = new Map(), water = new Map(), rails = new Map(), green = new Map(), trams = new Map(), wlines = new Map(); let n = 0;
   const signals = new Map(), stops = new Map(), landmarks = new Map(), navigationCells = [], legacyLines = new Set(), navigationLines = new Map();
+  const timing = { serverMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
   // Preserve the baseline mandatory cells (and their native-navigation input).
   // Interpolated samples and outer cells supply optional display context only.
   for (const [la, lo] of track) for (const a of [la - REACH, la + REACH]) for (const o of [lo - REACH * 1.6, lo + REACH * 1.6]) cells.add(Math.floor(a / DLAT) + ',' + Math.floor(o / DLON));
@@ -230,10 +231,10 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   }
   for (const key of cells) {
     onProgress?.(n++, cells.size);
-    let cell = await store.get(key);
+    let cell = await timed('cacheMs', store.get(key));
     if(!cell && !required.has(key) && navigator.onLine === false){coverage.missingCells++;continue;}
     if (!cell || cell.v !== CELL_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false)) try {
-      const [r, c] = key.split(',').map(Number); cell = { t: Date.now(), v: CELL_V, ...buildCell(await overpass(r, c), r, c) }; await store.put(key, cell);
+      const [r, c] = key.split(',').map(Number); cell = { t: Date.now(), v: CELL_V, ...buildCell(await timed('serverMs', overpass(r, c)), r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++;
     } catch (e) { if (!cell) {if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + e.message + '). Für eine neue Region ist Internet nötig.');} }   // old cell: still good
     navigationCells.push({ key, source: cell.navigationSource });
     for (const [id, kind, name, f, fl] of cell.lines) if (!lines.has(id)) {
@@ -248,14 +249,14 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     for (const [id, rings] of cell.green || []) if (!green.has(id)) green.set(id, rings.map(unflat));
     for (const [id, f, fl] of cell.trams || []) if (!trams.has(id)) trams.set(id, Object.assign(unflat(f), { fl: fl || 0 }));
     for (const [id, f] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, unflat(f));
-    let nc = await store.get('n' + key);                // nodes: optional, a failed load only drops the dots and landmarks
+    let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
     if (navigator.onLine !== false && (!nc || !(nc.v >= NODES_V) || Date.now() - nc.t > MAX_AGE)) try {
-      const [r, c] = key.split(',').map(Number), els = await overpassNodes(r, c), node = e => e.type === undefined || e.type === 'node';
+      const [r, c] = key.split(',').map(Number), els = await timed('serverMs', overpassNodes(r, c)), node = e => e.type === undefined || e.type === 'node';
       nc = { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
         stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
         lm: els.map(e => [e, landmarkType(e.tags)]).filter(([e, k]) => k && Number.isFinite(e.lat ?? e.center?.lat))
           .map(([e, k]) => [(e.type || 'node')[0] + e.id, e.lat ?? e.center.lat, e.lon ?? e.center.lon, k, e.tags.name || '']) };
-      await store.put('n' + key, nc);
+      await timed('cacheMs', store.put('n' + key, nc));
     } catch {}
     for (const [id, la, lo] of nc?.sig || []) signals.set(id, [la, lo]);
     for (const [id, la, lo] of nc?.stop || []) stops.set(id, [la, lo]);
@@ -275,7 +276,8 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   };
   recoverSurface(lines,navigationSource);
   recoverSurface(navigationLines,mergeNavigationSources(navigationCells.filter(c=>required.has(c.key))));
-  return { coverage, navigationSource, navigationLines:[...navigationLines.values()], lines: [...lines.values()], areas: [...areas.values()], water: [...water.values()], rails: [...rails.values()],
+  timing.cells = cells.size;
+  return { coverage, timing, navigationSource, navigationLines:[...navigationLines.values()], lines: [...lines.values()], areas: [...areas.values()], water: [...water.values()], rails: [...rails.values()],
     green: [...green.values()], trams: [...trams.values()], wlines: [...wlines.values()], signals: [...signals.values()], stops: [...stops.values()],
     landmarks: [...landmarks.values()] };
 }

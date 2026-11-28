@@ -100,7 +100,7 @@ async function build() {
     const gpx = parseGPX(await file.text(), file.name);
     if (needsBuild) return;
     if (gpx.pts.length < 2) throw new Error('GPX ohne Trackpunkte');
-    const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines } =
+    const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, timing: osmTiming } =
       await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) say('sum', `Kartendaten ${i + 1}/${n} …`); }, undefined, {coverageMeters:styled?1000:0});
     if (needsBuild) return;
     const tOsm = performance.now();
@@ -121,6 +121,7 @@ async function build() {
     let r = buildRoute(gpx, lines, routeOpt({}));
     let model = readFile(r.file), check = verify(r, model, styled);
     if (check) throw new Error('Prüfung fehlgeschlagen: ' + check);
+    const tPlain = performance.now();
     // WP 6: the handover route (detail map near the route only, the far map owns areas and the transition); used only
     // when the file gets a far map
     let ho = null;
@@ -157,7 +158,7 @@ async function build() {
     built = { ...r, model, styled, speedKmh, name: `route_${id}.bin` };
     const s = t => ((t) / 1000).toFixed(1).replace('.', ',');
     const tEnd = performance.now(), timing = ` · Zeit ${s(tEnd - t0)} s (Karte laden ${s(tOsm - t0)}, Route ${s(tRoute - tOsm)}, Prüfung und Rückweg ${s(tEnd - tRoute)})`;
-    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute)}}));
+    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), plain: Math.round(tPlain - tOsm), handover: Math.round(tRoute - tPlain), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), serverMs: Math.round(osmTiming.serverMs), cacheMs: Math.round(osmTiming.cacheMs)}}));
     say('sum', `${gpx.name} → CC700 Route ${id} · ${(r.distance / 1000).toFixed(1)} km · ${(r.file.length / 1024).toFixed(0)} KB` +
       wayback + timing +
       (lines.length ? '' : ' · keine Straßendaten: ohne Karte und Straßennamen') +
