@@ -16,7 +16,19 @@ write what you saw, and ask the owner. Do not guess and do not "fix" by removing
 6. Area 2 limit: 18,404 B. Report the area 2 number of every image you build.
 7. One task = one commit. Message ends with `Co-Authored-By: <your model name>`.
 
-## State at handoff
+## Unit test on 28 Nov at 18:35 UTC
+
+The unit now runs the ordinary upright-label image from `ota_1`. Its SHA-256 is
+`0c94bd37f454783257876f2a9875d80fc46dbcd7c3eb30f668087b5d26f82596`. Area 2 uses 16,932 B.
+Flash readback passed. The 30 s serial capture shows one commanded reset and a boot from `0x440000`.
+The capture contains no crash or serial read error. The map display still needs a stationary check.
+The receipt and raw log are in `.local/cc27-pack/install-labels-20261128T183519Z/`.
+
+Restore firmware image `b7daecd5` with
+`caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-area2 --apply`.
+Get the owner's go before the restore.
+
+## State at handoff before the test
 
 - Unit: ota_1 = image b7daecd5 (area 2 16,908 B). Restore image of that unit state: `run_cc27.py restore-zoom` writes
   zoom image 2d03d449. Receipt: `.local/cc27-pack/install-area2-20261127T001000Z`.
