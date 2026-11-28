@@ -233,9 +233,16 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     onProgress?.(n++, cells.size);
     let cell = await timed('cacheMs', store.get(key));
     if(!cell && !required.has(key) && navigator.onLine === false){coverage.missingCells++;continue;}
-    if (!cell || cell.v !== CELL_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false)) try {
-      const [r, c] = key.split(',').map(Number); cell = { t: Date.now(), v: CELL_V, ...buildCell(await timed('serverMs', overpass(r, c)), r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++;
-    } catch (e) { if (!cell) {if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + e.message + '). Für eine neue Region ist Internet nötig.');} }   // old cell: still good
+    let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
+    const [r, c] = key.split(',').map(Number);
+    const waysDue = !cell || cell.v !== CELL_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false);
+    const nodesDue = navigator.onLine !== false && (!nc || !(nc.v >= NODES_V) || Date.now() - nc.t > MAX_AGE);
+    // the ways and nodes requests of one cell start together; each cell ends before the next one starts (at most two at a time)
+    const waysP = waysDue ? timed('serverMs', overpass(r, c)) : null, nodesP = nodesDue ? timed('serverMs', overpassNodes(r, c)) : null;
+    nodesP?.catch(() => {});                                              // a failed nodes request is ignored below
+    let waysErr = null;
+    if (waysP) try { cell = { t: Date.now(), v: CELL_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
+    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
     navigationCells.push({ key, source: cell.navigationSource });
     for (const [id, kind, name, f, fl] of cell.lines) if (!lines.has(id)) {
       const line={ kind, name, pts: unflat(f), fl: fl || 0 };
@@ -249,9 +256,8 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     for (const [id, rings] of cell.green || []) if (!green.has(id)) green.set(id, rings.map(unflat));
     for (const [id, f, fl] of cell.trams || []) if (!trams.has(id)) trams.set(id, Object.assign(unflat(f), { fl: fl || 0 }));
     for (const [id, f] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, unflat(f));
-    let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
-    if (navigator.onLine !== false && (!nc || !(nc.v >= NODES_V) || Date.now() - nc.t > MAX_AGE)) try {
-      const [r, c] = key.split(',').map(Number), els = await timed('serverMs', overpassNodes(r, c)), node = e => e.type === undefined || e.type === 'node';
+    if (nodesP) try {
+      const els = await nodesP, node = e => e.type === undefined || e.type === 'node';
       nc = { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
         stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
         lm: els.map(e => [e, landmarkType(e.tags)]).filter(([e, k]) => k && Number.isFinite(e.lat ?? e.center?.lat))
