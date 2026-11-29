@@ -1,18 +1,23 @@
 import {MAP_BUDGET} from './map_budget.js';
 // Map-space candidates are chosen once for a route, before block clipping.
-// Screen-space placement mirrors map.c v19; v18 retains its original eligibility.
+// Screen-space placement mirrors map.c (28 Nov: the 12 px stock font of the unit, exact widths); v18 retains its
+// original eligibility.
+// Widths in px of that font, one hex digit for each ASCII character 32..126. The base image holds them; tools/font_widths.py
+// checks this table against it and against the table of tools/renderer_host.c.
+const NAME_ADV='23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346';
+// The width rule of text() in map.c: 4 px and one advance for each character; any other character counts 6 px.
+const nameWidth=label=>[...label].reduce((w,ch)=>w+(ch.charCodeAt(0)-32<95?parseInt(NAME_ADV[ch.charCodeAt(0)-32],16):6),4);
 const ASCII = { ä:'ae', ö:'oe', ü:'ue', Ä:'Ae', Ö:'Oe', Ü:'Ue', ß:'ss', é:'e', è:'e', á:'a', à:'a' };
 export function labelName(name) {
   return String(name ?? '').replace(/[^\x20-\x7e]/gu, ch => ASCII[ch] ?? '')
     .replace(/([Ss])trasse\b/g, '$1tr.').trim().slice(0,23);
 }
 export function labelBox(label, x, y, width=240, height=256) {
-  const n=[...label].length;
-  if (!n || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-  const w=n*7+4, left=x-Math.trunc(w/2), top=y-8;
-  if (left<1 || left+w>width-1 || top<1 || top+16>height-1) return null;
-  if (left<90 && top+16>height-100) return null;
-  return [left,top,left+w,top+16];
+  if (![...label].length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+  const w=nameWidth(label), left=x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
+  if (left<1 || left+w>width-1 || top<1 || top+14>height-1) return null;
+  if (left<90 && top+14>height-100) return null;
+  return [left,top,left+w,top+14];
 }
 export function placeLabels(labels, collision=true) {
   const accepted=[], rectangles=[];
@@ -30,18 +35,28 @@ const compare=(a,b)=>a<b?-1:a>b?1:0;
 // cc27 (design 8.6): landmark labels. OSM amenity=drinking_water, amenity=place_of_worship + religion=christian,
 // shop=supermarket; the text is the OSM name, else the type word; labelName keeps 23 ASCII characters.
 export const LANDMARK_TEXT={water:'Trinkwasser',church:'Kirche',supermarket:'Supermarkt'};
-export function landmarkName(type,name) { return labelName(name || LANDMARK_TEXT[type] || ''); }
-const STEP=10, CLEAR=20, REACH=300, TOUCH=5;
+// Conveniences of a ride (28 Nov, the other POI types of js/osm.js): the text is the type word; the OSM name is not shown.
+const SUPPLY_TEXT={pharmacy:'Apotheke',bakery:'Bäckerei',bike:'Fahrradladen',repair:'Fahrradwerkstatt',wc:'WC',atm:'Geldautomat',station:'Bahnhof',view:'Aussicht',fuel:'Tankstelle',hospital:'Krankenhaus'};
+export function landmarkName(type,name) { return labelName(SUPPLY_TEXT[type] ?? (name || LANDMARK_TEXT[type] || '')); }
+// Kind of a name: bits 12-14 of the style of a label entry, as F_WATER, F_GREEN and F_POI in firmware/mapdraw/map.c. The
+// unit colours a name by its kind; NAME_COLOUR holds the same RGB values as name_rgb() there (street, water, green, POI).
+export const NAME_KIND={street:0,water:0x1000,green:0x2000,poi:0x4000};
+export const NAME_COLOUR=['#000000','#1f6fd0','#2a8f2a','#a52a2a'];
+export const nameKind=style=>style&NAME_KIND.water?1:style&NAME_KIND.green?2:style&NAME_KIND.poi?3:0;
+// Order of the names of a block, the smaller first (40 names, MAP_BUDGET.labelBytes).
+const ORDER={route:0,water:1,landmark:2,green:3,street:4,supply:5,path:6};
+const STEP=10, CLEAR=20, REACH=300, TOUCH=5, ROOM=60;   // ROOM: room to the edge that is enough for a name
 // Turned names (spec Part 1): [dlat, dlon] of one segment, signed bytes, the larger component 100, [0, 0] only for equal points.
 export function labelDirection(a,b) {
   const dy=(b[0]-a[0])*1e5, dx=(b[1]-a[1])*1e5, m=Math.max(Math.abs(dy),Math.abs(dx));
   const r=v=>Math.round(v*100/m)||0;
   return m ? [r(dy),r(dx)] : [0,0];
 }
-// The name position of one street line: the middle of its longest straight segment (two consecutive points) whose
-// points are 20 to 300 m from the route and 20 m or more from each junction (a vertex that another line shares).
-// Also whether the line touches the route (5 m or less): a street that the route uses or crosses. dir: that segment.
-function namePosition(pts,M,junction,near) {
+// The name position of one line: the middle of its longest stretch whose points are 20 to 300 m from the route and, for
+// a street, 20 m or more from each junction (a vertex that another line shares). A street needs a straight stretch (two
+// consecutive points); a water line, a path or a cycleway may bend. Also whether the line touches the route (5 m or less):
+// a line that the route uses or crosses. dir: the segment at that position.
+function namePosition(pts,M,junction,near,straight) {
   const J=M.filter((m,i)=>junction(pts[i])), lengths=[0];
   for(let i=1;i<M.length;i++) lengths.push(lengths.at(-1)+Math.hypot(M[i][0]-M[i-1][0],M[i][1]-M[i-1][1]));
   const at=d=>{let i=1;while(i<M.length-1 && lengths[i]<d)i++;const t=(d-lengths[i-1])/(lengths[i]-lengths[i-1] || 1);
@@ -52,23 +67,57 @@ function namePosition(pts,M,junction,near) {
     const s=at(Math.min(d,length)),r=near(...s.m,REACH)[0],j=J.length?Math.min(...J.map(p=>Math.hypot(p[0]-s.m[0],p[1]-s.m[1]))):Infinity;
     if(r<=TOUCH)touch=true;
     const ok=r>=CLEAR && r<=REACH && j>=CLEAR;
-    if(ok && start && prev===s.i) start.b=d; else start=ok?{a:d,b:d}:null;
+    if(ok && start && (!straight || prev===s.i)) start.b=d; else start=ok?{a:d,b:d}:null;
     prev=ok?s.i:null;
     if(start && (!best || start.b-start.a>best.b-best.a)) best={...start};
   }
   const mid=best&&at((best.a+best.b)/2);
   return {touch,length,pos:mid||null,dir:mid?labelDirection(pts[mid.i-1],pts[mid.i]):null};
 }
-// Candidates of a route, chosen once before block clipping. Order: streets that the route uses or crosses (route names
-// or touching lines), then landmarks, then other streets by class and length; one candidate for each line.
-export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),landmarks=[]) {
+// A point is in a ring of [x, y] in metres (even-odd rule; as inside() in osm.js).
+const inRing=(x,y,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[j][1]>y)!==(r[i][1]>y) && x<(r[i][0]-r[j][0])*(y-r[j][1])/(r[i][1]-r[j][1])+r[j][0])c=!c;return c;};
+// The distance of a point to the edges of rings (closed: the last point joins the first); stops below stop.
+function toEdge(x,y,rings,stop) {
+  let e=Infinity;
+  for(const r of rings)for(let i=0;i<r.length;i++) {
+    const a=r[i],b=r[(i+1)%r.length],dx=b[0]-a[0],dy=b[1]-a[1];
+    if(x<Math.min(a[0],b[0])-e || x>Math.max(a[0],b[0])+e || y<Math.min(a[1],b[1])-e || y>Math.max(a[1],b[1])+e)continue;
+    const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy || 1e-9)));
+    e=Math.min(e,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));
+    if(e<stop)return e;
+  }
+  return e;
+}
+// The name position of an area (wood, park, lake): a point inside it (not in a hole) with CLEAR m or more to its edge,
+// within REACH of the route; with ROOM m of room, else the most room there is, then the nearest to the route. Grid of
+// 10 m (20 m for areas from 200 m) over the part of the area's box within REACH of rbox. null: the area has no such point.
+function areaPosition(rings,box,rbox,near) {
+  const g=Math.min(box[2]-box[0],box[3]-box[1])<200?10:20, R=rbox || [box[0]-REACH,box[1]-REACH,box[2]+REACH,box[3]+REACH];
+  const x0=Math.max(box[0],R[0]-REACH), y0=Math.max(box[1],R[1]-REACH), x1=Math.min(box[2],R[2]+REACH), y1=Math.min(box[3],R[3]+REACH);
+  let best=null;
+  for(let y=Math.ceil(y0/g)*g;y<y1;y+=g)for(let x=Math.ceil(x0/g)*g;x<x1;x+=g) {
+    const d=near(x,y,REACH)[0];
+    if(d>REACH || !inRing(x,y,rings[0]) || rings.slice(1).some(h=>inRing(x,y,h)))continue;
+    const e=toEdge(x,y,rings,CLEAR);if(e<CLEAR)continue;
+    const room=Math.min(e,ROOM);
+    if(!best || room>best.room+1e-9 || Math.abs(room-best.room)<=1e-9 && d<best.d)best={x,y,d,room};
+  }
+  return best;
+}
+// Candidates of a route, chosen once before block clipping; one candidate for each line, landmark or area. Order (ORDER):
+// streets that the route uses or crosses (route names or touching lines); water (areas, then rivers); landmarks; green
+// areas; other streets by class and length; conveniences; paths and cycleways. Within an order: by class, then nearer to
+// the route (other streets: the longer first). kind: the kind bits of the name.
+// lines: { name, cls, pts }; cls 4 is a water line, 8 a path, 10 a cycleway. landmarks: { q, type, name } (osm.js).
+// areas: { m: [outer ring, holes...] in metres, box, name, cls, kind }. rbox: the box of the route in metres.
+export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),landmarks=[],areas=[],rbox=null) {
   const owner=new Map();
   lines.forEach((L,k)=>{for(const p of L.pts||[]){const key=p[0]+','+p[1],o=owner.get(key);if(o===undefined)owner.set(key,k);else if(o!==k)owner.set(key,-1);}});
   const junction=p=>owner.get(p[0]+','+p[1])===-1;
   const candidates=[];
   for (const L of lines) {
-    const name=labelName(L.name);
-    if (!name || L.cls<5 || L.cls>7 || L.pts?.length<2 || !L.pts?.every(p=>p.length>=2 && p.slice(0,2).every(Number.isFinite))) continue;
+    const name=labelName(L.name), cls=L.cls, group=cls===4?'water':cls===8 || cls===10?'path':cls>=5 && cls<=7?'street':null;
+    if (!name || !group || L.pts?.length<2 || !L.pts?.every(p=>p.length>=2 && p.slice(0,2).every(Number.isFinite))) continue;
     // Canonical endpoint makes anchors independent of way direction.
     let P=0;
     for(let i=0;i<L.pts.length && !P;i++) {
@@ -76,17 +125,25 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),landmar
       P=compare(a[0],b[0]) || compare(a[1],b[1]);
     }
     const pts=P>0?[...L.pts].reverse():L.pts, M=pts.map(p=>F.m(...p));
-    const {touch,length,pos,dir}=namePosition(pts,M,junction,near);
+    const {touch,length,pos,dir}=namePosition(pts,M,junction,near,group==='street');
     if(length<8 || !pos)continue;
-    const id=`${name}:${L.cls}:${Math.round(pos.q[0]*1e7)},${Math.round(pos.q[1]*1e7)}`;
-    candidates.push({name,cls:L.cls,d:near(...pos.m,REACH)[0],q:pos.q,m:pos.m,id,len:length,dir,priority:routeNames.has(L.name) || touch?0:2});
+    const id=`${name}:${cls}:${Math.round(pos.q[0]*1e7)},${Math.round(pos.q[1]*1e7)}`;
+    const route=routeNames.has(L.name) || touch;
+    const priority=group==='water'?ORDER.water:route?ORDER.route:group==='path'?ORDER.path:ORDER.street;
+    candidates.push({name,cls,d:near(...pos.m,REACH)[0],q:pos.q,m:pos.m,id,len:length,dir,priority,kind:group==='water'?NAME_KIND.water:NAME_KIND.street});
   }
   for (const k of landmarks) {
     const name=landmarkName(k.type,k.name), m=F.m(...k.q), d=near(...m,REACH)[0];
     if(!name || !(d<=REACH))continue;
-    candidates.push({name,cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:1});
+    candidates.push({name,cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
-  candidates.sort((a,b)=>a.priority-b.priority || a.cls-b.cls || (a.priority===2 ? b.len-a.len : a.d-b.d) || compare(a.id,b.id));
+  for (const a of areas) {
+    const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near);
+    if(!p)continue;
+    const q=F.g(p.x,p.y);
+    candidates.push({name,cls:a.cls,d:p.d,q,m:[p.x,p.y],id:`${name}:${a.cls}:${Math.round(q[0]*1e7)},${Math.round(q[1]*1e7)}`,len:0,dir:[0,0],priority:a.cls===3?ORDER.water:ORDER.green,kind:a.kind});
+  }
+  candidates.sort((a,b)=>a.priority-b.priority || a.cls-b.cls || (a.priority===ORDER.street ? b.len-a.len : a.d-b.d) || compare(a.id,b.id));
   const accepted=[],grid=new Map(),cell=450;
   for(const c of candidates) {
     const gx=Math.floor(c.m[0]/cell),gy=Math.floor(c.m[1]/cell);let conflict=false;

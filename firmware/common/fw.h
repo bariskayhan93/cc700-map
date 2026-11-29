@@ -21,12 +21,6 @@
 #define OP_AA     0x2000             /* cc28: smooth lines (block flag F_AA) */
 #define OP_RING   0x1000             /* WP 3 (24 Nov): K_FILL, then the 1 px plain outline on the same points (green 24, water 25) */
 #define OP_ANCHOR 23                 /* K_TEXT: cc_line returns pts[0] in color/width and sets dash_gap = 1 */
-typedef struct {uint16_t adv_w, box_w, box_h; int16_t ofs_x, ofs_y; uint8_t bpp;} lv_font_glyph_dsc_t;   /* LVGL v8 fields */
-typedef struct lv_font_t {                                    /* LVGL v8 lv_font_t: first four members */
-    _Bool (*get_glyph_dsc)(const struct lv_font_t *, lv_font_glyph_dsc_t *, uint32_t, uint32_t);
-    const uint8_t *(*get_glyph_bitmap)(const struct lv_font_t *, uint32_t);
-    int16_t line_height, base_line;
-} lv_font_t;
 
 #ifdef HOST                                                   // PC builds of the same code (tools/*_host.c)
 extern line_dsc_t host_dsc; extern void *host_canvas; extern uint16_t *host_buf; extern uint16_t host_w, host_h; extern uint32_t host_cnt; extern ent_t *host_ents;
@@ -49,8 +43,6 @@ extern int32_t host_file_cnt;
 extern uint8_t host_file_tab[], host_label_opa;
 extern uint16_t host_label_col;
 extern void *host_label_font; extern uint8_t host_label_align;
-#define FW_HOST_FONT 1                                        /* renderer_host.c defines host_label_font as the one-glyph stub */
-#define FW_ADV_PX(a) (a)                                      /* host stub: adv_w is in px */
 void host_km_overlay(int32_t, int32_t, int32_t, int32_t);
 extern float host_map_head;
 #define FW_LINE_DSC (&host_dsc)
@@ -114,7 +106,6 @@ extern int host_proj_zoom, host_proj_rot;
 #define FW_PROJ_ROT host_proj_rot
 #else
 // Map draw (v21 cc_iter and cc_line, firmware/mapdraw)
-#define FW_ADV_PX(a)  (((a) + 8) >> 4)                        // LVGL adv_w is in 1/16 px
 #define FW_LINE_DSC   ((line_dsc_t *)0x3c38a590)              // map line descriptor (PSRAM), set up in 0x4205bab4
 #define FW_CANVAS     (*(void *volatile *)0x3c38a5dc)         // map canvas object (volatile: stock state)
 #define FW_CANVAS_BUF (*(uint16_t **)0x3c38a5d8)              // its pixel buffer, w * h lv_color_t (lv_canvas_set_buffer 0x420dbacc)
@@ -144,6 +135,7 @@ extern int host_proj_zoom, host_proj_rot;
 #define FW_LABEL_ALIGN (*(volatile uint8_t *)(0x3c38a570 + 28))   // alignment, 3 = right
 #define FW_FONT_NUM   ((void *)0x3c2a54d8)                    // stock map font, line 20 (the remaining-distance number)
 #define FW_FONT_UNIT  ((void *)0x3c29188c)                    // stock map font, line 18 ("(km)")
+#define FW_NAME_FONT ((void *)0x3c2fb97c)                    // stock text font, line 14: the street names (28 Nov, upright; exact widths from its glyph records)
 #define fw_km_overlay ((void (*)(int32_t, int32_t, int32_t, int32_t))0x4205bf0c)   // stock remaining-distance overlay (left, total, bar_w, show_text)
 // v21 tables that the second code area reads from the base (no data in the second code area)
 #define FW_V21_OPS    0x3c1ddf40

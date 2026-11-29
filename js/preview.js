@@ -5,7 +5,7 @@ import { brg } from './geo.js';
 import { MAP_CLASS as C } from './mapsec.js';
 import { dashSegments, scanlineSpans } from './device_draw.js';
 import { rgb565, mapColor } from './map_style.js';
-import { placeLabels } from './map_labels.js';
+import { placeLabels, nameKind, NAME_COLOUR } from './map_labels.js';
 import { isBlockD, decodeBlockD } from './map_codec.js';
 import { readSections } from './wayback_embed.js';
 import { readFar, FAR } from './far_map.js';
@@ -214,14 +214,15 @@ function drawStyled(g, entries, project, study = false, corrected = false, water
 }
 
 function drawLabels(g, labels, collision = false) {
-  // Firmware font is not bundled in the web app; approximate its glyphs while retaining its box and halos.
+  // Firmware font is not bundled in the web app; approximate its 12 px glyphs while retaining its box and halos.
+  // The colour is that of the kind of the name (street, water, green, POI), as the unit draws it.
   g.font = '12px Arial, sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'top';
-  for (const { label, box: [left, top] } of placeLabels(labels, collision)) {
+  for (const { label, style, box: [left, top] } of placeLabels(labels, collision)) {
     g.fillStyle = rgb565('#ffffff');
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(label, left + dx, top + dy);
-    g.fillStyle = rgb565('#000000');
+    g.fillStyle = rgb565(NAME_COLOUR[nameKind(style)]);
     g.fillText(label, left, top);
   }
 }

@@ -3,7 +3,7 @@
 import { fu, fs, fb, u32le, sc, Bytes } from './pb.js';
 import { hav, frame, rdp, sub, offset, lineLen } from './geo.js';
 import { prepareDisplayLines, clipDisplayLine, chainRuns } from './map_geometry.js';
-import { labelName, prepareLabelCandidates, labelsForBlock } from './map_labels.js';
+import { labelName, prepareLabelCandidates, labelsForBlock, NAME_KIND } from './map_labels.js';
 import { canonicalEntries } from './map_order.js';
 import {estimateBlock,budgetFailures,transitionPeak,MAP_BUDGET,TRANSITION_BUDGET,BUDGET_VERSION} from './map_budget.js';
 import { encodeBlockD, entryOf } from './map_codec.js';
@@ -327,11 +327,11 @@ function lineClass(L) {
 const lvOf = fl => { const v = (fl >> 2) & 7; return v && v !== 2 ? v : fl & 1 ? 3 : fl & 2 ? 1 : 2; };
 const styleOf = (cls, fl = 0) => cls | (lvOf(fl) << 4) | (fl & 1 ? 0x80 : 0) | (fl & 2 ? 0x100 : 0) | (fl & 64 ? 0x200 : 0) | (fl & 128 ? 0x800 : 0);   // bit 11: far from the route (A2: thinner, lighter)
 const FAR = 150, FAR_MAJ = 300, DOT_R = 300;   // A2 from FAR m; main roads from FAR_MAJ (25 Nov: one boundary with the 300 m reach of the other classes)
-function lentry(c, name, dir = [0, 0]) {                 // the map font has ASCII only; style bits 16-31: turned direction (dlat, dlon), 0 = upright
-  const b = [...new TextEncoder().encode(labelName(name))];
+function lentry(c, name, dir = [0, 0], kind = 0) {       // the name font has ASCII only. Style bits 12-14: the kind of the name (NAME_KIND: water, green, POI).
+  const b = [...new TextEncoder().encode(labelName(name))];   // bits 16-31: the direction (dlat, dlon) of spec Part 1; the unit does not read it since 28 Nov
   b.push(0); while (b.length % 8) b.push(0);
   const dv = new DataView(new Uint8Array(b).buffer), v = []; for (let i = 0; i < b.length; i += 4) v.push(dv.getInt32(i, true));
-  return [...fu(2, (S.LABEL | (2 << 4) | ((dir[0] & 0xff) << 16) | ((dir[1] & 0xff) << 24)) >>> 0), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
+  return [...fu(2, (S.LABEL | (2 << 4) | kind | ((dir[0] & 0xff) << 16) | ((dir[1] & 0xff) << 24)) >>> 0), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
 }
 // cc27 block switches (firmware/common/types.h): the last entry of each block, class 15, no points, lat = 0x7F434346 (above
 // 2^30: never a latitude), lon = the flags (F_OWN 1, F_TEXT 2, legacy strip flag 4). cc26 and the stock code skip it.
@@ -406,7 +406,7 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
   for (const [st, rs] of groups) for (const r of chainRuns(rs, q => sc(q[0]) + ',' + sc(q[1]), MAXPTS))
     for (let s = 0; s < r.length - 1; s += MAXPTS - 1) out.push(sentry(st, r.slice(s, s + MAXPTS)));
   // The same source anchor and priority survive adjacent block windows.
-  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q))) out.push(lentry(l.q, l.name, l.dir));
+  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q))) out.push(lentry(l.q, l.name, l.dir, l.kind || 0));
   // one dot per junction or stop: OSM has a signal node per approach and a stop node per platform
   for (const [cls, list, gap] of [[S.SIG, data.signals, 30], [S.STOP, data.stops, 60]]) { const got = [];
     for (const p of list || []) { const q = F.m(p[0], p[1]);
@@ -428,13 +428,17 @@ function preparedDisplay(data, F) {
   return parts;
 }
 export function buildStyledSection(sections, data, F) {
-  const toM = rs => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F) });
+  // Areas in metres. Green and water keep their OSM name (28 Nov): one label candidate inside the area, with its kind bits.
+  const toM = (rs, cls, kind = 0) => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F), name: rs.name || '', cls, kind });
   const P = preparedDisplay(data, F);
   const D = { ...data, lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
-    areas: (data.areas || []).map(toM), green: (data.green || []).map(toM), water: (data.water || []).map(toM) };
+    areas: (data.areas || []).map(a => toM(a, S.BUILT)), green: (data.green || []).map(a => toM(a, S.GREEN, NAME_KIND.green)), water: (data.water || []).map(a => toM(a, S.WATER, NAME_KIND.water)) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
-  D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(D.lines.map(L => ({...L, cls: lineClass(L)})), F, (...q) => routeCor.near(...q), data.routeNames || new Set(), data.landmarks || []);
+  // Names: the lines of the map, rivers and canals with a name (water lines), the POIs, and the named green and water areas.
+  const namedLines = [...D.lines.map(L => ({...L, cls: lineClass(L)})), ...(data.wlines || []).filter(w => w.name).map(w => ({ name: w.name, cls: S.WLINE, pts: w }))];
+  const namedAreas = [...D.green, ...D.water].filter(a => a.name);
+  D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(), data.landmarks || [], namedAreas, routeCor.box);
   const win = (i, j) => { const a = sections[i][0][2] - BEHIND * 100, b = sections[j].at(-1)[2] + AHEAD * 100; return all.filter(p => p[2] >= a && p[2] <= b); };
   const rough = [];
   // A5: rough parts of the route (tracks): class 15 with bit 15, the route shape; the patch draws dots over the route

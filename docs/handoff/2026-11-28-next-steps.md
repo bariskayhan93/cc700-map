@@ -69,7 +69,14 @@ the flash image file.
 4. Write the values in `docs/research/label-font-layout-2026-11-xx.md`. Pass: both fn ptrs in code range, bpp in
    {1,2,4,8}, format 0. Else stop: turned names stay off.
 
-## Task 3. Research: a cheaper turned drawer (target <= 400 B, no device)
+## Task 3. (closed 28 Nov) The owner's direction replaces it
+Names stay upright in the stock 12 px font with exact widths, and the names of POIs, green areas and water come too
+(owner: "go everything. POI, green, water names too"; area 2 to stay at or below 17,200 B). Done: area 2 = 17,036 B,
+kind bits 12-14 with colours, cell version 10 (area names), node version 3 (more POI types), name order, area anchors.
+Report: `docs/research/label-font-layout-2026-11-28.md`. A cheaper turned drawer is not needed; section 7 of the
+report has the notes for anyone who revives turned names.
+
+## Task 3-old. Research: a cheaper turned drawer (target <= 400 B, no device)
 
 Goal: turned names under 400 B, or a proof that it cannot be done. Measure with `tools/measure_turned_font.sh`
 (output `$S/cc27_live/manifest.json`, read the area 2 code size).
@@ -84,7 +91,7 @@ Ideas, measure each one alone, keep only the ones that save bytes:
 - e. No halo for turned names (owner decision; ask first).
 Report: a table idea / bytes / behaviour change. Stop at the report; the owner decides.
 
-## Task 4. More names per block (L1, generator only)
+## Task 4. More names per block (L1, generator only; partly done 28 Nov)
 
 Goal: 25-40 names per block on the home route. Today: median 20, max 24.
 Add candidates in `js/osm.js` `prepareLabelCandidates`: path/track/cycleway names (classes 8, 10), water and green
@@ -99,9 +106,10 @@ Pass: `node tools/build_hash.mjs | diff - .local/build_hash_base.txt` gives no o
 the home route is lower. Else revert.
 
 ## Open items (not planned yet, owner decides order)
-Dark grey past route (`#4a4f57`, hook `wb_rt`, estimate 150-250 B); POI icons (60-100 B); smaller street text;
-elevation bar optimise only (`firmware/elev/elev.c`, output byte-identical); B2 byte work on outer roads and areas;
-70 km route measurement; ride test. Details: `docs/superpowers/specs/2026-11-28-labels-route-elevation-decisions.md`.
+Dark grey past route (`#4a4f57`, hook `wb_rt`, estimate 150-250 B); POI icons (60-100 B, the POI names exist since
+28 Nov); elevation bar optimise only (`firmware/elev/elev.c`, output byte-identical); B2 byte work on outer roads and
+areas; 70 km route measurement; ride test. Details: `docs/superpowers/specs/2026-11-28-labels-route-elevation-decisions.md`.
+The unit state after the name image is flashed goes in the section at the top (record it in its own commit).
 
 ## Known test failures before this work (not caused by it)
 `tools/test_route_historical.mjs` (2 cases), `tools/edge_test.mjs` (undefined path), `tools/test_route.mjs` (TypeError,

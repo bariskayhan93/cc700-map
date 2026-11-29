@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Glyph widths of the two stock map fonts (design 5, plan Task 4) from the C4 base: prints firmware/elev/elev_font.h.
+"""Glyph widths of the stock map fonts from the C4 base: prints firmware/elev/elev_font.h (design 5, plan Task 4).
 Font 0x3c2a54d8 (the distance number, line 20) and 0x3c29188c (unit and climb, line 18). lv_font_t: dsc at +16.
 The font dsc: glyph_bitmap, glyph_dsc, cmaps (one cmap). cmap: u32 range_start 32, range_length 95, glyph_id_start 1.
 glyph_dsc entries are 16 B: u32 bitmap_index, u32 adv_w (1/16 px), u16 box_w, u16 box_h, i16 ofs_x, i16 ofs_y.
-Width px = (adv_w + 8) >> 4. Run: python3 tools/font_widths.py > firmware/elev/elev_font.h"""
+Width px = (adv_w + 8) >> 4: the value that the stock get_glyph_dsc (0x42020cd0) returns. Run: python3 tools/font_widths.py
+> firmware/elev/elev_font.h
+The street names (28 Nov) use font 0x3c2fb97c (the stock 12 px text font, line 14): firmware/mapdraw/map.c reads its
+records on the unit. name_digits() prints the same widths as one hex digit each; js/map_labels.js and tools/renderer_host.c
+hold that string (tools/test_font_widths.py compares them)."""
 import struct
 import sys
 from pathlib import Path
@@ -14,20 +18,33 @@ import cc26_build as c26  # noqa: E402
 
 FONTS = (('big', 0x3c2a54d8), ('small', 0x3c29188c))
 CHARS = '0123456789.+ km'
+NAME_FONT = 0x3c2fb97c   # the street names: the stock 12 px text font (28 Nov), firmware/mapdraw/map.c NAME_FONT
+
+
+def ascii_records(base_bytes, font):
+    """A stock font of the base image with an ASCII cmap: (u32 reader, its glyph records, first glyph id, first code)."""
+    _, segs, _ = c26.esp_module().read(base_bytes)
+    u32 = lambda a: struct.unpack('<I', c26.read_any(segs, a, 4))[0]
+    dsc = u32(font + 16)
+    glyph, cmap = u32(dsc + 4), u32(dsc + 8)
+    start, length, first = u32(cmap), struct.unpack('<H', c26.read_any(segs, cmap + 4, 2))[0], u32(cmap + 8)
+    if (start, length, first) != (32, 95, 1):
+        raise ValueError(f'font {font:#x}: cmap {start} {length} {first}')
+    return u32, glyph, first, start
 
 
 def widths(base_bytes):
-    _, segs, _ = c26.esp_module().read(base_bytes)
-    u32 = lambda a: struct.unpack('<I', c26.read_any(segs, a, 4))[0]
     out = {}
     for name, font in FONTS:
-        dsc = u32(font + 16)
-        glyph, cmap = u32(dsc + 4), u32(dsc + 8)
-        start, length, first = u32(cmap), struct.unpack('<H', c26.read_any(segs, cmap + 4, 2))[0], u32(cmap + 8)
-        if (start, length, first) != (32, 95, 1):
-            raise ValueError(f'font {font:#x}: cmap {start} {length} {first}')
+        u32, glyph, first, start = ascii_records(base_bytes, font)
         out[name] = {c: (u32(glyph + 16 * (first + ord(c) - start) + 4) + 8) >> 4 for c in CHARS}
     return out
+
+
+def name_digits(base_bytes):
+    """95 widths in px of the name font, ASCII 32..126, one hex digit each (10 = A): the tables of the page and of the host."""
+    u32, glyph, first, start = ascii_records(base_bytes, NAME_FONT)
+    return ''.join('%X' % ((u32(glyph + 16 * (first + c - start) + 4) + 8) >> 4) for c in range(32, 127))
 
 
 def header(w):

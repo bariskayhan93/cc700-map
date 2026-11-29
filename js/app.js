@@ -113,7 +113,7 @@ async function build() {
     const routeOpt = mapExtra => ({
       speedKmh, id, label: gpx.name, title: gpx.name, nameImage, measureName: nameImageWidth, areas, water, rails, green, wlines, navigationLines,
       trams: layers.trams ? trams : [], signals: layers.signals ? signals : [], stops: layers.stops ? stops : [],
-      landmarks: layers.names ? landmarks || [] : [],                                // cc27: three landmark types, with the names
+      landmarks: layers.names ? landmarks || [] : [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)
       noF9: styled,   // patched firmware: field 9 off, as tested on the device
       map: { styled, ...layers, ...(codec ? { codec } : {}), ...(cc27 ? { blockFlags: cc27Flags(sw) } : {}),
         ...(LIMIT > 1200 ? { cap: LIMIT, capMax: LIMIT } : {}), ...mapExtra },

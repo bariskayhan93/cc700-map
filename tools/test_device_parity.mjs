@@ -37,12 +37,14 @@ test('v19 preview scanlines match actual C raster fill across clipping winding h
   assert.equal(actual.mask,[...mask].join(''));
  }
 });
-test('v19 preview placement matches actual C UTF8 bounds halos HUD collisions and 24 label cap',{skip},()=>{
+test('v19 preview placement matches actual C: exact 12 px name widths, UTF8 bounds, halos, HUD, collisions, 24 label cap',{skip},()=>{
  for(let k=0;k<25;k++) {
-  const labels=Array.from({length:100},(_,id)=>({id,label:(id%5?'Road':'Straße🛞').repeat(1+rand(3)),points:[[rand(300)-30,rand(300)-20]]}));
+  // narrow, wide and mixed ASCII names; names outside ASCII count 6 px per character on both sides
+  const labels=Array.from({length:100},(_,id)=>({id,label:(id%5?['Road','ili. m','MW @ 12','Str. 7'][id%4]:'Straße🛞').repeat(1+rand(3)),points:[[rand(300)-30,rand(300)-20]]}));
   const input=labels.map(l=>`${l.points[0].join(' ')} ${Buffer.from(l.label).toString('hex')}`).join('\n');
   const actual=native('labels_json',`${labels.length}\n${input}\n`),expected=placeLabels(labels);
   assert.deepEqual(actual.accepted,expected.map(l=>l.id));
   assert.deepEqual(actual.boxes,expected.map(l=>[l.box[0]-3,l.box[1]-3,l.box[2]+3,l.box[3]+3]));
+  assert.deepEqual([actual.font_errors,actual.font_restored],[0,1]);   // every name in the name font; the label font restored
  }
 });

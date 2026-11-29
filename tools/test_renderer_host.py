@@ -12,16 +12,6 @@ SOURCE = Path(os.environ.get("CC700_PATCH_SRC", ROOT / "firmware/mapdraw/map.c")
 V21_COMMIT = "5837e9d"   # firmware/mapdraw as built in the base image, before A and B (18 Nov 2026; was 6bacafc before a history rewrite)
 
 
-# Turned label 'L' (renderer_host.c host_L_font, 3x5 glyph) with its top-left at the anchor (120,128) of the 240x256 canvas.
-EAST_INK = [(120, 128), (120, 129), (120, 130), (120, 131), (120, 132), (121, 132), (122, 132)]   # c=256 s=0
-UP_INK = [(120, 128), (121, 128), (122, 128), (123, 128), (124, 128), (124, 127), (124, 126)]     # c=0 s=-256
-
-
-def ink(px):
-    """Text pixels: 0 is unpainted, 0xFFFF (white) is the halo."""
-    return {p for p, v in px.items() if v not in (0, 0xFFFF)}
-
-
 class RendererHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -121,9 +111,9 @@ class RendererHost(unittest.TestCase):
                 self.assertEqual(self.run_case(case)["labels"],count)
 
     def test_label_positions_and_anchor_calls_are_pinned(self):   # the name pass through probe() must keep them
-        pins = {"labels": (1, 30, 7539542452286131571, 6405724306347016936),
-                "labels_cap": (60, 60, 10825711339495925603, 5890527745200566835),   # 24 boxes (was 36, 16073837979451276507)
-                "labels_touch": (2, 2, 9125550091580677779, 2434597354675110236)}
+        pins = {"labels": (1, 30, 7539542452286131571, 6406680881463371281),
+                "labels_cap": (60, 60, 10825711339495925603, 15262991375022449467),   # 24 boxes (was 36, 16073837979451276507)
+                "labels_touch": (2, 2, 9125550091580677779, 15483387151901013702)}    # label_trace: 28 Nov, the 12 px font (top y - 7)
         for case, pin in pins.items():
             with self.subTest(case=case):
                 d = self.run_case(case)
@@ -338,45 +328,28 @@ class RendererHost(unittest.TestCase):
         self.assertEqual(observed['callbacks'],predicted['projection_calls']*3)
         self.assertEqual(observed['projected_points'],predicted['projected_points']*3)
 
-    def run_turn(self, dlat, dlon, dx=0, dy=0):
-        """Turned label 'L' at (120+dx, 128+dy); dlat/dlon are signed step bytes. Returns (labels, {(x, y): rgb565})."""
-        lat = round(-dy * 2**31 / (180 * 100000))   # host projection: y = 128 - lat_deg * 1e5
-        lon = round(dx * 2**31 / (180 * 100000))    # host projection: x = 120 + lon_deg * 1e5
-        result = subprocess.run([str(self.exe), "turn_json"], input=f"1\n{lat} {lon} {dlat} {dlon}\n",
-                                capture_output=True, text=True)
+    def run_labels_json(self, names, anchors):
+        """The C placement (labels_json case) of names (str, UTF-8) at their anchors: accepted entries and boxes."""
+        text = f"{len(names)}\n" + "".join(f"{x} {y} {name.encode().hex()}\n" for name, (x, y) in zip(names, anchors))
+        result = subprocess.run([str(self.exe), "labels_json"], input=text, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        return data["labels"], {(x, y): v for x, y, v in data["pixels"]}
+        return json.loads(result.stdout)
 
-    def test_turned_vector_east_draws_the_glyph_at_the_anchor(self):   # c=256 s=0: the glyph as upright
-        _, px = self.run_turn(0, 100)
-        self.assertEqual(ink(px), set(EAST_INK))
+    def test_names_use_the_exact_width_of_the_12_px_name_font(self):
+        # 28 Nov: the box of a name is the sum of the advances of its glyphs in the stock 12 px font (3 px for "i", 9 for
+        # "M"), plus 4 px. "iiiiiiiiii" (34 px) fits with its anchor at x 210; "MMMMMMMM" (76 px) does not. With 7 px for each
+        # character (the rule before) the first would be 74 px and would not fit; with 5 px the second would be 44 px and fit.
+        data = self.run_labels_json(["iiiiiiiiii", "MMMMMMMM", "Road"], [[210, 80], [210, 80], [40, 60]])
+        self.assertEqual(data["accepted"], [0, 2])
+        self.assertEqual(data["boxes"], [[190, 70, 230, 90], [23, 50, 58, 70]])
+        self.assertEqual((data["font_errors"], data["font_restored"]), (0, 1))
 
-    def test_turned_vector_up_is_east_rotated_90_degrees(self):        # c=0 s=-256: text reads upwards, tops point left
-        _, px = self.run_turn(100, 0)
-        self.assertEqual(ink(px), set(UP_INK))
-
-    def test_turned_label_has_white_halo_on_every_ink_neighbour(self):
-        _, px = self.run_turn(0, 100)
-        colours = {v for v in px.values() if v not in (0, 0xFFFF)}
-        self.assertEqual(len(colours), 1)
-        (colour,) = colours
-        self.assertTrue(any(v == 0xFFFF for v in px.values()))
-        for x, y in ink(px):
-            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                self.assertIn(px.get(n, 0), (0xFFFF, colour), n)
-
-    def test_turned_flip_draws_the_same_pixels(self):   # the reading direction is chosen: -(dlat,dlon) gives the same text
-        self.assertEqual(ink(self.run_turn(0, -100)[1]), set(EAST_INK))
-        self.assertEqual(ink(self.run_turn(-100, 0)[1]), set(UP_INK))
-        self.assertEqual(self.run_turn(0, 100)[1], self.run_turn(0, -100)[1])
-        self.assertEqual(self.run_turn(100, 0)[1], self.run_turn(-100, 0)[1])
-
-    def test_zero_offset_label_stays_upright_with_no_turned_pixels(self):   # guard: the upright path is unchanged
-        self.assertEqual(self.run_turn(0, 0), (1, {}))
-
-    def test_turned_label_at_canvas_edge_has_no_pixels_and_no_box(self):   # anchor x=0: glyph and halo leave the canvas
-        self.assertEqual(self.run_turn(0, 100, dx=-120), (0, {}))
+    def test_names_are_drawn_in_the_name_font_and_the_label_font_is_restored(self):
+        # renderer_host.c: font_errors counts the names drawn while another font was set in the label descriptor
+        for case in ("labels", "labels_cap", "labels_touch"):
+            with self.subTest(case=case):
+                d = self.run_case(case)
+                self.assertEqual((d["font_errors"], d["font_restored"]), (0, 1))
 
 
 if __name__ == "__main__":

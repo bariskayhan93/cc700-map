@@ -5,9 +5,9 @@ import { frame, rdp, lineLen, hav } from './geo.js';
 import { captureNavigationSource, mergeNavigationSources } from './navsource.js';
 const DLAT = 0.05, DLON = 0.08, MARGIN = 0.004;     // cell size; context around a cell for generalization (~400 m)
 const REACH = 0.005;                                // cells within ~550 m of the route are loaded
-const CELL_V = 9;                                  // 9: rough flag requires explicit original surface/tracktype evidence
+const CELL_V = 9, NAMES_V = 10;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov)
 const CACHE = 'cc700-osm-v3', MAX_AGE = 30 * 864e5; // a cell is loaded again after 30 days
-const API = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];   // fastest first
+const API = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];   // fastest first; 28 Nov: the mail.ru instance also answers where the others refuse a network
 const HIGHWAY = 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|road|service|track|cycleway|path|footway|pedestrian|bridleway';
 const BUILT = 'residential|commercial|retail|industrial|garages|railway|construction';
 const GREEN_LU = 'forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield', GREEN_LEI = 'park|garden|playground|pitch|golf_course|nature_reserve', GREEN_NAT = 'wood|scrub|grassland|heath|wetland';
@@ -156,12 +156,12 @@ export function buildCell(els, r, c) {
     } else if (e.type === 'way' && t.railway) {
       const pts = ll(e.geometry); if (!t.service && t.tunnel !== 'yes' && pts.length > 1) tracks.push({ id: e.id, pts, len: lineLen(pts), here: pts.some(here), fl: lflags(t) });
     } else if (e.type === 'way' && /^(river|canal|stream)$/.test(t.waterway || '') && t.tunnel !== 'culvert' && t.tunnel !== 'yes') {
-      const pts = ll(e.geometry); if (pts.length > 1 && pts.some(here)) wlines.push([e.id, flat(rdp(pts, 3, F.m))]);
+      const pts = ll(e.geometry); if (pts.length > 1 && pts.some(here)) wlines.push([e.id, flat(rdp(pts, 3, F.m)), t.name || '']);
     } else if (t.landuse || t.natural || t.waterway || t.leisure) {
       const part = inner => stitch(e.type === 'way' ? (inner ? [] : [ll(e.geometry)]) : e.members.filter(m => m.type === 'way' && m.geometry && (m.role === 'inner') === inner).map(m => ll(m.geometry)));
       const holes = part(true).map(h => ring(h, F, false)).filter(Boolean);
       const to = isBuilt(t) ? areas : isGreen(t) ? green : (t.natural === 'water' || t.waterway) ? water : null;
-      if (to) part(false).forEach((raw, n) => { const o = ring(raw, F, true); if (o) to.push([e.type[0] + e.id + '.' + n, [o, ...holes.filter(h => inside(h[0], raw))].map(flat)]); });
+      if (to) part(false).forEach((raw, n) => { const o = ring(raw, F, true); if (o) to.push([e.type[0] + e.id + '.' + n, [o, ...holes.filter(h => inside(h[0], raw))].map(flat), t.name || '']); });   // the name of the area (28 Nov)
     }
   }
   for (const g of generalize(ways, F)) {
@@ -186,14 +186,24 @@ async function overpass(r, c) {
   }
   throw err;
 }
-// cc27: node cells of version 2 have the landmarks; an older cell is loaded again when the phone is online.
-const NODES_V = 2;
-const landmarkType = t => t?.amenity === 'drinking_water' ? 'water' : t?.amenity === 'place_of_worship' && t?.religion === 'christian' ? 'church' :
-  t?.shop === 'supermarket' ? 'supermarket' : null;
-async function overpassNodes(r, c) {                  // traffic signals, tram stops and landmarks (cc27) of a cell
+// POIs of the node cells: [tag, value, type]. The type is a key of LANDMARK_TEXT (the three landmark types of cc27) or of
+// SUPPLY_TEXT (the conveniences of a ride, 28 Nov) in js/map_labels.js. Churches: christian, as cc27.
+const POIS = [['amenity', 'drinking_water', 'water'], ['shop', 'supermarket', 'supermarket'],
+  ['amenity', 'pharmacy', 'pharmacy'], ['shop', 'bakery', 'bakery'], ['shop', 'bicycle', 'bike'], ['amenity', 'bicycle_repair_station', 'repair'],
+  ['amenity', 'toilets', 'wc'], ['amenity', 'atm', 'atm'], ['railway', 'station', 'station'], ['tourism', 'viewpoint', 'view'],
+  ['amenity', 'fuel', 'fuel'], ['amenity', 'hospital', 'hospital']];
+// cc27: node cells of version 2 have the landmarks; 28 Nov: version 3 has the conveniences too. An older cell is loaded
+// again when the phone is online.
+const NODES_V = 3;
+const landmarkType = t => {
+  if (t?.amenity === 'place_of_worship' && t?.religion === 'christian') return 'church';
+  for (const [k, v, type] of POIS) if (t?.[k] === v) return type;
+  return null;
+};
+async function overpassNodes(r, c) {                  // traffic signals, tram stops and POIs of a cell
   const box = [r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON].map(v => v.toFixed(4)).join(',');
   const q = `[out:json][timeout:60][bbox:${box}];(node[highway=traffic_signals];node[railway=tram_stop];node[public_transport=stop_position][tram=yes];` +
-    `nwr[amenity=drinking_water];nwr[amenity=place_of_worship][religion=christian];nwr[shop=supermarket];);out center;`;
+    `nwr[amenity=place_of_worship][religion=christian];${POIS.map(([k, v]) => `nwr[${k}=${v}]`).join(';')};);out center;`;
   let err;
   for (let n = 0; n < 2 * API.length; n++) {
     try {
@@ -220,6 +230,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   for (const [la, lo] of track) for (const a of [la - REACH, la + REACH]) for (const o of [lo - REACH * 1.6, lo + REACH * 1.6]) cells.add(Math.floor(a / DLAT) + ',' + Math.floor(o / DLON));
   const required=new Set(cells),coverage={requestedMeters:coverageMeters,missingCells:0};
   const samples=[];
+  const named = (pts, name) => Object.assign(pts, { name: name || '' });   // green, water and water lines carry their OSM name (28 Nov; '' in older cells)
   for(let i=0;i<track.length;i++) {
     const a=track[i],b=track[Math.min(i+1,track.length-1)],steps=Math.max(1,Math.ceil(hav(a,b)/500));
     for(let k=0;k<steps;k++)samples.push([a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps]);
@@ -235,13 +246,13 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     if(!cell && !required.has(key) && navigator.onLine === false){coverage.missingCells++;continue;}
     let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
     const [r, c] = key.split(',').map(Number);
-    const waysDue = !cell || cell.v !== CELL_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false);
+    const waysDue = !cell || cell.v !== NAMES_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false);   // an older cell has no area names
     const nodesDue = navigator.onLine !== false && (!nc || !(nc.v >= NODES_V) || Date.now() - nc.t > MAX_AGE);
     // the ways and nodes requests of one cell start together; each cell ends before the next one starts (at most two at a time)
     const waysP = waysDue ? timed('serverMs', overpass(r, c)) : null, nodesP = nodesDue ? timed('serverMs', overpassNodes(r, c)) : null;
     nodesP?.catch(() => {});                                              // a failed nodes request is ignored below
     let waysErr = null;
-    if (waysP) try { cell = { t: Date.now(), v: CELL_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
+    if (waysP) try { cell = { t: Date.now(), v: NAMES_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
     if (waysErr && !cell) { await nodesP?.catch(() => {}); if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
     navigationCells.push({ key, source: cell.navigationSource });
     for (const [id, kind, name, f, fl] of cell.lines) if (!lines.has(id)) {
@@ -250,12 +261,12 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
       if(required.has(key))navigationLines.set(id,{...line});
       if (!(cell.v >= CELL_V)) legacyLines.add(id);
     }   // a road that crosses cells is in each of them
-    for (const [id, rings] of cell.areas) if (!areas.has(id)) areas.set(id, rings.map(unflat));
-    for (const [id, rings] of cell.water) if (!water.has(id)) water.set(id, rings.map(unflat));
+    for (const [id, rings, name] of cell.areas) if (!areas.has(id)) areas.set(id, named(rings.map(unflat), name));
+    for (const [id, rings, name] of cell.water) if (!water.has(id)) water.set(id, named(rings.map(unflat), name));
     for (const [id, f, fl] of cell.rails) if (!rails.has(id)) rails.set(id, Object.assign(unflat(f), { fl: fl || 0 }));   // fl: bridge, tunnel, layer (new cells)
-    for (const [id, rings] of cell.green || []) if (!green.has(id)) green.set(id, rings.map(unflat));
+    for (const [id, rings, name] of cell.green || []) if (!green.has(id)) green.set(id, named(rings.map(unflat), name));
     for (const [id, f, fl] of cell.trams || []) if (!trams.has(id)) trams.set(id, Object.assign(unflat(f), { fl: fl || 0 }));
-    for (const [id, f] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, unflat(f));
+    for (const [id, f, name] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, named(unflat(f), name));
     if (nodesP) try {
       const els = await nodesP, node = e => e.type === undefined || e.type === 'node';
       nc = { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),

@@ -21,6 +21,15 @@ class FontWidths(unittest.TestCase):
     def test_the_header_matches_the_base(self):
         self.assertEqual((ROOT / 'firmware/elev/elev_font.h').read_text(), fw.header(self.w))
 
+    def test_the_name_font_tables_match_the_base(self):
+        # 28 Nov: map.c reads the widths of the street name font on the unit (NAME_FONT); the page placement and the host
+        # renderer hold them as one hex digit for each ASCII character.
+        digits = fw.name_digits((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())
+        self.assertEqual(len(digits), 95)
+        self.assertRegex((ROOT / 'firmware/mapdraw/map.c').read_text(), r'#define NAME_FONT \(\(void \*\)%#x\)' % fw.NAME_FONT)
+        self.assertIn("const NAME_ADV='" + digits + "';", (ROOT / 'js/map_labels.js').read_text())
+        self.assertIn('name_adv[] = "' + digits + '";', (ROOT / 'tools/renderer_host.c').read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

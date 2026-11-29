@@ -1,7 +1,7 @@
 // node tools/test_osm_parallel.mjs: the ways and nodes requests of one cell run together (stub fetch, stub store).
 import assert from 'node:assert/strict';
 const {buildCell, loadOSM} = await import('../js/osm.js');
-const CELL_V = 9, NODES_V = 2;                       // as js/osm.js
+const NAMES_V = 10, NODES_V = 3;                     // as js/osm.js (28 Nov: cells with names, node cells with the conveniences)
 const TRACK = [[52.5203, 13.4005]], KEY = '1050,167', DELAY = 100;   // one cell with this track, no coverage cells
 const WAY = {type: 'way', id: 1, nodes: [1, 2], tags: {highway: 'residential', name: 'Teststraße'},
   geometry: [{lat: 52.5201, lon: 13.4001}, {lat: 52.5205, lon: 13.4010}]};
@@ -21,7 +21,7 @@ const reset = () => { calls = []; inflight = 0; maxInflight = 0; failNodes = fal
 const emptyStore = {get: async () => undefined, put: async () => {}};
 const cachedStore = () => ({
   get: async k => k.startsWith('n') ? {v: NODES_V, t: Date.now(), sig: [], stop: [], lm: []}
-    : {t: Date.now(), v: CELL_V, ...buildCell([WAY], ...k.split(',').map(Number))},
+    : {t: Date.now(), v: NAMES_V, ...buildCell([WAY], ...k.split(',').map(Number))},
   put: async () => {},
 });
 const results = [];
