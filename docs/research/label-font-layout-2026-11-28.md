@@ -147,6 +147,13 @@ Device check, once the owner says go (rules of the handoff):
 - Limit: 10 minutes, then stop.
 - Restore: area 2 restore to 0c94bd37, the image now on the unit.
 
+## 6a. Later images (29 Nov)
+
+The 12 px names and the kind colours are in every image since. On top of them came lake fills above green areas, names
+at a clipped canvas side, and POI symbols: a class 12 entry with the POI flag and a subtype in bits 16-17 (1 shop, 2
+church, 3 drinking water) paints an S, + or W after the names; a zero-pair entry paints the icon alone and a proper
+name is tried to its right, then its left. The area 2 size of the symbol image (cc27-9641de4) is 17,432 B.
+
 ## 7. For anyone who revives turned names
 
 - The `lv_font_t` types and the `FW_ADV_PX` macro are gone from `firmware/common/fw.h` (28 Nov); a turned drawer would

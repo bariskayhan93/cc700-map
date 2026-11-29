@@ -16,9 +16,28 @@ write what you saw, and ask the owner. Do not guess and do not "fix" by removing
 6. Area 2 limit: 18,404 B. Report the area 2 number of every image you build.
 7. One task = one commit. Message ends with `Co-Authored-By: <your model name>`.
 
-## Unit test on 29 Nov at 04:09 UTC
+## Unit state on 29 Nov at 17:47 UTC: the POI symbol image
 
-The unit now runs the name image from `ota_1`. Its SHA-256 is
+The unit runs the POI symbol image from `ota_1`: SHA-256
+`0dfde64bbc4f4ef0773bfae0ee1501a1fe0d3de7beca8c0114bb1f2a7086c875` (build mark cc27-9641de4, clean tree). Area 2 uses
+17,432 B of 18,404 B (`max_frame` 496 unchanged). The image paints a small S, + or W for shop, church and drinking water
+after the names, and fills lakes above green areas. Flash readback passed; the 30 s capture shows a boot from
+`0x440000` without a crash. Receipt: `.local/cc27-pack/install-symbols-20261129T174511Z/`.
+
+The three north test routes were rebuilt by the page with symbol records (12 / 20 / 65, all icon-only): N2c
+`fe5abb0b...`, N3 `93982961...`, N4 `3743d74f...`, same byte sizes and the same native records as the files they
+replace. 431 blocks verified; boot clean; the owner's route untouched. Receipt:
+`.local/cc27-pack/storage-symbol-routes-20261129T174739Z/`.
+
+Restore the image to the name build `ab2a4578` with `run_cc27.py restore-symbols --apply` (unit must hold the symbol
+image). Restore the routes from `.local/cc56-symbols/restore` (the name build files). Get the owner's go before either.
+
+Not verified on the unit: that the symbols are painted and readable at a stationary point. N5 and the owner's route
+still carry no symbol records (older page builds).
+
+## Unit test on 29 Nov at 04:09 UTC (replaced by the section above)
+
+The unit then ran the name image from `ota_1`. Its SHA-256 is
 `ab2a4578791a57e0d89755f034cda657375546acbec1c712f9c01b735e26c6fb` (build mark cc27-927574c). Area 2 uses 17,036 B.
 Flash readback passed. The 30 s serial capture shows one commanded reset and a boot from `0x440000`.
 The capture contains no crash or serial read error. The map with the new names still needs a stationary check.
