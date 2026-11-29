@@ -16,17 +16,23 @@ write what you saw, and ask the owner. Do not guess and do not "fix" by removing
 6. Area 2 limit: 18,404 B. Report the area 2 number of every image you build.
 7. One task = one commit. Message ends with `Co-Authored-By: <your model name>`.
 
-## Unit test on 28 Nov at 18:35 UTC
+## Unit test on 29 Nov at 04:09 UTC
 
-The unit now runs the ordinary upright-label image from `ota_1`. Its SHA-256 is
-`0c94bd37f454783257876f2a9875d80fc46dbcd7c3eb30f668087b5d26f82596`. Area 2 uses 16,932 B.
+The unit now runs the name image from `ota_1`. Its SHA-256 is
+`ab2a4578791a57e0d89755f034cda657375546acbec1c712f9c01b735e26c6fb` (build mark cc27-927574c). Area 2 uses 17,036 B.
 Flash readback passed. The 30 s serial capture shows one commanded reset and a boot from `0x440000`.
-The capture contains no crash or serial read error. The map display still needs a stationary check.
-The receipt and raw log are in `.local/cc27-pack/install-labels-20261128T183519Z/`.
+The capture contains no crash or serial read error. The map with the new names still needs a stationary check.
+Receipt: `.local/cc27-pack/install-names-20261129T040902Z/`.
 
-Restore firmware image `b7daecd5` with
-`caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-area2 --apply`.
-Get the owner's go before the restore.
+The three north routes were replaced on 29 Nov at 04:12 UTC with the name build (water, green, POI names with kind
+bits): N2c `73bb0909...`, N3 `85de2157...`, N4 `cd789077...`. They replace the 0c94bd37-era files `b1393d3a...`,
+`78693df8...`, `e908e707...`. Write verified block by block; boot clean. 5 routes on the unit, the owner's route
+untouched. Receipt: `.local/cc27-pack/storage-labels-routes-20261129T041056Z/`.
+
+Restore the firmware image `0c94bd37` with
+`caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-labels --apply`
+(unit must hold NAMES ab2a4578). Get the owner's go before the restore.
+Restore the routes from `.local/cc55-names/restore` (the 0c94bd37-era files; same pattern as `apply.py` there).
 
 ## State at handoff before the test
 
