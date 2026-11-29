@@ -45,11 +45,15 @@ On long routes the builder can drop the far map and reduce way-back reach to fit
 
 ## Missed a turn?
 
-These three map views place the rider on different stored streets near Düsseldorf Tour D2. Each view uses the same 100 m scale bar and points along the purple return path. The blue arrow is the rider. The red route is visible in the first view and beyond the screen in the other two.
+The device shows a stock **red line to the rejoin point**. When the way-back lookup succeeds, you also see a **purple line** that follows stored streets. The distance beside it measures the street return.
 
-![400 m from D2 with a 446 m street return](docs/comparison/readme/d2-400.png) ![900 m from D2 with a 1298 m street return](docs/comparison/readme/d2-900.png) ![2200 m from D2 with a 3902 m street return](docs/comparison/readme/d2-2200.png)
+| Simulated position on Düsseldorf Tour D2 | Return by street | Distance display |
+|---|---:|---|
+| 400 m from the route | 446 m | 446m |
+| 900 m from the route | 1,298 m | 1298m+ |
+| 2,200 m from the route | 3,902 m | 3902m+ |
 
-At **400 m** from the nearest part of D2, you can see the entire **446 m** return meet the route near Schwarzbach. At **900 m** and **2,200 m**, the street returns are **1,298 m** and **3,902 m**. The **+** beside the distance means the purple line continues beyond the first 32 stored points. The unit redraws it as you ride.
+The **+** means the return continues beyond the first 32 stored points. These are three independent lookup results.
 
 1. Off route, the map can step out one zoom level. The unit looks for a stored street within **15 m** of your position.
 2. If that street connects back, the unit follows links already prepared by the builder. It draws the first **32 points** and updates the line as you move. The rejoin can be behind you.
@@ -67,7 +71,7 @@ The bottom strip shows the whole ride. On routes longer than **3 km**, **96 of i
 
 ## What has been checked?
 
-The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The D2 views use three independent simulated GPS fixes, the encoded route and the firmware way-back lookup. The host projection uses the nominal 600 m-wide far-map view. The regional OpenStreetMap extract used for these pictures omits multipolygon relations, so some land and water fills can differ from a freshly built route. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
+The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The D2 distances come from the firmware way-back lookup on a generated route. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
 
 For firmware versions, installation evidence, file limits and development notes, see the [device status](docs/STATUS.md), [map limits](docs/current/map-limits.md) and [documentation index](docs/README.md).
 
