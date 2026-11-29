@@ -4,11 +4,11 @@ Updated 29 Nov 2026. Times are local (UTC+1) unless marked UTC.
 
 ## Current state (29 Nov 2026)
 
-**Image on the test unit.** `ota_1` holds the image built from this repository at commit 9641de4 (clean tree, build mark
-`CC700_V1.414-cc27-9641de4`), SHA-256 `0dfde64bbc4f4ef0773bfae0ee1501a1fe0d3de7beca8c0114bb1f2a7086c875`. The map code uses
-17,432 of 18,404 B; the largest function frame is 496 B. Written on 29 Nov at 17:45 UTC; flash readback verified; the
+**Image on the test unit.** `ota_1` holds the image built from this repository at commit 44a744d (clean tree, build mark
+`CC700_V1.414-cc27-44a744d`), SHA-256 `4573d4547d80cc8d77ec0242a536e30c0f04ea0c4797ba2444c5b0f074e89a71`. The map code uses
+17,432 of 18,404 B; the largest function frame is 496 B. Written on 29 Nov at 19:16 UTC; flash readback verified; the
 30 s capture shows one commanded reset, a boot from `0x440000` and no crash. Receipt:
-`.local/cc27-pack/install-symbols-20261129T174511Z/`. The stock `ota_0` was never written.
+`.local/cc27-pack/install-lens-20261129T191625Z/`. The stock `ota_0` was never written.
 
 **What the image draws:** the detail map with own lines (300 m around the route), the far map to 2 km under it, street
 names in the stock 12 px font coloured by kind (street, water, green, POI), POI symbols (shop, church, drinking water),
@@ -32,13 +32,9 @@ node cells version 3 (landmarks and conveniences).
 
 **Recovery packages** (routing back from up to 3 km with a stored graph): host research only, not on the device.
 
-**Restore.** Firmware to the name image of 28 Nov: `caffeinate -i .local/mining-venv/bin/python -I -B
-.local/wayback/device/run_cc27.py restore-symbols --apply` (the unit must hold the symbol image). Routes: the copies in
-`.local/cc56-symbols/restore`. The owner's go comes before any device write.
-
-**Built, not on the unit (29 Nov, evening).** The image with the climb chart change of commit 124c793 (the magnifier
-keeps its 96 px to the end of the route; the rider mark goes through it in the last 3 km). It waits for the owner's go:
-`run_cc27.py install-lens` (the unit must hold the symbol image `0dfde64b`).
+**Restore.** Return to the previous symbol image (0dfde64b) with
+`caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-lens --apply`.
+The lens installation wrote only ota_1. The fixed 96 px window in the final 3 km still needs a screen check.
 
 **Open.** Ride test of the current image; stationary check of names and symbols; the page status shows `NaN KB` for the
 way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; the far map is drawn
