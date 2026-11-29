@@ -60,7 +60,7 @@ the way-back line along the streets. Top left: the test rows. The turn card is h
 |---|---:|---:|---|
 | Left | 405 m | 496 m | The route is in view; the purple line takes two streets, the red line goes straight. |
 | Middle | 912 m | 992 m, `+` | The route is beyond the screen; the line follows one street north. |
-| Right | 2.2 km | 2.7 km, `+` | The line leads around the lake; only the first 32 points are drawn. |
+| Right | 2.2 km | 2.5 km, `+` | Both lines cross the whole screen: the purple line from the top left corner, the red line from the top edge. The purple line shows its first 32 points; the `+` says the way continues. |
 
 How the unit finds the line:
 

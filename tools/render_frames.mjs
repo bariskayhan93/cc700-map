@@ -129,7 +129,7 @@ function frame(key, caption, fix) {
   const rider = fix || sample(all, progress);
   const blockIndex = Math.max(0, secs.reduce((best, points, i) => points[0][2] <= progress * 100 ? i : best, 0));
   const before = sample(all, Math.max(0, progress - 30)).point, after = sample(all, Math.min(info.distance, progress + 30)).point;
-  const rejoin = fix?.points.at(-1);                                         // off route: the route point the way-back line ends at; the stock line goes there too
+  const rejoin = fix?.end;                                                   // off route: the route point the whole way ends at, beyond the 32 drawn points; the stock line goes there
   const heading = fix ? brg(fix.point, [rejoin[0] / 1e7, rejoin[1] / 1e7]) : brg(before, after);   // off route: facing the route
   const entries = decodeBlockD(blockBytes[blockIndex]).filter(e => e.style || e.lat || e.lon || e.pts.length);
   const cmd = [`Z ${zoom}`, `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,

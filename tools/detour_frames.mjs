@@ -18,14 +18,16 @@ export function nearestRoute(route, lat, lon) {
   }
   return {progress, offset: Math.sqrt(squared)};
 }
-// The lookup of one fix: the line of the unit (its first 32 points, e7), the ride distance (m), and whether more follow.
-// Null when the unit would show no line (no stored street within 15 m, or no way back).
+// The lookup of one fix: the line of the unit (its first 32 points, e7), the last point of the whole way (the route point
+// it ends at), the ride distance (m), and whether more than 32 points follow. Null when the unit would show no line (no
+// stored street within 15 m, or no way back).
 function lookup(bytes, header, latE7, lonE7, route) {
-  const near = nearestRoute(route, latE7 / 1e7, lonE7 / 1e7);
-  const tick = runCore(bytes, header.routeId, [{latE7, lonE7, exitCm: 0, flags: 3, maxPoints: 33}])[0];
+  const near = nearestRoute(route, latE7 / 1e7, lonE7 / 1e7), ask = maxPoints => runCore(bytes, header.routeId, [{latE7, lonE7, exitCm: 0, flags: 3, maxPoints}])[0];
+  const tick = ask(33);
   if (!tick.mounted || tick.state !== 1) return null;
+  const whole = tick.points.length > 32 ? ask(4096).points : tick.points;   // the unit reads 32 points per frame; the core has up to 4,096
   return {point: [latE7 / 1e7, lonE7 / 1e7], latE7, lonE7, progress: near.progress, offset: near.offset,
-    points: tick.points.slice(0, 32), more: tick.points.length > 32, distance: Math.floor(tick.distanceDm / 10)};
+    points: tick.points.slice(0, 32), more: tick.points.length > 32, end: whole.at(-1), distance: Math.floor(tick.distanceDm / 10)};
 }
 // One fix per target: the stored street nearest to each straight-line distance from the route (within 10 m).
 export function detourFrames(bytes, route, targets) {
