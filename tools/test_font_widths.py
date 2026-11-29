@@ -26,7 +26,8 @@ class FontWidths(unittest.TestCase):
         # renderer hold them as one hex digit for each ASCII character.
         digits = fw.name_digits((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())
         self.assertEqual(len(digits), 95)
-        self.assertRegex((ROOT / 'firmware/mapdraw/map.c').read_text(), r'#define NAME_FONT \(\(void \*\)%#x\)' % fw.NAME_FONT)
+        self.assertRegex((ROOT / 'firmware/common/fw.h').read_text(), r'#define FW_NAME_FONT \(\(void \*\)%#x\)' % fw.NAME_FONT)
+        self.assertIn('#define NAME_FONT FW_NAME_FONT', (ROOT / 'firmware/mapdraw/map.c').read_text())   # G8: the address lives in fw.h
         self.assertIn("const NAME_ADV='" + digits + "';", (ROOT / 'js/map_labels.js').read_text())
         self.assertIn('name_adv[] = "' + digits + '";', (ROOT / 'tools/renderer_host.c').read_text())
 
