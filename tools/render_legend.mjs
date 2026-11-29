@@ -1,4 +1,4 @@
-// Map legend, drawn by the unit's real code: tools/frame_host.c LEGEND renders two 240 x 256 pages (roads, ways,
+// Map legend, drawn by the unit's real code: tools/frame_host.c LEGEND renders three 240 x 256 pages (roads; ways and
 // areas; route, names, far map) with the same raster operations, colours and stock fonts as on the screen. This
 // driver composes the two pages side by side at twice the screen size into one PNG.
 // usage: node tools/render_legend.mjs [docs/comparison/readme/legend.png]
@@ -21,10 +21,10 @@ execFileSync('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-DHOST', 
   'tools/frame_host.c', 'firmware/mapdraw/map.c', 'firmware/raster/raster.c', 'firmware/mapdraw/proj.c', 'firmware/wayback/wb_far.c', 'firmware/wayback/wb_cache.c',
   'firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/wayback/wb_grey_draw.c', 'firmware/view/view.c', 'firmware/elev/elev.c', '-lm', '-o', exe], {cwd: root});
 const S = 2, PAD = 12, GAP = 16;
-const canvas = createCanvas(PAD * 3 + 480 * 2 + GAP, PAD * 2 + 512), g = canvas.getContext('2d');
+const canvas = createCanvas(PAD * 4 + 480 * 3 + GAP * 2, PAD * 2 + 512), g = canvas.getContext('2d');
 g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
 let x = PAD;
-for (const page of [1, 2]) {
+for (const page of [1, 2, 3]) {
   const ppm = path.join(os.tmpdir(), `legend-${page}.ppm`);
   const stats = JSON.parse(execFileSync(exe, [], {input: `FONT ${fontFile}\nLEGEND ${page}\nOUT ${ppm}\n`, encoding: 'utf8'}).trim().split('\n').pop());
   if (stats.legend !== page) throw Error(`legend page ${page} failed`);

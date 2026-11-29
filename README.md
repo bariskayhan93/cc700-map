@@ -51,16 +51,18 @@ cycleway and rail. Bottom row: the river bank with six names; river and green; t
 
 ## Map legend
 
-![Legend of the map elements, each swatch drawn by the unit's code: roads, ways and areas on the left; route, names, symbols and the far map on the right](docs/comparison/readme/legend.png)
+![Legend of the map elements, each swatch drawn by the unit's code: roads; ways and areas; route, names, symbols and the far map](docs/comparison/readme/legend.png)
 
-*Every swatch is drawn by the unit's drawing code with its own fonts, at twice the screen size. The columns are two
-pages of the same canvas: roads, ways and areas; route, names and the far map.*
+*Every swatch is drawn by the unit's drawing code with its own fonts, at twice the screen size. The columns are three
+pages of the same canvas: roads; ways and areas; route, names and the far map.*
 
 | Element | What it means |
 |---|---|
 | Amber core, near-black edge | Main road (motorway to primary). |
 | White core, dark grey edge | Minor road (secondary to residential). |
 | Thin white core | Service road. |
+| Dashed edge, faded core | Tunnel: the road runs under something. |
+| Pale core, grey edge, thinner | Minor and service roads far from the route. Only in files without the far map. |
 | Grey dashes | Path or footway. |
 | Brown dashes | Rough track: unpaved, mapped as such in OpenStreetMap. |
 | Violet line | Cycleway. |
@@ -68,7 +70,8 @@ pages of the same canvas: roads, ways and areas; route, names and the far map.*
 | Dark violet with white core | Tram. |
 | Black with white core | Bridge base under paths, cycleways and rail. |
 | Grey fill | Built-up area. |
-| Green fill, darker outline | Park, forest, grass. |
+| Dark green fill, darker outline | Green areas on the detailed map: forest, wood, park, meadow — one green for all of them. |
+| Light green fill | The far map's other green areas: parks, meadows, grass, gardens, cemeteries. Its forest is the dark green, without an outline. |
 | Blue fill, darker outline | Water body; the thin blue line is a stream or river. |
 | Red core, dark edge | The route, with white chevrons ahead. |
 | White on black, thick | The turn arrow 150 m before a turn (optional layer). |

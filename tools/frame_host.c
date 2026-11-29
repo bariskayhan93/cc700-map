@@ -123,12 +123,13 @@ void host_draw_line(void *cv, const pt_t *p, uint32_t n, const line_dsc_t *d) { 
 
 /* ---------- legend (tools/render_legend.mjs): every swatch through the real code path ---------- */
 static int legend_page;
-static void sw_op(int op, const pt_t *p, uint32_t n) {              /* one operation of the OPS table through cc_line */
+static void sw_opf(int op, uint16_t flags, const pt_t *p, uint32_t n) {   /* one OPS operation through cc_line, with flags */
   int16_t sel = FW_DASH;
-  FW_DASH = (int16_t)(OP_PATCH | OP_OWN | op);
+  FW_DASH = (int16_t)(OP_PATCH | OP_OWN | flags | op);
   cc_line(p, n, 0, 0);
   FW_DASH = sel;
 }
+static void sw_op(int op, const pt_t *p, uint32_t n) { sw_opf(op, 0, p, n); }
 static void sw_two(int edge, int core, int y) {                     /* the edge pass, then the core pass, as draw_level does */
   pt_t p[2] = { {8, y}, {66, y} };
   sw_op(edge, p, 2); sw_op(core, p, 2);
@@ -141,12 +142,11 @@ static void sw_rect(int fill, int outline, int y) {                 /* an area f
 static void sw_dot(int edge, int core, int x, int y) { pt_t p = {x, y}; sw_op(edge, &p, 1); sw_op(core, &p, 1); }
 
 static void draw_legend(rs_canvas *cv, int page) {
-  int y = 30, step = 16, i;
-  text_blit(F_LABEL, 6, 6, page == 1 ? "Roads, ways, areas" : "Route, names, far map", 0);
+  int y = 30, step = page == 3 ? 15 : 16, i;
+  text_blit(F_LABEL, 6, 6, page == 1 ? "Roads" : page == 2 ? "Ways and areas" : "Route, names, far map", 0);
   if (page == 1) {
-    static const char *label[] = { "Main road", "Minor road", "Service road", "Path", "Rough track", "Cycleway", "Rail",
-      "Tram", "Bridge", "Built-up area", "Green area", "Water", "Stream" };
-    for (i = 0; i < 13; i++, y += step) {
+    static const char *label[] = { "Main road", "Minor road", "Service road", "Tunnel", "Minor road, far", "Service road, far", "Bridge" };
+    for (i = 0; i < 7; i++, y += step) {
       int sy = y + 6;
       text_blit(F_NAME, 74, y, label[i], 0);
       pt_t row[2] = { {8, sy}, {66, sy} };
@@ -154,25 +154,39 @@ static void draw_legend(rs_canvas *cv, int page) {
       case 0: sw_two(5, 6, sy); break;
       case 1: sw_two(7, 8, sy); break;
       case 2: sw_two(9, 10, sy); break;
-      case 3: sw_op(11, row, 2); break;
-      case 4: sw_op(18, row, 2); break;
-      case 5: sw_op(13, row, 2); break;
-      case 6: sw_op(12, row, 2); break;
-      case 7: sw_two(14, 15, sy); break;
-      case 8: sw_two(26, 27, sy); break;
-      case 9: sw_rect(1, 0, sy); break;
-      case 10: sw_rect(2, 24, sy); break;
-      case 11: sw_rect(3, 25, sy); break;
-      case 12: sw_op(4, row, 2); break;
+      case 3: sw_opf(5, OP_TUNNEL, row, 2); sw_opf(6, OP_TUNNEL, row, 2); break;   /* dashed edge, faded core */
+      case 4: sw_two(28, 29, sy); break;                               /* A2, when the file has no far map */
+      case 5: sw_two(30, 31, sy); break;
+      case 6: sw_two(26, 27, sy); break;
       }
     }
     return;
   }
-  static const char *label2[] = { "Route", "Turn arrow", "Traffic signal", "Tram stop", "Rough ride dots", "Way-back line",
-    "Far map: street", "Far map: main road", "Far map areas", "Street name", "Water name", "Green name", "POI name", "POI symbols" };
-  for (i = 0; i < 14; i++, y += step) {
-    int sy = y + 6;
-    text_blit(F_NAME, 74, y, label2[i], 0);
+  if (page == 2) {
+    static const char *label[] = { "Path", "Rough track", "Cycleway", "Rail", "Tram", "Built-up area", "Green area", "Water", "Stream" };
+    for (i = 0; i < 9; i++, y += step) {
+      int sy = y + 6;
+      text_blit(F_NAME, 74, y, label[i], 0);
+      pt_t row[2] = { {8, sy}, {66, sy} };
+      switch (i) {
+      case 0: sw_op(11, row, 2); break;
+      case 1: sw_op(18, row, 2); break;
+      case 2: sw_op(13, row, 2); break;
+      case 3: sw_op(12, row, 2); break;
+      case 4: sw_two(14, 15, sy); break;
+      case 5: sw_rect(1, 0, sy); break;
+      case 6: sw_rect(2, 24, sy); break;
+      case 7: sw_rect(3, 25, sy); break;
+      case 8: sw_op(4, row, 2); break;
+      }
+    }
+    return;
+  }
+  static const char *label3[] = { "Route", "Turn arrow", "Traffic signal", "Tram stop", "Rough ride dots", "Way-back line",
+    "Far map: street", "Far map: main road", "Far map: forest", "Far map: park, meadow", "Street name", "Water name", "Green name", "POI name", "POI symbols" };
+  for (i = 0; i < 15; i++, y += step) {
+    int sy = y + 5;
+    text_blit(F_NAME, 74, y, label3[i], 0);
     pt_t row[2] = { {8, sy}, {66, sy} };
     switch (i) {
     case 0:                                                          /* the route line: dark edge, red core (modelled, as in the frames) */
@@ -184,15 +198,15 @@ static void draw_legend(rs_canvas *cv, int page) {
     case 5: sw_op(17, row, 2); sw_op(14, row, 2); break;             /* the way-back line: white pass, then dark violet (wbd_line) */
     case 6: rs_line(cv, row, 2, 4, RS_RGB(0x7a7e83u), 255u, 1); rs_line(cv, row, 2, 2, RS_RGB(0xffffffu), 255u, 0); break;
     case 7: rs_line(cv, row, 2, 4, RS_RGB(0xf2c94cu), 255u, 1); break;
-    case 8: {                                                        /* the far map fills: forest, other green, water (fm_style) */
-      pt_t f[4] = { {8, sy - 7}, {26, sy - 7}, {26, sy + 7}, {8, sy + 7} }, gn[4] = { {28, sy - 7}, {46, sy - 7}, {46, sy + 7}, {28, sy + 7} },
-        w[4] = { {48, sy - 7}, {66, sy - 7}, {66, sy + 7}, {48, sy + 7} };
-      rs_fill(cv, f, 4, RS_RGB(0xa2d683u)); rs_fill(cv, gn, 4, RS_RGB(0xc8e6b0u)); rs_fill(cv, w, 4, RS_RGB(0x82cbd5u)); break; }
-    case 9: halo_text(F_NAME, 8, sy - 6, 0, 0, "Bahnstr."); break;
-    case 10: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x1f6fd0u), "Rhein"); break;
-    case 11: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x2a8f2au), "Hofgarten"); break;
-    case 12: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0xa52a2au), "Dom"); break;
-    case 13: { int k; char s[2] = {0, 0};
+    case 8: { pt_t f[4] = { {8, sy - 6}, {66, sy - 6}, {66, sy + 6}, {8, sy + 6} };
+      rs_fill(cv, f, 4, RS_RGB(0xa2d683u)); break; }                 /* forest, wood: the dark green of the detail map, without outline */
+    case 9: { pt_t f[4] = { {8, sy - 6}, {66, sy - 6}, {66, sy + 6}, {8, sy + 6} };
+      rs_fill(cv, f, 4, RS_RGB(0xc8e6b0u)); break; }                 /* park, meadow, grass: the lighter green, far map only */
+    case 10: halo_text(F_NAME, 8, sy - 6, 0, 0, "Bahnstr."); break;
+    case 11: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x1f6fd0u), "Rhein"); break;
+    case 12: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x2a8f2au), "Hofgarten"); break;
+    case 13: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0xa52a2au), "Dom"); break;
+    case 14: { int k; char s[2] = {0, 0};
       for (k = 0; k < 3; k++) { s[0] = k == 0 ? 'S' : k == 1 ? '+' : 'W'; halo_text(F_NAME, 8 + k * 18, sy - 6, 0, host_color_hex(0xa52a2au), s); } break; }
     }
   }
