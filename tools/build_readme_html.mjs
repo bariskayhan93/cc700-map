@@ -95,6 +95,7 @@ export function page(src) {
   th{background:#f3f6f9} code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f3f6f9;padding:1px 4px;border-radius:3px}
   pre{background:#f3f6f9;padding:10px 12px;overflow-x:auto;border-radius:6px} pre code{background:none;padding:0}
   figure{margin:1rem 0} img{max-width:100%;height:auto;display:block} figcaption{font-size:.9rem;color:#455564;margin-top:.3rem}
+  p:has(>img){display:flex;flex-wrap:wrap;gap:8px;max-width:none} p>img{align-self:flex-start}
   nav.toc{background:#f6f8fa;border:1px solid #e3e8ee;border-radius:6px;padding:8px 16px;margin:1rem 0} nav.toc p{margin:.4rem 0;font-weight:600}
   nav.toc ul{columns:2;padding-left:1.2rem;margin:.2rem 0} nav.toc li{break-inside:avoid;margin:.1rem 0}
   a{color:#0b5cad} table a{color:#0b5cad} a:empty::after{content:attr(href)}

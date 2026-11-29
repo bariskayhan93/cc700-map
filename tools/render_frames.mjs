@@ -6,8 +6,11 @@
 //      which draws the 240 x 256 map canvas. Its raw pixels go into the page's device frame (turn card, bottom panel).
 //   3. OUT/<name>.png: the device frame at SCALE, and OUT/sheet.png: all frames side by side.
 // usage: node tools/render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 3] [--per-row 4] [--zoom 15] [--north-up]
+//        --gpx FILE builds another public route in a fresh OUT. --detour interprets --at as offsets from the route
+//        and outputs map canvases with the firmware recovery line.
 //        a caption after ":" goes under its frame in the sheet
 //        CC700_BROWSER = Chromium; the base image and the playwright module are read from the local paths below.
+import {detourFrames} from './detour_frames.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +31,8 @@ const PLAYWRIGHT = process.env.CC700_PLAYWRIGHT || `${os.homedir()}/.npm/_npx/e4
 const BASE = path.join(root, '.local/cc25/ota_1_cc25.bin');                     // the stock fonts (glyphs), as the unit has them
 const TOUR = path.join(root, '.local/tour-d3-data');
 const MU = 2 ** 31 / 180;                                                       // map units per degree
-const scale = +opt('--scale', 3), zoom = +opt('--zoom', 15), northUp = args.includes('--north-up');
+const offRoute = args.includes('--detour');
+const scale = +opt('--scale', 3), zoom = +opt('--zoom', offRoute ? 14 : 15), northUp = args.includes('--north-up');
 const at = opt('--at').split(';').map(s => { const [d, caption] = s.split(':'); return {d: Number(d), caption: caption ?? ''}; });
 const perRow = Math.min(at.length, +opt('--per-row', 6)), sheetW = (240 * scale + 12 + 18) * perRow - 18 + 24;   // the sheet: perRow frames of 240 * scale px
 fs.mkdirSync(OUT, {recursive: true});
@@ -36,12 +40,15 @@ fs.mkdirSync(OUT, {recursive: true});
 // ---- 1. the route file, made by the real page ----
 async function buildRouteFile() {
   const {chromium} = await import(PLAYWRIGHT);
-  const gpx = JSON.parse(fs.readFileSync(path.join(TOUR, 'gallery/river/route.json'), 'utf8'));
-  const eleFile = path.join(TOUR, 'gallery/river/ele.json');   // the public track has no heights: the SRTM 30 m terrain of its points
-  if (gpx.pts.every(p => !p[2]) && fs.existsSync(eleFile)) { const ele = JSON.parse(fs.readFileSync(eleFile, 'utf8')); gpx.pts = gpx.pts.map((p, i) => [p[0], p[1], ele[i]]); }
-  const track = gpx.pts.map(([lat, lon, ele]) => `      <trkpt lat="${lat}" lon="${lon}"><ele>${ele}</ele></trkpt>`).join('\n');
-  const gpxFile = path.join(os.tmpdir(), `cc700-public-tour-${process.pid}.gpx`);
-  fs.writeFileSync(gpxFile, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="cc700-map"><trk><name>Tour D3</name><trkseg>\n${track}\n</trkseg></trk></gpx>\n`);
+  const inputGpx = opt('--gpx', null);
+  const gpxFile = inputGpx || path.join(os.tmpdir(), `cc700-public-tour-${process.pid}.gpx`);
+  if (!inputGpx) {
+    const gpx = JSON.parse(fs.readFileSync(path.join(TOUR, 'gallery/river/route.json'), 'utf8'));
+    const eleFile = path.join(TOUR, 'gallery/river/ele.json');   // the public track has no heights: the SRTM 30 m terrain of its points
+    if (gpx.pts.every(p => !p[2]) && fs.existsSync(eleFile)) { const ele = JSON.parse(fs.readFileSync(eleFile, 'utf8')); gpx.pts = gpx.pts.map((p, i) => [p[0], p[1], ele[i]]); }
+    const track = gpx.pts.map(([lat, lon, ele]) => `      <trkpt lat="${lat}" lon="${lon}"><ele>${ele}</ele></trkpt>`).join('\n');
+    fs.writeFileSync(gpxFile, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="cc700-map"><trk><name>Tour D3</name><trkseg>\n${track}\n</trkseg></trk></gpx>\n`);
+  }
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({serviceWorkers: 'block'});
@@ -82,14 +89,15 @@ async function buildRouteFile() {
     const cc27 = result.log ? JSON.parse(result.log.slice(result.log.indexOf('{"cc27"'))).cc27 : null;
     fs.writeFileSync(path.join(OUT, 'route.json'), JSON.stringify({sections: result.sections, distance: result.distance, mapBlocks: result.mapBlocks, mapStat: result.mapStat, cc27}, null, 1));
     console.log(`route.bin ${result.base64.length * 3 / 4 | 0} B, ${result.distance.toFixed(0)} m, ${result.mapBlocks} map blocks, report ${JSON.stringify(cc27)}, page errors ${JSON.stringify(faults)}`);
-  } finally { await browser.close(); fs.rmSync(gpxFile, {force: true}); }
+  } finally { await browser.close(); if (!inputGpx) fs.rmSync(gpxFile, {force: true}); }
 }
+if (args.includes('--gpx') && fs.existsSync(path.join(OUT, 'route.bin'))) throw Error('--gpx requires a fresh output directory');
 if (!fs.existsSync(path.join(OUT, 'route.bin'))) await buildRouteFile();
 const file = fs.readFileSync(path.join(OUT, 'route.bin'));
 const info = JSON.parse(fs.readFileSync(path.join(OUT, 'route.json'), 'utf8'));
 const model = readFile(file), secs = model.secs, all = secs.flat();
 const sections = readSections(file), far = sections.find(s => s.type === 4), elev = sections.find(s => s.type === 3);
-if (!far || !elev) throw Error('the route file has no far map or no elevation section');
+if (!far || (!offRoute && !elev)) throw Error('the route file has no far map or no elevation section');
 
 // the raw scheme D entries of each map block (styles with the kind and symbol bits, text bytes, point counts)
 const blockBytes = (() => {
@@ -117,22 +125,24 @@ const sample = (points, d) => {   // the point at d metres along [lat, lon, cm] 
 const hex = words => { const b = new Uint8Array(words.length * 4), v = new DataView(b.buffer); words.forEach((w, i) => v.setInt32(i * 4, w, true)); const end = b.indexOf(0); return Buffer.from(end < 0 ? b : b.subarray(0, end)).toString('hex'); };
 const METRES = 111195;   // per degree of latitude
 const metres = (a, b) => { const c = a[0] * Math.PI / 180, kx = METRES * (1 - c * c / 2), x = (b[1] - a[1]) * kx, y = (b[0] - a[0]) * METRES; return Math.hypot(x, y); };
-function frame(d, caption) {
-  const rider = sample(all, d);
-  const blockIndex = Math.max(0, secs.reduce((best, points, i) => points[0][2] <= d * 100 ? i : best, 0));
+function frame(d, caption, fix) {
+  const progress = fix?.progress ?? d;
+  const rider = fix || sample(all, d);
+  const blockIndex = Math.max(0, secs.reduce((best, points, i) => points[0][2] <= progress * 100 ? i : best, 0));
   const before = sample(all, Math.max(0, d - 30)).point, after = sample(all, Math.min(info.distance, d + 30)).point;
-  const heading = brg(before, after);
+  const heading = fix ? brg(fix.point, fix.points[Math.min(2, fix.points.length - 1)].map(v => v / 1e7)) : brg(before, after);
   const entries = decodeBlockD(blockBytes[blockIndex]).filter(e => e.style || e.lat || e.lon || e.pts.length);
   const cmd = [`Z ${zoom}`, `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
     `FAR ${path.join(OUT, 'route.bin')} ${far.offset} ${far.size} ${Math.round(rider.point[0] * 1e7)} ${Math.round(rider.point[1] * 1e7)}`,
-    `ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(d)}`, `BLOCK ${entries.length}`];
+    ...(fix ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(d)}`]), `BLOCK ${entries.length}`];
   for (const e of entries) {
     if ((e.style & 15) === 12 && !e.pts.some(p => p[0] || p[1])) cmd.push(`L ${e.style} ${e.lat} ${e.lon} -`);
     else if ((e.style & 15) === 12) cmd.push(`L ${e.style} ${e.lat} ${e.lon} ${hex(e.pts.flat())}`);
     else cmd.push(`E ${e.style} ${e.lat} ${e.lon} ${e.pts.length} ${e.pts.flat().join(' ')}`);
   }
-  cmd.push(`ROUTE ${all.length} ${rider.next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
-  cmd.push('ROW m14', `SCALE 100 m`, `OUT ${path.join(OUT, `frame-${d}.ppm`)}`);
+  if (fix) cmd.push(`DETOUR ${fix.points.length} ${fix.points.flat().join(' ')}`);
+  cmd.push(`ROUTE ${all.length} ${fix ? sample(all, progress).next : rider.next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
+  cmd.push(fix ? `ROW ${fix.distance}m${fix.more ? '+' : ''}` : 'ROW m14', fix ? 'SCALE 200 m' : 'SCALE 100 m', `OUT ${path.join(OUT, `frame-${d}.ppm`)}`);
   const input = cmd.join('\n') + '\n';
   fs.writeFileSync(path.join(OUT, `frame-${d}.cmd`), input);
   let out;
@@ -141,7 +151,11 @@ function frame(d, caption) {
   const stats = JSON.parse(out.trim().split('\n').pop());
   return {d, caption, blockIndex, heading, stats, ppm: fs.readFileSync(path.join(OUT, `frame-${d}.ppm`))};
 }
-const frames = at.map(a => frame(a.d, a.caption));
+const wb = sections.find(s => s.type === 1);
+if (offRoute && !wb) throw Error('No way-back section in this route');
+const fixes = offRoute ? detourFrames(file.subarray(wb.offset, wb.offset + wb.size), all, at.map(a => a.d)) : [];
+const frames = at.map((a, i) => frame(a.d, a.caption, fixes[i]));
+if (offRoute) fs.writeFileSync(path.join(OUT, 'fixes.json'), JSON.stringify(fixes, null, 2));
 for (const f of frames) console.log(`${f.d} m: block ${f.blockIndex}, heading ${f.heading.toFixed(0)}, ${JSON.stringify(f.stats)}`);
 
 
@@ -167,6 +181,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>${css}
   .frames{display:flex;flex-wrap:wrap;gap:18px;padding:12px;width:${sheetW}px;box-sizing:content-box}
   .cell{width:${240 * scale + 12}px} .cell p{margin:6px 0 0;font-size:${Math.max(12, 7 * scale)}px;text-align:center;color:#455564}
   .device-screen{width:${240 * scale}px!important;margin:0!important;border-width:${2 * scale}px!important;border-radius:${2 * scale}px!important}
+  ${offRoute ? '.turn-card{display:none!important}' : ''}
   .map-scale,.map-remaining,.map-compass{display:none!important}
 </style><div class="frames">${frames.map((f, i) => `<div class="cell" data-i="${i}"><p>${f.caption || f.d + ' m'}</p>${frameHtml(f, i)}</div>`).join('')}</div>
 <script>
@@ -184,7 +199,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   const cells = page.locator('.cell');
   for (let i = 0; i < frames.length; i++) {
-    await cells.nth(i).locator('.device-screen').screenshot({path: path.join(OUT, `device-${frames[i].d}.png`), scale: `css`});   // 240 x 320 CSS px at the page's pixel ratio
+    await cells.nth(i).locator(offRoute ? 'canvas' : '.device-screen').screenshot({path: path.join(OUT, `device-${frames[i].d}.png`), scale: `css`});   // 240 x 320 CSS px at the page's pixel ratio
   }
   await page.screenshot({path: path.join(OUT, 'sheet.png'), fullPage: true});
 } finally { await browser.close(); }

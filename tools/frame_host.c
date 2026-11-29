@@ -84,7 +84,7 @@ unsigned host_name_adv(unsigned c) { return c - 32u < 95u ? font[F_NAME].g[c - 3
 static char row_text[64], scale_text[32] = "100 m";
 static uint32_t stat_names, stat_icons, stat_far; static fm_stat stat_st; static int stat_view;   /* the map time row: white shadow at (7, y + 1), then black (tx_row) */
 void host_text(int x, int y, const char *t, uint16_t col) {
-  if (x == 6 && y == 24) { snprintf(row_text, sizeof row_text, "%s", t); return; }
+  if (x == 6 && y == 24) return; /* ROW supplies the host equivalent of the device status. */
   halo_text(F_NAME, x, y, 0, col, t);
   if (t[0] && !t[1]) stat_icons++; else stat_names++;
 }
@@ -119,6 +119,8 @@ void host_draw_line(void *cv, const pt_t *p, uint32_t n, const line_dsc_t *d) { 
 #define MAX_ENT 6000
 #define MAX_I32 200000
 static int32_t pts[MAX_I32], *ent_pts[MAX_ENT], lat0[MAX_ENT], lon0[MAX_ENT], style[MAX_ENT], cnt[MAX_ENT]; static char *text[MAX_ENT]; static uint32_t nent;
+static float detour[64];
+static uint32_t detour_count;
 static int32_t route[MAX_I32]; static uint32_t nroute, next_k;
 static char font_file[1024], far_file[1024], elev_file[1024], out_file[1024]; static uint32_t far_at, far_size, elev_at, elev_size, prog_m;
 static int32_t rider_lat, rider_lon, far_lat, far_lon;
@@ -158,9 +160,14 @@ static void read_input(void) {
       for (size_t i = 0; i < n / 2; i++) text[nent][i] = (char)(hexval(v[4][2 * i]) * 16 + hexval(v[4][2 * i + 1]));
       text[nent][n / 2] = 0; cnt[nent] = (uint32_t)(n / 2 / 8 + 1); ent_pts[nent] = 0; nent++;
     }
+    else if (!strcmp(v[0], "DETOUR")) {
+      detour_count = (uint32_t)num(v[1]);
+      if (detour_count > 32 || nv != 2 + 2 * (int)detour_count) exit(2);
+      for (uint32_t i = 0; i < 2 * detour_count; i++) detour[i] = (float)num(v[2 + i]) * 1e-7f;
+    }
     else if (!strcmp(v[0], "ROUTE") && nv >= 3) {
       uint32_t n = (uint32_t)num(v[1]), k; int32_t *q;
-      if (n > MAX_I32 / 2 || (size_t)nv != 3 + 2 * (size_t)n) { fprintf(stderr, "ROUTE line\n"); exit(2); }
+      if (num(v[2]) < 0 || (uint32_t)num(v[2]) >= n || n > MAX_I32 / 2 || (size_t)nv != 3 + 2 * (size_t)n) { fprintf(stderr, "ROUTE line\n"); exit(2); }
       k = (uint32_t)num(v[2]); q = numbers(v + 3, (int)(2 * n));
       memcpy(route, q, 8 * n); nroute = n; next_k = k;
     }
@@ -222,14 +229,15 @@ int main(void) {
   far_frame();                                                       /* under the detail map, as cc_iter does */
   for (i = 0; i < nent; i++) { ents[i].n = i + 1; ents[i].style = style[i]; ents[i].lat = lat0[i]; ents[i].lon = lon0[i]; ents[i].cnt = cnt[i]; ents[i].pts = text[i] ? (int32_t *)text[i] : ent_pts[i]; }
   host_cnt = nent; host_ents = ents; cc_iter(stock_proj);
-  if (row_text[0]) { halo_text(F_LABEL, 7, 25, 0, 0, row_text); halo_text(F_LABEL, 6, 24, 0, 0, row_text); }   /* tx_row: white shadow, then black */
   line = xmalloc((nroute + 1) * sizeof *line);
   if (nroute >= 2) {                                                 /* the route line: dark edge 10 px, red core 8 px ahead of the rider */
     for (i = 0; i < next_k && i < nroute; i++) line[i] = screen((float)route[2 * i] * (float)(180.0 / 2147483648.0), (float)route[2 * i + 1] * (float)(180.0 / 2147483648.0));
-    line[next_k] = (pt_t){ 120, 216 };
+    pt_t split = detour_count ? screen((float)route[2 * next_k] * (float)(180.0 / 2147483648.0),
+                                      (float)route[2 * next_k + 1] * (float)(180.0 / 2147483648.0)) : (pt_t){120, 216};
+    line[next_k] = split;
     if (next_k) rs_line_aa(&cv, line, next_k + 1, 20, host_color_hex(0x140b08u), 255, 1);
     for (i = next_k; i < nroute; i++) line[i - next_k + 1] = screen((float)route[2 * i] * (float)(180.0 / 2147483648.0), (float)route[2 * i + 1] * (float)(180.0 / 2147483648.0));
-    line[0] = (pt_t){ 120, 216 };
+    line[0] = split;
     rs_line_aa(&cv, line, nroute - next_k + 1, 20, host_color_hex(0x140b08u), 255, 1);
     rs_line_aa(&cv, line, nroute - next_k + 1, 16, host_color_hex(0xd62828u), 255, 1);
   }
@@ -247,6 +255,14 @@ int main(void) {
       walked += len;
     }
   }
+  if (detour_count) {
+    FW_DASH = (int16_t)(OP_PATCH | OP_OWN | 17);
+    stock_proj(detour, detour_count);
+    FW_DASH = (int16_t)(OP_PATCH | OP_OWN | 14);
+    stock_proj(detour, detour_count);
+    FW_DASH = 0;
+  }
+  if (row_text[0]) { halo_text(F_LABEL, 7, 25, 0, 0, row_text); halo_text(F_LABEL, 6, 24, 0, 0, row_text); }   /* tx_row: white shadow, then black */
   elev_frame();
   { /* stock page objects (docs/mining/map-page-ui-2026-11-23.md): scale bracket x 7..47, y 228..236; its label at (8, 214);
      * compass box x 8..40, y 173..205, the needle to north (up when north-up) */

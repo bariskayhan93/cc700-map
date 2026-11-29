@@ -17,6 +17,10 @@ Turn a GPX into a street map for your GEOID / Magene CC700 and send it from your
 
 Follow the red route and its chevrons. The turn card gives the next manoeuvre. When a second turn follows within **50 m**, a short “then” hint can help you set up for both. Sparse or noisy GPX tracks can produce missed or extra prompts.
 
+![Map details from Tour D3 showing a church beside the Rhine, signals and tram stops at a crossing, and the route along a bridge](docs/comparison/readme/map-details.png)
+
+From left to right, look for **St. Maximilian** beside the river, **amber signals and violet tram stops** around the junction, and the **bridge over the Rhine**.
+
 | Look for | What it tells you |
 |---|---|
 | Road outlines, dashes and crossings | Road classes have different widths. Violet cycleways, dashed paths, rough-surface markings, rail, bridges and tunnels help you distinguish parallel ways. Roughness depends on mapped surface evidence. |
@@ -34,16 +38,18 @@ Distances here are measured **out from the route**. The climb chart below measur
 |---|---|
 | Within **300 m** | The detailed map prioritises nearby streets and areas. Names, traffic signals and stops are selected in this corridor. |
 | Out to **1 km** | In sparse areas a detail block can include additional context. Dense city blocks have less room. |
-| Out to **2 km** | The optional far map supplies broader street and area context beneath the detail layer. |
+| Out to **2 or 3 km** | Depending on file space, the optional far map supplies broader street and area context beneath the detail layer. |
 | **1, 2 or 3 km** selected reach | Way-back data covers stored streets around the route. A visible background road alone does not establish a way back. |
 
 On long routes the builder can drop the far map and reduce way-back reach to fit the **4 MB** file budget. The selected reach is a target. Check the build summary before sending.
 
 ## Missed a turn?
 
-![Example detour across an 800 by 600 metre street network with a 422 metre return line](docs/comparison/way-back-demo.svg)
+These three map views place the rider on different stored streets near Düsseldorf Tour D2. Each heading points along the purple return path. The blue arrow is the rider. The red route is visible in the first view and beyond the screen in the other two.
 
-**Start at the orange dot on the right.** In this example the rider has left the blue route. The purple line follows **422 m of streets** to rejoin it. Green shading marks positions where the example can find a line. The diagram colours are its own legend.
+![400 m from D2 with a 446 m street return](docs/comparison/readme/d2-400.png) ![900 m from D2 with a 1298 m street return](docs/comparison/readme/d2-900.png) ![2200 m from D2 with a 3902 m street return](docs/comparison/readme/d2-2200.png)
+
+At **400 m** from the nearest part of D2, you can see the entire **446 m** return meet the route near Schwarzbach. At **900 m** and **2,200 m**, the street returns are **1,298 m** and **3,902 m**. The **+** beside the distance means the purple line continues beyond the first 32 stored points. The unit redraws it as you ride.
 
 1. Off route, the map can step out one zoom level. The unit looks for a stored street within **15 m** of your position.
 2. If that street connects back, the unit follows links already prepared by the builder. It draws the first **32 points** and updates the line as you move. The rejoin can be behind you.
@@ -61,7 +67,7 @@ The bottom strip shows the whole ride. On routes longer than **3 km**, **96 of i
 
 ## What has been checked?
 
-The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The detour diagram uses host results from the way-back code. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
+The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The D2 views use three independent simulated GPS fixes, the encoded route and the firmware way-back lookup. Their background uses a regional OpenStreetMap extract with limited area geometry. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
 
 For firmware versions, installation evidence, file limits and development notes, see the [device status](docs/STATUS.md), [map limits](docs/current/map-limits.md) and [documentation index](docs/README.md).
 
