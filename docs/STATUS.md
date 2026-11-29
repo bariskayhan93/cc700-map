@@ -36,6 +36,10 @@ node cells version 3 (landmarks and conveniences).
 .local/wayback/device/run_cc27.py restore-symbols --apply` (the unit must hold the symbol image). Routes: the copies in
 `.local/cc56-symbols/restore`. The owner's go comes before any device write.
 
+**Built, not on the unit (29 Nov, evening).** The image with the climb chart change of commit 124c793 (the magnifier
+keeps its 96 px to the end of the route; the rider mark goes through it in the last 3 km). It waits for the owner's go:
+`run_cc27.py install-lens` (the unit must hold the symbol image `0dfde64b`).
+
 **Open.** Ride test of the current image; stationary check of names and symbols; the page status shows `NaN KB` for the
 way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; the far map is drawn
 about 8 m north of the detail map at latitude 51° (the constant of `far_mu` in `firmware/mapdraw/map.c` is

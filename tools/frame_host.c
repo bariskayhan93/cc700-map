@@ -198,12 +198,12 @@ static void elev_frame(void) {
   if (!elev_size || !(f = fopen(elev_file, "rb")) || !(buf = xmalloc(EL_HEAD2 + 5 * EL_BLOCK))) return;
   if (elev_size >= EL_HEAD2 && fseek(f, (long)elev_at, SEEK_SET) == 0 && fread(buf, 1, EL_HEAD2, f) == EL_HEAD2 && el_head_parse(&h, buf)) {
     len = h.len_cm / 100u;
-    v.h = &h; v.coarse = buf + 16; v.blk = buf + EL_HEAD2; v.len_m = len; v.prog_m = len > prog_m ? len - prog_m : 0u;
+    v.h = &h; v.coarse = buf + 16; v.blk = buf + EL_HEAD2; v.len_m = len; v.prog_m = prog_m < len ? prog_m : len;   /* ridden metres, as the unit derives them from the distance left */
     nb = el_blocks_for(&h, v.prog_m, &k0); v.k0 = k0; v.nblk = nb;
     if (nb && EL_HEAD2 + (k0 + nb) * EL_BLOCK <= elev_size && fseek(f, (long)(elev_at + EL_HEAD2 + k0 * EL_BLOCK), SEEK_SET) == 0 && fread(buf + EL_HEAD2, 1, nb * EL_BLOCK, f) == nb * EL_BLOCK) { el_draw(&cv, &v); climb = el_climb(&v); }
     else el_plain(&cv, len, v.prog_m);
     /* wb_device.c wbd_km_text: unit right edge 232, the number 3 px left of it, the climb on its own line above */
-    el_fmt_dist(num, unit, len > prog_m ? (uint32_t)(len - prog_m) : 0u); el_fmt_climb(cl, climb);
+    el_fmt_dist(num, unit, len > prog_m ? (uint32_t)(len - prog_m) : 0u); el_fmt_climb(cl, climb);   /* the distance left, as the stock overlay shows it */
     halo_text(F_UNIT, 0, 217, 232, host_color_hex(0x111316u), unit);
     r = 232 - el_text_w(0, unit) - 3; halo_text(F_NUM, 0, 215, r, host_color_hex(0x111316u), num);
     if (cl[0]) halo_text(F_UNIT, 0, 197, 232, host_color_hex(0x111316u), cl);

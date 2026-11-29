@@ -44,7 +44,7 @@ The frames come from the drawing code the unit runs, on the public Tour D3. They
 | **POI symbols** | A small **S** for a shop, **+** for a church and **W** for drinking water, each with its name when it fits. | 29 Nov |
 | **Traffic signals and tram stops** | Amber dots for signals, violet dots for tram stops; tram lines in violet. | 14 Nov |
 | **Rough tracks** | Unpaved parts of the route and of nearby ways are marked; a path counts as rough only with evidence in the OpenStreetMap data. | 14 Nov |
-| **Climb chart** | A strip at the bottom of the map: the elevation of the whole route, with the next 3 km enlarged from the rider, the climb ahead and the distance left. | 19 Nov |
+| **Climb chart** | A strip at the bottom of the map: the elevation of the whole route, with the next 3 km enlarged. In the last 3 km the magnifier stays on the last 3 km and the rider mark passes through it. It also shows the climb ahead and the distance left. | 19 Nov; lens to the end 29 Nov |
 | **Way-back line** | Off the route, a line along the streets back to the route, within 1, 2 or 3 km. | 18–25 Nov |
 | **Zoom out off route** | Off the route the map steps out one zoom level, so the way-back line stays in view. | 26 Nov |
 | **Turn prompts** | Turns from the track shape and from OpenStreetMap junctions, with a `then left · Street` hint for a second turn within 50 m. | 14 Nov |
@@ -62,7 +62,8 @@ the map fits in 17,432 bytes.
   outlines and the names within 300 m.
 - **Paths, tracks, cycleway and rail**: brown dashes for rough tracks, grey dashes for paths, violet for cycleways,
   black and white for rail.
-- **Climb chart** (bottom row): the ridden part in grey, the next 3 km enlarged, the climb ahead as `+27 m`.
+- **Climb chart** (bottom row): the ridden part in grey, the next 3 km enlarged, the climb ahead as `+27 m`. In the
+  frames with 1.4 km and 1.0 km left the magnifier still has its full width; the blue mark stands inside it.
 
 ## Settings
 
@@ -101,7 +102,7 @@ with dates and receipts, is in [docs/STATUS.md](docs/STATUS.md).
 | Page with all layers | Deployed |
 | Current image (cc27 line) | On the test unit since 29 Nov; boot verified; built from this repository |
 | Far map, way-back line | In the image; stationary checks on 24–25 Nov |
-| Climb chart | In the image |
+| Climb chart | In the image; the magnifier that keeps its width to the end (29 Nov) is built and waits for the next flash |
 | Street names, names by kind, POI symbols | In the image; stationary check open |
 | Ride test of this image | Not done |
 | Turns on noisy or sparse tracks | Some cases still fail |
