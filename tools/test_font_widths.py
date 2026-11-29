@@ -21,6 +21,25 @@ class FontWidths(unittest.TestCase):
     def test_the_header_matches_the_base(self):
         self.assertEqual((ROOT / 'firmware/elev/elev_font.h').read_text(), fw.header(self.w))
 
+    def test_glyph_blob_holds_four_plain_fonts_with_their_advances(self):
+        # the host frame renderer (tools/frame_host.c) reads this blob: header, 4 fonts, 95 records of 12 B, the bitmaps
+        import struct
+        blob = fw.glyph_blob((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())
+        count = struct.unpack('<I', blob[4:8])[0]
+        self.assertEqual(blob[:4], b'CCGF'); self.assertEqual(count, 4)
+        at, fonts = 8, []
+        for _ in range(count):
+            line_h, base, bpp, zero = struct.unpack('<HHBB', blob[at:at + 6]); at += 6
+            recs = [struct.unpack('<BBBbbxxxI', blob[at + 12 * k:at + 12 * k + 12]) for k in range(95)]; at += 12 * 95
+            size = sum((r[1] * r[2] * bpp + 7) // 8 for r in recs); at += size
+            self.assertEqual(zero, 0)
+            fonts.append((line_h, base, bpp, recs))
+        self.assertEqual(at, len(blob))
+        self.assertEqual([f[:3] for f in fonts], [(14, 3, 2), (16, 3, 4), (20, 4, 2), (18, 4, 2)])   # name, label, number, unit
+        name = fonts[0][3]
+        self.assertEqual(''.join('%X' % r[0] for r in name), fw.name_digits((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes()))   # advances as the width table
+        self.assertEqual([(name[ord(c) - 32][1], name[ord(c) - 32][2]) for c in ' A'], [(0, 0), (7, 8)])   # space: no bitmap; A: 7 x 8
+
     def test_the_name_font_tables_match_the_base(self):
         # 28 Nov: map.c reads the widths of the street name font on the unit (NAME_FONT); the page placement and the host
         # renderer hold them as one hex digit for each ASCII character.

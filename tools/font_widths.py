@@ -7,7 +7,10 @@ Width px = (adv_w + 8) >> 4: the value that the stock get_glyph_dsc (0x42020cd0)
 > firmware/elev/elev_font.h
 The street names (28 Nov) use font 0x3c2fb97c (the stock 12 px text font, line 14): firmware/mapdraw/map.c reads its
 records on the unit. name_digits() prints the same widths as one hex digit each; js/map_labels.js and tools/renderer_host.c
-hold that string (tools/test_font_widths.py compares them)."""
+hold that string (tools/test_font_widths.py compares them).
+glyph_blob() writes the glyph bitmaps of four stock fonts for the host frame renderer (tools/render_frames.mjs). The blob
+stays outside git, like the base image: only rendered pictures of the glyphs go into the repository, as a device photo would.
+Run: python3 tools/font_widths.py --glyphs > OUT.bin"""
 import struct
 import sys
 from pathlib import Path
@@ -47,6 +50,39 @@ def name_digits(base_bytes):
     return ''.join('%X' % ((u32(glyph + 16 * (first + c - start) + 4) + 8) >> 4) for c in range(32, 127))
 
 
+BLOB_FONTS = (('name', NAME_FONT), ('label', 0x3c1e6f98), ('num', 0x3c2a54d8), ('unit', 0x3c29188c))   # lines 12, 16, 20, 18 px
+
+
+def glyph_blob(base_bytes):
+    """The ASCII glyphs (32..126) of BLOB_FONTS as one byte string, for the host frame renderer (tools/render_frames.mjs).
+    Header "CCGF", u32 font count; per font: u16 line height, u16 base line, u8 bpp, u8 zero, 95 records of 12 B (u8 advance
+    px, u8 box w, u8 box h, i8 ofs x, i8 ofs y, u32 bitmap offset), then the bitmaps: each glyph packed from the first bit
+    of its first byte, rows not padded, as in the stock image (its bitmap index counts bytes)."""
+    _, segs, _ = c26.esp_module().read(base_bytes)
+    rd = lambda a, n: c26.read_any(segs, a, n)
+    u32 = lambda a: struct.unpack('<I', rd(a, 4))[0]
+    out = [b'CCGF', struct.pack('<I', len(BLOB_FONTS))]
+    for _, font in BLOB_FONTS:
+        _, glyph, first, start = ascii_records(base_bytes, font)
+        dsc = u32(font + 16)
+        bpp = (u32(dsc + 16) >> 25) & 0xF
+        if u32(dsc + 16) >> 30 or bpp not in (1, 2, 4, 8):
+            raise ValueError(f'font {font:#x}: not a plain {bpp} bpp font')
+        out.append(rd(font + 8, 2) + rd(font + 10, 2) + struct.pack('<BB', bpp, 0))
+        recs, bitmaps, off = [], [], 0
+        for c in range(95):
+            r = glyph + 16 * (first + c)                  # code 32 + c; glyph ids count from the first
+            index, _, w, h, ox, oy = struct.unpack('<IIHHhh', rd(r, 16))
+            nbits = w * h * bpp
+            data = rd(u32(dsc) + index, (nbits + 7) // 8)
+            bits = ''.join(f'{b:08b}' for b in data)
+            packed = bytes(int((bits[i:i + 8] + '00000000')[:8], 2) for i in range(0, nbits, 8))
+            recs.append(struct.pack('<BBBbbxxxI', (u32(r + 4) + 8) >> 4, w, h, ox, oy, off))
+            bitmaps.append(packed); off += len(packed)
+        out += recs + bitmaps
+    return b''.join(out)
+
+
 def header(w):
     """One compact function: the digits, '+' and 'k' share one width in each font (asserted)."""
     rows = []
@@ -72,4 +108,8 @@ static __attribute__((noinline)) int el_text_w(int big, const char *s) {{
 
 
 if __name__ == '__main__':
-    sys.stdout.write(header(widths((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())))
+    base = (ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes()
+    if sys.argv[1:] == ['--glyphs']:   # to stdout
+        sys.stdout.buffer.write(glyph_blob(base))
+    else:
+        sys.stdout.write(header(widths(base)))
