@@ -41,7 +41,7 @@ Restore the routes from `.local/cc55-names/restore` (the 0c94bd37-era files; sam
 - Device script: `.local/wayback/device/run_cc27.py <step>` (dry run) and `... <step> --apply` (real). Steps and their
   pre-checks are in the `steps` table near line 600 and the text table near line 530. `install-area2` is the pattern to
   copy: it checks the old SHA on the unit, writes, verifies, boots.
-- main: commits 38ad968..854b24d (build time T0, T1, T3) and the label commit of 28 Nov. Not pushed.
+- main: pushed (name feature 927574c, unit state f70de17, 29 Nov).
 - Results: `docs/research/build-time-2026-11-28.md`, `docs/research/turned-names-bytes-2026-11-28.md`.
 
 ## Task 1. Flash the label commit (24 boxes, more names) to the unit

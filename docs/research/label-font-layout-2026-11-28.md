@@ -149,9 +149,9 @@ Device check, once the owner says go (rules of the handoff):
 
 ## 7. For anyone who revives turned names
 
-- `FW_ADV_PX` on the device (`firmware/common/fw.h`) shifts the advance by 4 again. The stock get_glyph_dsc already
-  returns whole pixels (0x42020d50), so turned glyphs would be squeezed to 0 or 1 px each on the unit. The host stub
-  returns 1/16 px, so host tests do not show it.
+- The `lv_font_t` types and the `FW_ADV_PX` macro are gone from `firmware/common/fw.h` (28 Nov); a turned drawer would
+  bring them back. The advance of the stock glyph function is already in whole pixels, so a drawer that shifts it by 4
+  again squeezes every glyph: read the advances from the records, as `text()` does now.
 - Reading the bitmaps directly is possible: every stock font is plain.
 
 ## 8. Limits of this research
