@@ -22,6 +22,7 @@ static unsigned failed_projection, labels, label_mode, probe_far;
 int host_proj_zoom = 15, host_proj_rot = 1; float host_map_head = 30.0f;
 static pt_t input_anchors[256];
 static int32_t input_names[256][64];
+static unsigned input_kinds[256];   /* labels_json: style bits 12-14 of each name (the kind), 0 = street */
 static unsigned accepted[24];
 static int accepted_boxes[24][4];
 static unsigned long long label_trace = 1469598103934665603ULL;   /* placed labels: x, y and the entry */
@@ -30,8 +31,10 @@ static unsigned visible_draws, first_frame_callbacks;
 static uint32_t clock_now, clock_step;
 static char map_text[16];   /* cc27: the map time text of cc_iter at (6, 24) */
 uint32_t host_clock(void) {clock_now+=clock_step;return clock_now;}   /* microseconds; the step is set by the case */
-void *host_label_font = (void *)7;   /* the label font outside the names (any value but NAME_FONT of map.c) */
+#define NAME_FONT ((void *)3)       /* NAME_FONT of map.c in HOST builds (fw.h: FW_FONT_NUM is 1, FW_FONT_UNIT is 2) */
+void *host_label_font = (void *)7;   /* the label font outside the names (any value but NAME_FONT) */
 static unsigned font_errors;         /* names drawn while another font was set */
+static uint16_t name_cols[24];       /* the colour of each drawn name: the kind of its entry decides */
 /* Widths in px of the stock 12 px name font, ASCII 32..126, one hex digit each. The base image holds them (glyph
  * records of font 0x3c2fb97c); map.c reads them on the unit. tools/font_widths.py checks this table and the one of
  * js/map_labels.js against the image. */
@@ -47,7 +50,6 @@ static unsigned name_w(const char *t, unsigned max) {   /* the width rule of tex
   return w;
 }
 void host_text(int x,int y,const char *t,uint16_t col) {
-  (void)col;
   if(x==6 && y==24) {snprintf(map_text,sizeof map_text,"%s",t);return;}
   unsigned slot=labels%24, k=host_cnt;
   for(unsigned i=0;i<host_cnt;i++) if((const char *)host_ents[i].pts==t) {k=i;break;}
@@ -56,7 +58,8 @@ void host_text(int x,int y,const char *t,uint16_t col) {
   label_trace=(label_trace^k)*1099511628211ULL;
   accepted_boxes[slot][0]=x-3;accepted_boxes[slot][1]=y-3;
   accepted_boxes[slot][2]=x+(int)name_w(t, k<host_cnt ? host_ents[k].cnt*8 : (unsigned)strlen(t)+1u)+3;accepted_boxes[slot][3]=y+17;
-  font_errors += host_label_font != (void *)3;   /* every name in the name font */
+  name_cols[slot]=col;
+  font_errors += host_label_font != NAME_FONT;   /* every name in the name font */
   labels++;
 }
 static void hash(unsigned v) {trace=(trace^v)*1099511628211ULL;}
@@ -166,9 +169,12 @@ int main(int argc, char **argv) {
   }
   unsigned frames = 1, n = 0;
   if(!strcmp(which,"labels_json")) {
-    label_mode=6;require(scanf("%u",&n)==1 && n<=256,"labels input");
+    char row[600];
+    label_mode=6;require(fgets(row,sizeof row,stdin) && sscanf(row,"%u",&n)==1 && n<=256,"labels input");
     for(unsigned i=0;i<n;i++) {
-      int x,y;char hex[511];require(scanf("%d%d%510s",&x,&y,hex)==3 && strlen(hex)%2==0,"label input");
+      int x,y,kind=0;char hex[511];
+      require(fgets(row,sizeof row,stdin) && sscanf(row,"%d%d%510s%d",&x,&y,hex,&kind)>=3 && strlen(hex)%2==0,"label input");   /* "x y hex [kind]" */
+      input_kinds[i]=kind<0?0u:(unsigned)kind & 0x7000u;
       input_anchors[i]=(pt_t){x,y};
       for(unsigned j=0;j<strlen(hex)/2;j++){unsigned b;require(sscanf(hex+2*j,"%2x",&b)==1,"hex input");((char *)input_names[i])[j]=b;}
     }
@@ -224,7 +230,7 @@ int main(int argc, char **argv) {
     static int32_t names[2]={0x0041,0};
     for(unsigned i=0;i<n;i++){host_ents[i].pts=names;host_ents[i].cnt=1;host_ents[i].lat=0;host_ents[i].lon=0;}
     if(!strcmp(which,"labels_unterminated")) names[0]=names[1]=0x41414141;
-    if(label_mode==6) for(unsigned i=0;i<n;i++) {host_ents[i].pts=input_names[i];host_ents[i].cnt=32;}
+    if(label_mode==6) for(unsigned i=0;i<n;i++) {host_ents[i].pts=input_names[i];host_ents[i].cnt=32;host_ents[i].style|=input_kinds[i];}
   }
   if (!strcmp(which,"geometry60")) {
     for (unsigned i=0;i<60;i++) {
@@ -281,6 +287,7 @@ int main(int argc, char **argv) {
   if(label_mode==6) {
     printf("{\"accepted\":[");for(unsigned i=0;i<labels;i++)printf("%s%u",i?",":"",accepted[i]);
     printf("],\"boxes\":[");for(unsigned i=0;i<labels;i++)printf("%s[%d,%d,%d,%d]",i?",":"",accepted_boxes[i][0],accepted_boxes[i][1],accepted_boxes[i][2],accepted_boxes[i][3]);
+    printf("],\"cols\":[");for(unsigned i=0;i<labels;i++)printf("%s%u",i?",":"",name_cols[i]);
     printf("],\"font_errors\":%u,\"font_restored\":%u}\n",font_errors,host_label_font==(void *)7);free(host_ents);free(guarded);return 0;
   }
   if (entry_mode) {

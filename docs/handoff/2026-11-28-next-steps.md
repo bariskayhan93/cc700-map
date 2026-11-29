@@ -10,7 +10,7 @@ write what you saw, and ask the owner. Do not guess and do not "fix" by removing
 2. Device commands (flash read, write, install, restore) only after the owner says "go" for that exact command.
    Before each one, write: hypothesis, what you will observe, time limit, restore command.
 3. Keep the Mac awake during device writes: `caffeinate -i <command>`.
-4. Never flash an image built by `tools/measure_turned_font.sh`. It is for byte counts only.
+4. Flash only images built by `tools/cc27_build.py` from a clean tree. `tools/measure_turned_font.sh` is removed (29 Nov: the turned drawer is gone).
 5. Do not push. Commit only the files you changed (`git add <file>`, never `git add -A`).
    Do not commit `esp32-s3_technical_reference_manual_en.md`.
 6. Area 2 limit: 18,404 B. Report the area 2 number of every image you build.

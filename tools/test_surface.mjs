@@ -113,33 +113,26 @@ test('a node cell without the POI version is loaded again online and gives the l
 });
 
 // ---- names of areas and water (28 Nov): the cells carry the OSM name, the route file carries the kind bits ----
-import {buildStyledSection} from '../js/mapsec.js';
-import {frame} from '../js/geo.js';
+const KIND={water:0x1000,green:0x2000,poi:0x4000};   // style bits 12-14 of a name entry (js/map_labels.js NAME_KIND)
 test('cells keep the OSM names of green and water areas and of water lines',()=>{
- const ring=[[.0238,.0198],[.0238,.0218],[.0250,.0218],[.0250,.0198],[.0238,.0198]];   // a closed ring of about 11,000 m2
- const green=buildCell([{type:'way',id:9,tags:{landuse:'forest',name:'Wald name'},geometry:ring.map(([lat,lon])=>({lat,lon}))}],0,0).green;
- assert.equal(green.length,1);assert.equal(green[0][2],'Wald name');
- const water=buildCell([{type:'way',id:10,tags:{natural:'water',name:'See name'},geometry:ring.map(([lat,lon])=>({lat,lon}))}],0,0).water;
- assert.equal(water[0][2],'See name');
- const wl=buildCell([{type:'way',id:11,tags:{waterway:'stream',name:'Bach name'},geometry:pts.map(([lat,lon])=>({lat,lon}))}],0,0).wlines;
- assert.equal(wl[0][2],'Bach name');
- const unnamed=buildCell([{type:'way',id:12,tags:{leisure:'park'},geometry:ring.map(([lat,lon])=>({lat,lon}))}],0,0).green;
- assert.equal(unnamed[0][2],'');
+ const ring=[[.0238,.0198],[.0238,.0218],[.0250,.0218],[.0250,.0198],[.0238,.0198]], at=([lat,lon])=>({lat,lon});   // about 11,000 m2
+ const cells=(id,tags,geometry)=>buildCell([{type:'way',id,tags,geometry:geometry.map(at)}],0,0);
+ assert.equal(cells(9,{landuse:'forest',name:'Wald name'},ring).green[0][2],'Wald name');
+ assert.equal(cells(10,{natural:'water',name:'See name'},ring).water[0][2],'See name');
+ assert.equal(cells(11,{waterway:'stream',name:'Bach name'},pts).wlines[0][2],'Bach name');
+ assert.equal(cells(12,{leisure:'park'},ring).green[0][2],'', 'no name: empty');
 });
 test('a route file carries area, water line and POI names with their kind bits',()=>{
- const F=frame(.02);
  const park=[[[.0206,.0202],[.0206,.023],[.0218,.023],[.0218,.0202],[.0206,.0202]]];park.name='Waldpark';   // north of the track
  const lake=[[[.0206,.0236],[.0206,.0264],[.0218,.0264],[.0218,.0236],[.0206,.0236]]];lake.name='Stadtsee';   // east of the park, within 300 m of the track
- const bach=named(pts.map(([lat,lon])=>[lat-.002,lon]),'Bach');
+ const bach=Object.assign(pts.map(([lat,lon])=>[lat-.002,lon]),{name:'Bach'});   // a water line carries its name as osm.js gives it
  const route=buildRoute({name:'SYNTHETIC names',pts},[],{id:'names',nameImage:()=>new Uint8Array(42),
    map:{styled:true},green:[park],water:[lake],wlines:[bach],landmarks:[{q:[.0208,.0185],type:'pharmacy',name:'Markt'}]});
  const labels=readFile(route.file).blocks.flat().filter(e=>typeof e.label==='string'&&e.label);
- const by=t=>labels.find(e=>e.label===t);
- assert(by('Waldpark'),'green area name in the file');
- assert.equal(by('Waldpark').style&0x2000,0x2000,'green kind bit');
- assert.equal(by('Stadtsee').style&0x1000,0x1000,'water kind bit');
- assert.equal(by('Bach').style&0x1000,0x1000,'water line kind bit');
- assert.equal(by('Apotheke').style&0x4000,0x4000,'POI kind bit (the OSM name of a convenience is not shown)');
- assert.equal(labels.some(e=>e.style&0x8000||e.style&0xf000&~0x7000),false,'no other high bits set');
+ const kindOf=t=>labels.find(e=>e.label===t)?.style&0x7000;
+ assert.equal(kindOf('Waldpark'),KIND.green,'green area');
+ assert.equal(kindOf('Stadtsee'),KIND.water,'water area');
+ assert.equal(kindOf('Bach'),KIND.water,'water line');
+ assert.equal(kindOf('Apotheke'),KIND.poi,'a convenience: the type word, not the OSM name');
+ assert.equal(labels.some(e=>e.style&0x8000),false,'bit 15 is free');
 });
-function named(pts,name){return Object.assign(pts,{name});}

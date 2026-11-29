@@ -62,7 +62,7 @@ const at = (name, pts, cls = 6) => ({name, cls, pts});
 test('a route street name comes before a landmark, and a landmark before a side street', () => {
   const roads = [at('Side', [[1600, 200], [2000, 200]], 5), at('Route', [[0, 100], [400, 100]], 7), at('Cross', [[1200, -200], [1200, 250]], 7)];
   const marks = [{q: [600, 150], type: 'church', name: ''}];
-  const c = prepareLabelCandidates(roads, F, near, new Set(['Route']), marks);
+  const c = prepareLabelCandidates(roads, F, near, new Set(['Route']), { landmarks: marks });
   assert.deepEqual(c.map(x => x.name), ['Route', 'Cross', 'Kirche', 'Side']);   // Cross crosses the route
   assert.deepEqual(c.find(x => x.name === 'Kirche').q, [600, 150]);
   assert.equal(c.find(x => x.name === 'Kirche').cls, 12);
@@ -95,7 +95,7 @@ test('a supermarket without a name gets "Supermarkt"; a 30-byte name is cut on a
   assert.equal(new TextDecoder('utf-8', {fatal: true}).decode(bytes), cut);
   assert.match(cut, /^[\x20-\x7e]+$/);
   const marks = [{q: [100, 100], type: 'supermarket', name: ''}, {q: [100, 900], type: 'water', name: 'Brunnen'}];
-  assert.deepEqual(prepareLabelCandidates([], F, near, new Set(), marks).map(x => x.name), ['Supermarkt']);   // 900 m: not within 300 m
+  assert.deepEqual(prepareLabelCandidates([], F, near, new Set(), { landmarks: marks }).map(x => x.name), ['Supermarkt']);   // 900 m: not within 300 m
 });
 
 // ---- street direction in the file (spec Part 1; the unit does not read it since 28 Nov: names are upright), longest-segment
@@ -141,7 +141,6 @@ test('a block keeps its names inside the label byte budget (MAP_BUDGET.labelByte
 
 // ---- names of water, green areas and POIs (28 Nov): kinds, colours, anchors and the order of a block ----
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const KIND_TEXT = { water: 'Water', green: 'Green', poi: 'Point', street: 'Street' };
 test('the kind bits and colours match the firmware (map.c name_rgb)', () => {
   const src = fs.readFileSync(path.join(ROOT, 'firmware/mapdraw/map.c'), 'utf8');
   const bits = { water: /#define F_WATER (0x[0-9a-f]+)u/, green: /#define F_GREEN (0x[0-9a-f]+)u/, poi: /#define F_POI +(0x[0-9a-f]+)u/ };
@@ -176,7 +175,7 @@ const area = (name, cls, kind, ...rings) => ({ m: rings, box: [Math.min(...rings
 const centre = (x, y) => [Math.hypot(x - 1100, y - 1100), 0];    // the route is at (1100, 1100) in metres
 test('a green area gets its name inside the area, away from the edge and out of the hole', () => {
   const wood = area('Stadtwald', 2, NAME_KIND.green, ring(1000, 1000, 200, 200), ring(1080, 1080, 60, 60));
-  const [c] = prepareLabelCandidates([], F, centre, new Set(), [], [wood], [1100, 1100, 1100, 1100]);
+  const [c] = prepareLabelCandidates([], F, centre, new Set(), { areas: [wood], rbox: [1100, 1100, 1100, 1100] });
   assert.equal(c.name, 'Stadtwald');
   assert.equal(c.kind, NAME_KIND.green);
   const [x, y] = c.m;
@@ -185,14 +184,14 @@ test('a green area gets its name inside the area, away from the edge and out of 
   assert(Math.min(x - 1000, 1200 - x, y - 1000, 1200 - y) >= 20, 'at least 20 px of room to the edge');
   assert.equal(c.d, Math.round(Math.hypot(x - 1100, y - 1100)), 'the distance is to the route');
   // a pond of 30 m has no point with 20 m of room: no name
-  assert.equal(prepareLabelCandidates([], F, centre, new Set(), [], [area('Teich', 3, NAME_KIND.water, ring(1085, 1085, 30, 30))], [1100, 1100, 1100, 1100]).length, 0);
+  assert.equal(prepareLabelCandidates([], F, centre, new Set(), { areas: [area('Teich', 3, NAME_KIND.water, ring(1085, 1085, 30, 30))], rbox: [1100, 1100, 1100, 1100] }).length, 0);
 });
 test('a named water area comes before a green area and a named water line, all before other streets', () => {
   const lake = area('Stadtsee', 3, NAME_KIND.water, ring(1000, 1000, 200, 200));
   const wood = area('Stadtwald', 2, NAME_KIND.green, ring(1500, 1500, 200, 200));
   const river = { name: 'Fluss', cls: 4, pts: [[0, 60], [150, 61], [300, 60]] };   // may bend
   const main = line('Hauptstr.', 40, 400, 5), side = line('Seestr.', 40, 180, 6), weg = { name: 'Wanderweg', cls: 8, pts: [[0, 900], [150, 940], [300, 900]] };
-  const c = prepareLabelCandidates([side, main, weg, river], F, () => [100, 0], new Set(), [], [lake, wood]);   // everything 100 m from the route
+  const c = prepareLabelCandidates([side, main, weg, river], F, () => [100, 0], new Set(), { areas: [lake, wood] });   // everything 100 m from the route
   assert.deepEqual(c.map(x => x.name), ['Stadtsee', 'Fluss', 'Stadtwald', 'Hauptstr.', 'Seestr.', 'Wanderweg']);   // water areas before water lines (class order)
   assert.equal(c[0].kind, NAME_KIND.water);
   assert.equal(c[1].kind, NAME_KIND.water);
@@ -205,6 +204,6 @@ test('an unnamed area, an unnamed water line and a line on the route get no name
   const unnamed = area('', 2, NAME_KIND.green, ring(1000, 1000, 200, 200));
   const onRoute = line('Routestr.', 40, 0, 6);                     // 0 m from the route along the whole line: no place 20 m away
   const river = { name: '', cls: 4, pts: [[0, 60], [150, 61], [300, 60]] };
-  const c = prepareLabelCandidates([onRoute, river], F, near, new Set(), [], [unnamed], [1100, 1100, 1100, 1100]);
+  const c = prepareLabelCandidates([onRoute, river], F, near, new Set(), { areas: [unnamed], rbox: [1100, 1100, 1100, 1100] });
   assert.deepEqual(c, []);
 });

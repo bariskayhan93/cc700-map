@@ -62,7 +62,7 @@ worth it.
 | Build | Area 2 code | Free of 18,404 B |
 |---|---:|---:|
 | Installed image 0c94bd37: upright, 16 px, turned drawer dormant | 16,932 B | 1,472 B |
-| Turned drawer switched on (`tools/measure_turned_font.sh`) | 17,980 B | 424 B |
+| Turned drawer switched on (measured on 28 Nov with the former measure script, since removed) | 17,980 B | 424 B |
 | 12 px font, exact box (sum of the glyph advances) | 17,000 B | 1,404 B |
 | Implemented build: 12 px exact box + the kind colours (name_rgb) | 17,036 B | 1,368 B (164 B under the 17,200 B the owner set) |
 | Turned drawer deleted from the source, both fonts | the same images (same sha) | - |

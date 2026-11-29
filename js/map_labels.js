@@ -46,6 +46,7 @@ export const nameKind=style=>style&NAME_KIND.water?1:style&NAME_KIND.green?2:sty
 // Order of the names of a block, the smaller first (40 names, MAP_BUDGET.labelBytes).
 const ORDER={route:0,water:1,landmark:2,green:3,street:4,supply:5,path:6};
 const STEP=10, CLEAR=20, REACH=300, TOUCH=5, ROOM=60;   // ROOM: room to the edge that is enough for a name
+const GROUP={4:'water',5:'street',6:'street',7:'street',8:'path',10:'path'};   // class of a line -> the group that names it
 // Turned names (spec Part 1): [dlat, dlon] of one segment, signed bytes, the larger component 100, [0, 0] only for equal points.
 export function labelDirection(a,b) {
   const dy=(b[0]-a[0])*1e5, dx=(b[1]-a[1])*1e5, m=Math.max(Math.abs(dy),Math.abs(dx));
@@ -110,13 +111,13 @@ function areaPosition(rings,box,rbox,near) {
 // the route (other streets: the longer first). kind: the kind bits of the name.
 // lines: { name, cls, pts }; cls 4 is a water line, 8 a path, 10 a cycleway. landmarks: { q, type, name } (osm.js).
 // areas: { m: [outer ring, holes...] in metres, box, name, cls, kind }. rbox: the box of the route in metres.
-export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),landmarks=[],areas=[],rbox=null) {
+export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landmarks=[],areas=[],rbox=null}={}) {
   const owner=new Map();
   lines.forEach((L,k)=>{for(const p of L.pts||[]){const key=p[0]+','+p[1],o=owner.get(key);if(o===undefined)owner.set(key,k);else if(o!==k)owner.set(key,-1);}});
   const junction=p=>owner.get(p[0]+','+p[1])===-1;
   const candidates=[];
   for (const L of lines) {
-    const name=labelName(L.name), cls=L.cls, group=cls===4?'water':cls===8 || cls===10?'path':cls>=5 && cls<=7?'street':null;
+    const name=labelName(L.name), cls=L.cls, group=GROUP[cls];
     if (!name || !group || L.pts?.length<2 || !L.pts?.every(p=>p.length>=2 && p.slice(0,2).every(Number.isFinite))) continue;
     // Canonical endpoint makes anchors independent of way direction.
     let P=0;

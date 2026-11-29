@@ -328,9 +328,10 @@ class RendererHost(unittest.TestCase):
         self.assertEqual(observed['callbacks'],predicted['projection_calls']*3)
         self.assertEqual(observed['projected_points'],predicted['projected_points']*3)
 
-    def run_labels_json(self, names, anchors):
-        """The C placement (labels_json case) of names (str, UTF-8) at their anchors: accepted entries and boxes."""
-        text = f"{len(names)}\n" + "".join(f"{x} {y} {name.encode().hex()}\n" for name, (x, y) in zip(names, anchors))
+    def run_labels_json(self, names, anchors, kinds=()):
+        """The C placement (labels_json case) of names (str, UTF-8) at their anchors: accepted entries, boxes, colours.
+        kinds: style bits 12-14 of each name (0x1000 water, 0x2000 green, 0x4000 POI; default a street)."""
+        text = f"{len(names)}\n" + "".join(f"{x} {y} {name.encode().hex()} {kind}\n" for name, (x, y), kind in zip(names, anchors, [*kinds, *([0] * len(names))]))
         result = subprocess.run([str(self.exe), "labels_json"], input=text, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -343,6 +344,16 @@ class RendererHost(unittest.TestCase):
         self.assertEqual(data["accepted"], [0, 2])
         self.assertEqual(data["boxes"], [[190, 70, 230, 90], [23, 50, 58, 70]])
         self.assertEqual((data["font_errors"], data["font_restored"]), (0, 1))
+
+    def test_the_colour_of_a_name_is_the_colour_of_its_kind(self):
+        # 28 Nov: style bits 12-14 of a label entry (F_WATER, F_GREEN, F_POI in map.c); none: a street. RGB565 of
+        # water 0x1f6fd0, green 0x2a8f2a, POI 0xa52a2a (js/map_labels.js NAME_COLOUR).
+        names, anchors = ["See", "Park", "Aldi", "Weg"], [[120, y] for y in (40, 80, 120, 160)]   # one name in each row
+        data = self.run_labels_json(names, anchors, [0x1000, 0x2000, 0x4000, 0])
+        self.assertEqual(data["accepted"], [0, 1, 2, 3])
+        self.assertEqual(data["cols"], [0x1b7a, 0x2c65, 0xa145, 0x0000])
+        other = self.run_labels_json(names, anchors, [0x1000 | 0x8000, 0x1001, 0x8000, 0xf000])["cols"]
+        self.assertEqual(other, [0x1b7a, 0x1b7a, 0x0000, 0x1b7a], "low bits and bit 15 do not matter; water wins over the other kinds")
 
     def test_names_are_drawn_in_the_name_font_and_the_label_font_is_restored(self):
         # renderer_host.c: font_errors counts the names drawn while another font was set in the label descriptor

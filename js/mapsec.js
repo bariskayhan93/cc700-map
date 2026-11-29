@@ -327,8 +327,10 @@ function lineClass(L) {
 const lvOf = fl => { const v = (fl >> 2) & 7; return v && v !== 2 ? v : fl & 1 ? 3 : fl & 2 ? 1 : 2; };
 const styleOf = (cls, fl = 0) => cls | (lvOf(fl) << 4) | (fl & 1 ? 0x80 : 0) | (fl & 2 ? 0x100 : 0) | (fl & 64 ? 0x200 : 0) | (fl & 128 ? 0x800 : 0);   // bit 11: far from the route (A2: thinner, lighter)
 const FAR = 150, FAR_MAJ = 300, DOT_R = 300;   // A2 from FAR m; main roads from FAR_MAJ (25 Nov: one boundary with the 300 m reach of the other classes)
-function lentry(c, name, dir = [0, 0], kind = 0) {       // the name font has ASCII only. Style bits 12-14: the kind of the name (NAME_KIND: water, green, POI).
-  const b = [...new TextEncoder().encode(labelName(name))];   // bits 16-31: the direction (dlat, dlon) of spec Part 1; the unit does not read it since 28 Nov
+// A name entry. The name font has ASCII only. Style bits 12-14: the kind of the name (NAME_KIND: water, green, POI).
+// Bits 16-31: the direction (dlat, dlon) of spec Part 1; the unit does not read it since 28 Nov.
+function lentry(c, name, dir = [0, 0], kind = 0) {
+  const b = [...new TextEncoder().encode(labelName(name))];
   b.push(0); while (b.length % 8) b.push(0);
   const dv = new DataView(new Uint8Array(b).buffer), v = []; for (let i = 0; i < b.length; i += 4) v.push(dv.getInt32(i, true));
   return [...fu(2, (S.LABEL | (2 << 4) | kind | ((dir[0] & 0xff) << 16) | ((dir[1] & 0xff) << 24)) >>> 0), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
@@ -438,7 +440,8 @@ export function buildStyledSection(sections, data, F) {
   // Names: the lines of the map, rivers and canals with a name (water lines), the POIs, and the named green and water areas.
   const namedLines = [...D.lines.map(L => ({...L, cls: lineClass(L)})), ...(data.wlines || []).filter(w => w.name).map(w => ({ name: w.name, cls: S.WLINE, pts: w }))];
   const namedAreas = [...D.green, ...D.water].filter(a => a.name);
-  D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(), data.landmarks || [], namedAreas, routeCor.box);
+  D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(),
+    { landmarks: data.landmarks || [], areas: namedAreas, rbox: routeCor.box });
   const win = (i, j) => { const a = sections[i][0][2] - BEHIND * 100, b = sections[j].at(-1)[2] + AHEAD * 100; return all.filter(p => p[2] >= a && p[2] <= b); };
   const rough = [];
   // A5: rough parts of the route (tracks): class 15 with bit 15, the route shape; the patch draws dots over the route
