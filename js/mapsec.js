@@ -48,7 +48,11 @@ class Corridor {                              // route window, densified, with h
       // the cells of ring r only, in the order of the full square (same result on equal distances)
       for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy += (dx === -r || dx === r || r === 0) ? 1 : 2 * r) {
         const v = this.G.get(cell(gx + dx, gy + dy)); if (!v) continue;
-        for (const [a, b, h] of v) { const d = Math.hypot(x - a, y - b); if (d < best[0]) best = [d, h]; }
+        for (const [a, b, h] of v) {
+          const dx = x - a, dy = y - b;
+          if (Math.abs(dx) >= best[0] || Math.abs(dy) >= best[0]) continue;
+          const d = Math.hypot(dx, dy); if (d < best[0]) best = [d, h];
+        }
       }
       if (best[0] < r * 100 || r * 100 > maxd + 100) break;
     }
