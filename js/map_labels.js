@@ -6,14 +6,21 @@ import {MAP_BUDGET} from './map_budget.js';
 // checks this table against it and against the table of tools/renderer_host.c.
 const NAME_ADV='23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346';
 // The width rule of text() in map.c: 4 px and one advance for each character; any other character counts 6 px.
-const nameWidth=label=>[...label].reduce((w,ch)=>w+(ch.charCodeAt(0)-32<95?parseInt(NAME_ADV[ch.charCodeAt(0)-32],16):6),4);
+function nameWidth(label) {
+  let width = 4;
+  for (const ch of label) {
+    const index = ch.charCodeAt(0) - 32;
+    width += index >= 0 && index < NAME_ADV.length ? parseInt(NAME_ADV[index], 16) : 6;
+  }
+  return width;
+}
 const ASCII = { ä:'ae', ö:'oe', ü:'ue', Ä:'Ae', Ö:'Oe', Ü:'Ue', ß:'ss', é:'e', è:'e', á:'a', à:'a' };
 export function labelName(name) {
   return String(name ?? '').replace(/[^\x20-\x7e]/gu, ch => ASCII[ch] ?? '')
     .replace(/([Ss])trasse\b/g, '$1tr.').trim().slice(0,23);
 }
 export function labelBox(label, x, y, width=240, height=256) {
-  if (![...label].length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+  if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
   const w=nameWidth(label), left=x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
   if (left<1 || left+w>width-1 || top<1 || top+14>height-1) return null;
   if (left<90 && top+14>height-100) return null;

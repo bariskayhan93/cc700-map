@@ -26,6 +26,7 @@ test('the box is the exact width of the 12 px name font',()=>{
  assert.deepEqual(labelBox('iiiiiiiiii',210,80),[193,73,227,87]);   // 34 px: fits; 74 px at 7 px per character would not
  assert.equal(labelBox('MMMMMMMM',210,80),null);                     // 76 px: does not fit; 44 px at 5 px per character would
  assert.equal(labelBox('',120,80),null);
+ assert.deepEqual(labelBox('A\tB',120,80),labelBox('AÖB',120,80));
  assert.equal(labelBox('Öl',120,80)[2]-labelBox('Öl',120,80)[0],13);   // outside ASCII: 6 px for "Ö", then 3 px, and 4 px
 });
 test('collision includes halo margin and is bounded to twelve accepted labels',()=>{
