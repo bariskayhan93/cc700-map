@@ -1,8 +1,50 @@
 # CC700 status
 
-Updated 17 Nov 2026. Times are local (UTC+1) unless marked UTC. The Codex records use UTC.
+Updated 29 Nov 2026. Times are local (UTC+1) unless marked UTC.
 
-## Summary
+## Current state (29 Nov 2026)
+
+**Image on the test unit.** `ota_1` holds the image built from this repository at commit 9641de4 (clean tree, build mark
+`CC700_V1.414-cc27-9641de4`), SHA-256 `0dfde64bbc4f4ef0773bfae0ee1501a1fe0d3de7beca8c0114bb1f2a7086c875`. The map code uses
+17,432 of 18,404 B; the largest function frame is 496 B. Written on 29 Nov at 17:45 UTC; flash readback verified; the
+30 s capture shows one commanded reset, a boot from `0x440000` and no crash. Receipt:
+`.local/cc27-pack/install-symbols-20261129T174511Z/`. The stock `ota_0` was never written.
+
+**What the image draws:** the detail map with own lines (300 m around the route), the far map to 2 km under it, street
+names in the stock 12 px font coloured by kind (street, water, green, POI), POI symbols (shop, church, drinking water),
+lakes above green areas, traffic signals and tram stops, the climb chart with the distance left, the way-back line off
+the route (reach 1, 2 or 3 km) with the zoom-out step, and the route-exit guard.
+
+**Route files on the unit.** Three north test routes, rebuilt by the page on 29 Nov with symbol records (N2c `fe5abb0b...`,
+N3 `93982961...`, N4 `3743d74f...`; 431 blocks verified, boot clean, receipt
+`.local/cc27-pack/storage-symbol-routes-20261129T174739Z/`), and two older files in the format of earlier page builds
+(the owner's route and N5: names, but no symbol records).
+
+**Verified.** Host: the full check set passes (`python3 -I -B tools/validate_local.py`: Python 279 tests with the
+5 known skips, Node pass; two historical checks fail for known reasons). Device: the boot of every image since 18 Nov;
+stationary measurements of the far map and the page cache on 24 Nov; the way-back line in an off-route frame on 25 Nov.
+
+**Not verified.** A stationary look at the names and the POI symbols of the image of 29 Nov. A ride with any image of
+the cc27 line. The legibility of the 12 px names on the unit.
+
+**Page.** Deployed on GitHub Pages, app cache `cc700-app-v30`. The map cells are version 10 (area and water names), the
+node cells version 3 (landmarks and conveniences).
+
+**Recovery packages** (routing back from up to 3 km with a stored graph): host research only, not on the device.
+
+**Restore.** Firmware to the name image of 28 Nov: `caffeinate -i .local/mining-venv/bin/python -I -B
+.local/wayback/device/run_cc27.py restore-symbols --apply` (the unit must hold the symbol image). Routes: the copies in
+`.local/cc56-symbols/restore`. The owner's go comes before any device write.
+
+**Open.** Ride test of the current image; stationary check of names and symbols; the page status shows `NaN KB` for the
+way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; the far map is drawn
+about 8 m north of the detail map at latitude 51° (the constant of `far_mu` in `firmware/mapdraw/map.c` is
+5,004,011; 5,004,000 is the exact value; found 29 Nov with the host frame renderer, not yet fixed); decode of the crash
+core of 22 Nov.
+
+## Record of 17 to 20 Nov 2026 (history)
+
+### Summary
 
 - The device runs a **way-back test image** since 17 Nov, 00:30: cc23 with the loop-start trampoline fix (2 bytes) and the way-back adapter (`firmware/wayback/README.md`). It shows test codes on the map. No ride result exists yet. The restore step writes cc23 with the trampoline fix.
 - Before that, the device ran **cc23**. A read-only check on 16 Nov matched the install record exactly.
@@ -11,7 +53,7 @@ Updated 17 Nov 2026. Times are local (UTC+1) unless marked UTC. The Codex record
 - Recovery (routing back to the route from up to 3 km away) is host research only. It is not on the device.
 - The map patch sources for v18 to v21 are under version control, and each version rebuilds exactly.
 
-## Device (checked today, read-only)
+### Device (checked today, read-only)
 
 The check used the USB port and wrote nothing.
 
@@ -21,7 +63,7 @@ The check used the USB port and wrote nothing.
 
 This proves the installed image and the boot slot. It does not prove navigation behaviour on the road.
 
-## Firmware chain
+### Firmware chain
 
 ```
 stock V1.414 (ota_0, never written)
@@ -36,23 +78,23 @@ stock V1.414 (ota_0, never written)
 - The base images stay in `.local/` and are not in git. Their pinned hashes are in `cc700-patch/builds/chain.json`.
 - The mechanism is explained in `cc700-patch/docs/PATCH_MECHANISM.md`.
 
-## cc23: known gaps
+### cc23: known gaps
 
 - **Stationary departure fails.** After the install, the owner reopened a 22.56 km loop and still saw a grey route while stationary. The route file was not regenerated. The notes say this acceptance **failed, not resolved** (`releases/loop-and-turn-fixes-2026-11-15.md`).
 - **Worker stack limit.** A loop correction worked once. A later safety guard skipped it. The worker had 2,944 bytes free. The guard needs 3,072 bytes (`releases/loop-and-turn-fixes-2026-11-15.md`).
 
-## cc24: not installed
+### cc24: not installed
 
 - A diagnostic cc24 build was installed for a short test. Opening the map view restarted the device. The runner restored cc23 and verified it.
 - The backtrace runs `cc_gate`, `cc_iter`, `draw_entry`, `cc_line`, then the native canvas-line routine. This shows where the code was running. It does not show the cause.
 - Open: a bad pointer, a stack overflow, or the candidate's memory use. None is established.
 - An earlier summary from 15 Nov said the cause is known and that a cc25 build exists. It was removed from this repository because the records do not support either claim. Do not use any copy of it for decisions.
 
-## Unexplained device files
+### Unexplained device files
 
 `core.elf` and `coredump-partition.bin` in `.local/navigation-phase/loop-diagnostic-24/session-02/` were written at 22:05 local on 15 Nov. The owner states that a GLM session may have made these changes. They are not device evidence. Do not use them to explain the cc24 crash.
 
-## Recovery (research)
+### Recovery (research)
 
 - Host only. The C core and the package format exist. Nothing is on the device.
 - In the replay, 12 of 809 off-route frames get a recovery candidate. Those packages were seeded from the ride itself. A full-route build made without ride data (2.80 MB) gets 0 of 809 (`research/recovery-portals-2026-11-16.md`, "Coverage finding").
@@ -61,12 +103,12 @@ stock V1.414 (ota_0, never written)
 - Portals (host): the 19.9 km window has three legs, and none covers the detour. The limits are the rejoin window, the road policy, the 64-guard limit and the 64 KB package. Guards take 87% of the bytes. Details: `research/recovery-portals-2026-11-16.md`.
 - Details: `research/recovery-*.md`.
 
-## Navigation
+### Navigation
 
 - While off route, the remaining distance shows `--`. Version 20 and 21 keep this behaviour (`reports/project-status-2026-11-14.md`).
 - Noisy GPS turns and sparse tracks still fail some cases. The fixes are labelled and do not repair every recording (`releases/loop-and-turn-fixes-2026-11-15.md`).
 
-## Validation (offline, 16 Nov)
+### Validation (offline, 16 Nov)
 
 Command: `python3 -I tools/validate_local.py`. Exit 2 means known gaps remain.
 
@@ -76,13 +118,13 @@ Command: `python3 -I tools/validate_local.py`. Exit 2 means known gaps remain.
 - Ride proxy: pass.
 - Not covered: device frame and heap budgets, live reroute, real GNSS and heading, native replay timing.
 
-## Repositories
+### Repositories
 
 - `cc700-map` (this repo, public): code, the web app, and documentation. No binaries.
 - `cc700-patch` (private): patch sources by tag, build recipes, build records, and device readback hashes.
 - `cc700-backup` (private, local only): full flash dump, storage copies, and older tools. Some tools still read it.
 
-## Next steps
+### Next steps
 
 These need the owner's approval before any device action.
 
@@ -90,7 +132,7 @@ These need the owner's approval before any device action.
 2. Choose the next device test. Name its hypothesis first (`AGENTS.md`).
 3. Decide whether to keep the cc22 and cc23 base images under version control (privately). The build tools are already in git.
 
-## Offline cc28g baseline, 20 Nov 2026
+### Offline cc28g baseline, 20 Nov 2026
 
 The cc28g image rebuilt byte for byte. The linked code used 17,564 of 18,404 B. The margin was 840 B. The largest function frame was 512 B. The code reserve was 1,768 B. Run `python3 -I -B tools/cc27_build.py --output .local/codex/phase-3-build`. Apply the two pinned local build steps described in the Phase 1 report. The final SHA-256 was `cc1a3fe2cd97053d940fdd2abde9ab322d6f31424ce99de7c302a68d3e01062c`.
 

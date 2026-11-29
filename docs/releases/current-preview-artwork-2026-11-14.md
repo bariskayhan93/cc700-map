@@ -1,5 +1,9 @@
 # Current preview artwork — 14 November 2026
 
+*Superseded 29 Nov 2026.* The seven pictures this note describes and `tools/render_readme_preview.mjs` are removed
+from the repository: they showed the browser preview of the older v21 look. The README now uses frames of the unit's
+own drawing code (`tools/render_frames.mjs`, `tools/frame_host.c`). The note stays as the record of 14 Nov.
+
 The README's six new PNG comparisons and animated WebP use the current
 `index.html` display markup and CSS. Each panel contains the same 240 × 320
 inner display. Browser screenshots preserve the two-row card and all overlays
