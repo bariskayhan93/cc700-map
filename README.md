@@ -152,10 +152,10 @@ Everything above is in one firmware image, built from `firmware/` with `tools/cc
 | Item | State (29 Nov 2026) |
 |---|---|
 | Page with all layers | Deployed |
-| Image on the test unit | `4573d454`, since 29 Nov 20:16 CET: magnifier keeps its width; boot verified |
+| Image on the test unit | `3d4ab3c5`, since 29 Nov 22:55 CET: magnifier keeps its width; far map fills the screen; boot verified |
 | Far map, way-back line | Stationary checks on 24–25 Nov |
 | Street names, names by kind, POI symbols | In the image; stationary check open |
-| Far map fills the whole screen | Fixed in the source on 29 Nov; built, **not yet on the unit** |
+| Far map fills the whole screen | On the unit since 29 Nov 22:55 CET; stationary check open; routes made before 29 Nov are fitted to the smaller screen |
 | Ride test of this image | Not done |
 | Turns on noisy or sparse tracks | Some cases still fail |
 

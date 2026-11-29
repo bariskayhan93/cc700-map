@@ -4,11 +4,13 @@ Updated 29 Nov 2026. Times are local (UTC+1) unless marked UTC.
 
 ## Current state (29 Nov 2026)
 
-**Image on the test unit.** `ota_1` holds the image built from this repository at commit 44a744d (clean tree, build mark
-`CC700_V1.414-cc27-44a744d`), SHA-256 `4573d4547d80cc8d77ec0242a536e30c0f04ea0c4797ba2444c5b0f074e89a71`. The map code uses
-17,432 of 18,404 B; the largest function frame is 496 B. Written on 29 Nov at 19:16 UTC; flash readback verified; the
+**Image on the test unit.** `ota_1` holds the image built from this repository at commit 354f244 (clean tree, build mark
+`CC700_V1.414-cc27-354f244`), SHA-256 `3d4ab3c5c98db56f6967ec3cca1045a16c343025ac5335229216d2c26fa1eaf8`. The map code uses
+17,396 of 18,404 B; the largest function frame is 496 B. Written on 29 Nov at 20:55 UTC; flash readback verified; the
 30 s capture shows one commanded reset, a boot from `0x440000` and no crash. Receipt:
-`.local/cc27-pack/install-lens-20261129T191625Z/`. The stock `ota_0` was never written.
+`.local/cc27-pack/install-farcover-20261129T205535Z/`. The stock `ota_0` was never written. Compared with the image
+before it (44a744d, 4573d454), it adds the far-map screen fix: the cell selection matches the stock level 15 screen
+(24 cells), so the far map fills the screen at every heading.
 
 **What the image draws:** the detail map with own lines (300 m around the route), the far map to 2 km under it, street
 names in the stock 12 px font coloured by kind (street, water, green, POI), POI symbols (shop, church, drinking water),
@@ -24,28 +26,26 @@ N3 `93982961...`, N4 `3743d74f...`; 431 blocks verified, boot clean, receipt
 5 known skips, Node pass; two historical checks fail for known reasons). Device: the boot of every image since 18 Nov;
 stationary measurements of the far map and the page cache on 24 Nov; the way-back line in an off-route frame on 25 Nov.
 
-**Not verified.** A stationary look at the names and the POI symbols of the image of 29 Nov. A ride with any image of
-the cc27 line. The legibility of the 12 px names on the unit.
+**Not verified.** A stationary look at the names, the POI symbols and the far-map coverage of the image of 29 Nov
+(20:55). A ride with any image of the cc27 line. The legibility of the 12 px names on the unit.
 
 **Page.** Deployed on GitHub Pages, app cache `cc700-app-v31`. The map cells are version 10 (area and water names), the
 node cells version 3 (landmarks and conveniences).
 
 **Recovery packages** (routing back from up to 3 km with a stored graph): host research only, not on the device.
 
-**Built, not on the unit (29 Nov, late): the far map fills the whole screen.** The stock level 15 is 2.99 m per px at
-this latitude (2^15 x 256 px for 360 degrees), not the 2.5 m per px that the far map's cell selection was sized for on
-23 Nov. At the real scale the 20 cells covered 80 to 100 % of the screen by heading (white wedges at the edges); the
+**Far map fills the whole screen (29 Nov, on the unit since 20:55).** The stock level 15 is 2.99 m per px at this
+latitude (2^15 x 256 px for 360 degrees), not the 2.5 m per px that the far map's cell selection was sized for on 23
+Nov. At the real scale the 20 cells covered 80 to 100 % of the screen by heading (white wedges at the edges); the
 selection box is now the level 15 screen (740 x 786 m, rider at y 216) with 24 cells: 100 % at every heading and
 position checked (`tools/test_screen_proof.mjs`). The page proves the far map with the same box, so routes made before
-this change are fitted to the smaller screen: make them again. Image: build mark `CC700_V1.414-cc27-354f244` from
-a clean tree, SHA-256 `3d4ab3c5c98db56f6967ec3cca1045a16c343025ac5335229216d2c26fa1eaf8`; the map code uses 17,396 of
-18,404 B, the largest function frame is 496 B. It waits for the owner's go: `run_cc27.py install-farcover` (the unit
-must hold the lens image `4573d454`). Check: a stationary look at a heading where the far map left a white wedge
-before (east or south), with a route made after this change. Restore: `restore-farcover`.
+this change are fitted to the smaller screen: make them again. Open: the stationary look at a heading where the far
+map left a white wedge before (east or south), with a route made after this change.
 
-**Restore.** Return to the previous symbol image (0dfde64b) with
-`caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-lens --apply`.
-The lens installation wrote only ota_1. The fixed 96 px window in the final 3 km still needs a screen check.
+**Restore.** To the lens image (4573d454): `caffeinate -i .local/mining-venv/bin/python -I -B
+.local/wayback/device/run_cc27.py restore-farcover --apply` (the unit must hold the far-cover image). The lens and
+symbol images stay below it in the chain (restore-lens, restore-symbols). Still open from the lens image: the
+stationary check of the fixed 96 px window in the final 3 km.
 
 **Open.** Ride test of the current image; stationary check of names and symbols; the page status shows `NaN KB` for the
 way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; the far map is drawn
