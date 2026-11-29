@@ -17,6 +17,7 @@
  *   DETOUR n lat_e7 lon_e7 ...           the line points from the real way-back core (tools/wayback_core_host.mjs)
  *   REJOIN lat lon                       the route point the stock draws its straight red line to, from the rider (map units)
  *   OUT file.ppm
+ *   LEGEND n                    no map: draw legend page 1 (roads, ways, areas) or 2 (route, names, far map)
  * Last line of stdout: {entries, names, icons, far, farPoints, farStop, farCells, whitePct} (far: 1 = the far map completed). FRAME_DEBUG in the\n * environment prints the far map anchors to stderr. */
 #include <math.h>
 #include <stdio.h>
@@ -120,6 +121,83 @@ void host_draw_line(void *cv, const pt_t *p, uint32_t n, const line_dsc_t *d) { 
   if (cv == host_canvas && n) rs_line_aa(&c, p, n, (int)d->width * 2, d->color, 255, d->width >= 3);
 }
 
+/* ---------- legend (tools/render_legend.mjs): every swatch through the real code path ---------- */
+static int legend_page;
+static void sw_op(int op, const pt_t *p, uint32_t n) {              /* one operation of the OPS table through cc_line */
+  int16_t sel = FW_DASH;
+  FW_DASH = (int16_t)(OP_PATCH | OP_OWN | op);
+  cc_line(p, n, 0, 0);
+  FW_DASH = sel;
+}
+static void sw_two(int edge, int core, int y) {                     /* the edge pass, then the core pass, as draw_level does */
+  pt_t p[2] = { {8, y}, {66, y} };
+  sw_op(edge, p, 2); sw_op(core, p, 2);
+}
+static void sw_rect(int fill, int outline, int y) {                 /* an area fill, with its 1 px outline where the map draws one */
+  pt_t r[4] = { {8, y - 7}, {66, y - 7}, {66, y + 7}, {8, y + 7} }, o[5] = { {8, y - 7}, {66, y - 7}, {66, y + 7}, {8, y + 7}, {8, y - 7} };
+  sw_op(fill, r, 4);
+  if (outline) sw_op(outline, o, 5);
+}
+static void sw_dot(int edge, int core, int x, int y) { pt_t p = {x, y}; sw_op(edge, &p, 1); sw_op(core, &p, 1); }
+
+static void draw_legend(rs_canvas *cv, int page) {
+  int y = 30, step = 16, i;
+  text_blit(F_LABEL, 6, 6, page == 1 ? "Roads, ways, areas" : "Route, names, far map", 0);
+  if (page == 1) {
+    static const char *label[] = { "Main road", "Minor road", "Service road", "Path", "Rough track", "Cycleway", "Rail",
+      "Tram", "Bridge", "Built-up area", "Green area", "Water", "Stream" };
+    for (i = 0; i < 13; i++, y += step) {
+      int sy = y + 6;
+      text_blit(F_NAME, 74, y, label[i], 0);
+      pt_t row[2] = { {8, sy}, {66, sy} };
+      switch (i) {
+      case 0: sw_two(5, 6, sy); break;
+      case 1: sw_two(7, 8, sy); break;
+      case 2: sw_two(9, 10, sy); break;
+      case 3: sw_op(11, row, 2); break;
+      case 4: sw_op(18, row, 2); break;
+      case 5: sw_op(13, row, 2); break;
+      case 6: sw_op(12, row, 2); break;
+      case 7: sw_two(14, 15, sy); break;
+      case 8: sw_two(26, 27, sy); break;
+      case 9: sw_rect(1, 0, sy); break;
+      case 10: sw_rect(2, 24, sy); break;
+      case 11: sw_rect(3, 25, sy); break;
+      case 12: sw_op(4, row, 2); break;
+      }
+    }
+    return;
+  }
+  static const char *label2[] = { "Route", "Turn arrow", "Traffic signal", "Tram stop", "Rough ride dots", "Way-back line",
+    "Far map: street", "Far map: main road", "Far map areas", "Street name", "Water name", "Green name", "POI name", "POI symbols" };
+  for (i = 0; i < 14; i++, y += step) {
+    int sy = y + 6;
+    text_blit(F_NAME, 74, y, label2[i], 0);
+    pt_t row[2] = { {8, sy}, {66, sy} };
+    switch (i) {
+    case 0:                                                          /* the route line: dark edge, red core (modelled, as in the frames) */
+      rs_line_aa(cv, row, 2, 20, host_color_hex(0x140b08u), 255, 1); rs_line_aa(cv, row, 2, 16, host_color_hex(0xd62828u), 255, 1); break;
+    case 1: sw_two(16, 17, sy); break;
+    case 2: sw_dot(19, 20, 37, sy); break;
+    case 3: sw_dot(21, 22, 37, sy); break;
+    case 4: sw_op(32, row, 2); break;
+    case 5: sw_op(17, row, 2); sw_op(14, row, 2); break;             /* the way-back line: white pass, then dark violet (wbd_line) */
+    case 6: rs_line(cv, row, 2, 4, RS_RGB(0x7a7e83u), 255u, 1); rs_line(cv, row, 2, 2, RS_RGB(0xffffffu), 255u, 0); break;
+    case 7: rs_line(cv, row, 2, 4, RS_RGB(0xf2c94cu), 255u, 1); break;
+    case 8: {                                                        /* the far map fills: forest, other green, water (fm_style) */
+      pt_t f[4] = { {8, sy - 7}, {26, sy - 7}, {26, sy + 7}, {8, sy + 7} }, gn[4] = { {28, sy - 7}, {46, sy - 7}, {46, sy + 7}, {28, sy + 7} },
+        w[4] = { {48, sy - 7}, {66, sy - 7}, {66, sy + 7}, {48, sy + 7} };
+      rs_fill(cv, f, 4, RS_RGB(0xa2d683u)); rs_fill(cv, gn, 4, RS_RGB(0xc8e6b0u)); rs_fill(cv, w, 4, RS_RGB(0x82cbd5u)); break; }
+    case 9: halo_text(F_NAME, 8, sy - 6, 0, 0, "Bahnstr."); break;
+    case 10: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x1f6fd0u), "Rhein"); break;
+    case 11: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0x2a8f2au), "Hofgarten"); break;
+    case 12: halo_text(F_NAME, 8, sy - 6, 0, host_color_hex(0xa52a2au), "Dom"); break;
+    case 13: { int k; char s[2] = {0, 0};
+      for (k = 0; k < 3; k++) { s[0] = k == 0 ? 'S' : k == 1 ? '+' : 'W'; halo_text(F_NAME, 8 + k * 18, sy - 6, 0, host_color_hex(0xa52a2au), s); } break; }
+    }
+  }
+}
+
 /* ---------- input ---------- */
 #define MAX_ENT 6000
 #define MAX_I32 200000
@@ -184,6 +262,7 @@ static void read_input(void) {
       memcpy(route, q, 8 * n); nroute = n; next_k = k;
     }
     else if (!strcmp(v[0], "REJOIN") && nv == 3) { rejoin_lat = num(v[1]); rejoin_lon = num(v[2]); has_rejoin = 1; }
+    else if (!strcmp(v[0], "LEGEND")) legend_page = atoi(v[1]);
     else if (!strcmp(v[0], "OUT")) snprintf(out_file, sizeof out_file, "%s", v[1]);
     else { fprintf(stderr, "unknown command %s\n", v[0]); exit(2); }
   }
@@ -230,12 +309,27 @@ static void elev_frame(void) {
   free(buf); fclose(f);
 }
 
+static int write_ppm(const char *path) {
+  FILE *f = path[0] ? fopen(path, "wb") : 0; uint32_t i;
+  if (!f) return 2;
+  fprintf(f, "P6\n240 256\n255\n");
+  for (i = 0; i < 240u * 256u; i++) { uint16_t c = host_buf[i]; unsigned r = ((c >> 11) << 3) | ((c >> 13) & 7), g = (((c >> 5) & 63) << 2) | ((c >> 9) & 3), b = ((c & 31) << 3) | ((c >> 2) & 7); putc((int)r, f); putc((int)g, f); putc((int)b, f); }
+  fclose(f);
+  return 0;
+}
+
 int main(void) {
-  static ent_t ents[MAX_ENT]; uint32_t i; pt_t *line; rs_canvas cv; FILE *f;
+  static ent_t ents[MAX_ENT]; uint32_t i; pt_t *line; rs_canvas cv;
   host_buf = xmalloc(240 * 256 * sizeof *host_buf);
   cv.buf = host_buf; cv.w = (int16_t)host_w; cv.h = (int16_t)host_h;
   read_input();
   for (i = 0; i < 240u * 256u; i++) host_buf[i] = 0xffffu;            /* the stock clears the canvas to white */
+  if (legend_page) {                                                  /* the legend needs only FONT, LEGEND and OUT */
+    draw_legend(&cv, legend_page);
+    if (write_ppm(out_file)) return 2;
+    printf("{\"legend\":%d}\n", legend_page);
+    return 0;
+  }
   mz = metres_per_pixel > 0 ? 40075016.686 * cos((double)rider_lat * M_PI / 2147483648.0) / (256 * metres_per_pixel) : ldexp(1.0, zoom);
   ox = (int32_t)mx((double)rider_lon * (180.0 / 2147483648.0)); oy = (int32_t)my((double)rider_lat * (180.0 / 2147483648.0));
   host_proj_zoom = zoom; host_proj_rot = rot; host_map_head = (float)(450.0 - head);
@@ -296,10 +390,7 @@ int main(void) {
   }
   rs_disk(&cv, 120, 216, 38, 0xffffu); rs_disk(&cv, 120, 216, 36, host_color_hex(0x2f86e0u));   /* rider icon: image 84, 40 x 40 */
   { pt_t a[5] = { {120, 205}, {112, 226}, {120, 222}, {128, 226}, {120, 205} }; rs_fill(&cv, a, 5, 0xffffu); }
-  if (!out_file[0] || !(f = fopen(out_file, "wb"))) return 2;
-  fprintf(f, "P6\n240 256\n255\n");
-  for (i = 0; i < 240u * 256u; i++) { uint16_t c = host_buf[i]; unsigned r = ((c >> 11) << 3) | ((c >> 13) & 7), g = (((c >> 5) & 63) << 2) | ((c >> 9) & 3), b = ((c & 31) << 3) | ((c >> 2) & 7); putc((int)r, f); putc((int)g, f); putc((int)b, f); }
-  fclose(f);
+  if (write_ppm(out_file)) return 2;
   { uint32_t white = 0; for (i = 0; i < 240u * 256u; i++) white += host_buf[i] == 0xffffu;   // untouched canvas: no far map, no line, no text there
   printf("{\"entries\":%u,\"names\":%u,\"icons\":%u,\"far\":%u,\"farPoints\":%u,\"farStop\":%u,\"farCells\":%u,\"whitePct\":%u}\n",
          nent, stat_names, stat_icons, stat_far, stat_st.points, stat_st.stop, stat_cells, white * 100u / (240u * 256u)); }   // one line for the driver

@@ -49,6 +49,36 @@ cycleway and rail. Bottom row: the river bank with six names; river and green; t
 | **Turn prompts** | Turns from the track and from OpenStreetMap junctions, with a `then left · Street` hint for a second turn within 50 m. | 14 Nov |
 | **Small files** | The map is stored three times more compactly (a 70 km route went from 4.1 MB to 1.5 MB). | 18 Nov |
 
+## Map legend
+
+![Legend of the map elements, each swatch drawn by the unit's code: roads, ways and areas on the left; route, names, symbols and the far map on the right](docs/comparison/readme/legend.png)
+
+*Every swatch is drawn by the unit's drawing code with its own fonts, at twice the screen size. The columns are two
+pages of the same canvas: roads, ways and areas; route, names and the far map.*
+
+| Element | What it means |
+|---|---|
+| Amber core, near-black edge | Main road (motorway to primary). |
+| White core, dark grey edge | Minor road (secondary to residential). |
+| Thin white core | Service road. |
+| Grey dashes | Path or footway. |
+| Brown dashes | Rough track: unpaved, mapped as such in OpenStreetMap. |
+| Violet line | Cycleway. |
+| Black long dashes | Rail. |
+| Dark violet with white core | Tram. |
+| Black with white core | Bridge base under paths, cycleways and rail. |
+| Grey fill | Built-up area. |
+| Green fill, darker outline | Park, forest, grass. |
+| Blue fill, darker outline | Water body; the thin blue line is a stream or river. |
+| Red core, dark edge | The route, with white chevrons ahead. |
+| White on black, thick | The turn arrow 150 m before a turn (optional layer). |
+| Amber dot | Traffic signal. Violet dot: tram stop. |
+| Brown dots | A rough, unpaved part of the route itself. |
+| Dark violet, white edge | The way-back line, off the route. |
+| Paler streets and fills | The far map beyond 300 m; its main road is plain yellow. |
+| Bahnstr., Rhein, Hofgarten, Dom | Names: streets black, water blue, green areas green, points of interest dark red. |
+| S, +, W | Shop, church, drinking water. |
+
 ## Missed a turn: the way back
 
 ![Three frames off the route on the public Tour D2, 405 m, 912 m and 2.2 km away: the stock red line to the route, the purple way-back line along streets, the test rows and the (m) overlay](docs/comparison/readme/frames-detour.png)
