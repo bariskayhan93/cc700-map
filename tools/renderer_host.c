@@ -229,6 +229,9 @@ int main(int argc, char **argv) {
   if (!strncmp(which,"labels",6)) {
     static int32_t names[2]={0x0041,0};
     for(unsigned i=0;i<n;i++){host_ents[i].pts=names;host_ents[i].cnt=1;host_ents[i].lat=0;host_ents[i].lon=0;}
+    if(!strcmp(which,"labels_icons")) for(unsigned i=0;i<n;i++) {
+      host_ents[i].style=0x402c|((1+i%3)<<16);host_ents[i].pts=0;host_ents[i].cnt=0;
+    }
     if(!strcmp(which,"labels_unterminated")) names[0]=names[1]=0x41414141;
     if(label_mode==6) for(unsigned i=0;i<n;i++) {host_ents[i].pts=input_names[i];host_ents[i].cnt=32;host_ents[i].style|=input_kinds[i];}
   }

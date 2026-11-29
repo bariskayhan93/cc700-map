@@ -5,7 +5,7 @@ import { brg } from './geo.js';
 import { MAP_CLASS as C } from './mapsec.js';
 import { dashSegments, scanlineSpans } from './device_draw.js';
 import { rgb565, mapColor } from './map_style.js';
-import { placeLabels, nameKind, NAME_COLOUR } from './map_labels.js';
+import { placeLabels, poiSymbol, nameKind, NAME_COLOUR } from './map_labels.js';
 import { isBlockD, decodeBlockD } from './map_codec.js';
 import { readSections } from './wayback_embed.js';
 import { readFar, FAR } from './far_map.js';
@@ -219,11 +219,18 @@ function drawLabels(g, labels, collision = false) {
   g.font = '12px Arial, sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'top';
-  for (const { label, style, box: [left, top] } of placeLabels(labels, collision)) {
+  function paint(label, left, top, colour) {
     g.fillStyle = rgb565('#ffffff');
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(label, left + dx, top + dy);
-    g.fillStyle = rgb565(NAME_COLOUR[nameKind(style)]);
+    g.fillStyle = rgb565(colour);
     g.fillText(label, left, top);
+  }
+  for (const { label, style, box: [left, top] } of placeLabels(labels, collision)) {
+    paint(label, left, top, NAME_COLOUR[nameKind(style)]);
+  }
+  for (const { style, points: [[x, y]] } of labels) {
+    const type = poiSymbol(style);
+    if (type) paint(['', 'S', '+', 'W'][type], x - 3, y - 7, type === 3 ? '#1f6fd0' : '#a52a2a');
   }
 }
 

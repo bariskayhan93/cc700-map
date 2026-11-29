@@ -33,7 +33,7 @@ export function estimateBlock(entries) {
     else if(cls>=5&&cls<=11&&((style>>>4)&7)<=4){
       passes=[5,6,7,11].includes(cls)?2:1;
       if(style&0x80&&[8,9,10].includes(cls))passes+=2;
-    } else if(cls===12){passes=1;length=1;labelBytes+=n*8;}
+    } else if(cls===12){passes=1+Number(n>0 && (style&0x700f)===0x400c && (style>>>16)>=1 && (style>>>16)<=3);length=1;labelBytes+=n*8;}
     else if(cls===13||cls===14)passes=2;
     else if(cls===15&&n===0){}   // cc27 flags entry: no draw, only its 28 B and its bytes
     else if(cls===15){

@@ -36,7 +36,7 @@ def block_budget(entries,serialized_bytes):
             calls+=count;projected+=2*count
             if count:largest_projection=max(largest_projection,2)
             continue
-        if not big:continue  # actual iterator skips all styled passes without buffer
+        if not big and cls!=12:continue  # actual iterator skips all styled passes without buffer
         passes=0;length=count+1
         if cls in (1,4):passes=1
         elif cls in (2,3):passes=1  # WP 3 (24 Nov): fill and outline in one projection
@@ -44,7 +44,7 @@ def block_budget(entries,serialized_bytes):
             passes=2 if cls in (5,6,7,11) else 1
             if style&0x80 and cls in (8,9,10):passes+=2
         elif cls in (13,14):passes=2
-        elif cls==12:passes=1;length=1
+        elif cls==12:passes=1+int(count>0 and style&0x700f==0x400c and 1<=style>>16<=3);length=1
         calls+=passes;projected+=passes*length
         if passes:largest_projection=max(largest_projection,length)
     decoded=28*n+8*points

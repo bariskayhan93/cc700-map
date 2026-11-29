@@ -217,3 +217,12 @@ test('an unnamed area, an unnamed water line and a line on the route get no name
   const c = prepareLabelCandidates([onRoute, river], F, near, new Set(), { areas: [unnamed], rbox: [1100, 1100, 1100, 1100] });
   assert.deepEqual(c, []);
 });
+
+test('shop text tries both sides and leaves an unknown subtype centred',()=>{
+ const shop={style:0x1402c,label:'PENNY',points:[[120,80]]};
+ const blocker={label:'Road',points:[[140,80]]};
+ const [,placed]=placeLabels([blocker,shop]);
+ assert.equal(placed.box[2],114);
+ assert.equal(placeLabels([shop])[0].box[0],126);
+ assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));
+});

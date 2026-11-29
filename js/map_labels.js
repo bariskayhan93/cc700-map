@@ -19,9 +19,9 @@ export function labelName(name) {
   return String(name ?? '').replace(/[^\x20-\x7e]/gu, ch => ASCII[ch] ?? '')
     .replace(/([Ss])trasse\b/g, '$1tr.').trim().slice(0,23);
 }
-export function labelBox(label, x, y, width=240, height=256) {
+export function labelBox(label, x, y, width=240, height=256, side=0) {
   if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-  const w=nameWidth(label), left=x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
+  const w=nameWidth(label), left=side>0?x+6:side<0?x-6-w:x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
   if (w>width || left>=width || left+w<=0 || top<1 || top+14>height-1) return null;
   if (left<90 && top+14>height-100) return null;
   return [left,top,left+w,top+14];
@@ -30,13 +30,20 @@ export function placeLabels(labels, collision=true) {
   const accepted=[], rectangles=[];
   for (const label of labels) {
     if (!label.label || !label.points?.length) continue;
-    const box=labelBox(label.label,...label.points[0]);
-    if (!box) continue;
-    const rect=[box[0]-3,box[1]-3,box[2]+3,box[3]+3];
-    if (collision && (accepted.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
-    accepted.push({...label,box}); rectangles.push(rect);
+    for (const side of poiSymbol(label.style) ? [1,-1] : [0]) {
+      const box=labelBox(label.label,...label.points[0],240,256,side);
+      if (!box) continue;
+      const rect=[box[0]-3,box[1]-3,box[2]+3,box[3]+3];
+      if (collision && (accepted.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
+      accepted.push({...label,box}); rectangles.push(rect); break;
+    }
   }
   return accepted;
+}
+export const POI_TYPE={supermarket:1,church:2,water:3};
+export function poiSymbol(style) {
+  const type=style>>>16;
+  return (style&0x700f)===0x400c && type<=3 ? type : 0;
 }
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 // cc27 (design 8.6): landmark labels. OSM amenity=drinking_water, amenity=place_of_worship + religion=christian,
@@ -143,7 +150,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
   for (const k of landmarks) {
     const name=landmarkName(k.type,k.name), m=F.m(...k.q), d=near(...m,REACH)[0];
     if(!name || !(d<=REACH))continue;
-    candidates.push({name,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
+    candidates.push({name,landmark:k,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
   for (const a of areas) {
     const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near);
@@ -166,12 +173,12 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
 }
 // At most 40 names within 300 m, in candidate order, and within the protected label bytes of the block (map_budget.js):
 // a name costs its ASCII bytes and the 0 terminator, padded to 8 (lentry). A name that does not fit is skipped.
-export function labelsForBlock(candidates,near) {
+export function labelsForBlock(candidates,near,limit=MAP_BUDGET.labelBytes) {
   const out=[];let bytes=0;
   for(const l of candidates) {
     if(out.length>=40 || near(...l.m,300)[0]>300) continue;
     const cost=Math.ceil((labelName(l.name).length+1)/8)*8;
-    if(bytes+cost<=MAP_BUDGET.labelBytes){out.push(l);bytes+=cost;}
+    if(bytes+cost<=limit){out.push(l);bytes+=cost;}
   }
   return out;
 }

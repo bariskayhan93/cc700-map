@@ -441,6 +441,9 @@ export function buildRoute(gpx, allLines, opt) {
         routeNames: new Set(secs.map(s => s.name)),                                   // A3: names of the route streets first
         rough: P.reduce((a, p, i) => { if (mopt.rough !== false && (road[i]?.fl & 64)) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000) }, F)
     : buildMapSection(sections, lines.filter(nearRoute), F, mopt);   // only roads near the route (600 m grid)
+  if (mopt.styled && mopt.poiSymbols!==false && map.stat.blocks.some(b=>b.poiSymbols) &&
+      Math.ceil((out.n+map.bytes.length)/4096)*4096>4_000_000)
+    return buildRoute(gpx,allLines,{...opt,map:{...opt.map,poiSymbols:false}});
   const ioa = out.n; out.push(map.bytes);
   const file = out.bytes.slice(); new DataView(file.buffer).setUint32(0x5c, ioa, true); file.set(h.subarray(0, 0x5c), 0); file.set(h.subarray(0x60, 0x80), 0x60);
   const padded = new Uint8Array(Math.ceil(file.length / 4096) * 4096); padded.set(file);

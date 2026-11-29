@@ -120,6 +120,20 @@ static int label_add(label_state_t *s, label_box_t b) {   // 0 on overlap; else 
   for (unsigned j = 0; j < s->count; j++) { label_box_t o = s->boxes[j]; if (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0) return 0; }
   s->boxes[s->count++] = b; return 1;
 }
+static unsigned poi_symbol(uint32_t style) {
+  unsigned type=style>>16;
+  return (style&0x700fu)==0x400cu && type<=3 ? type : 0;
+}
+static void paint_name(int x, int y, const char *t, uint16_t col) {
+  void *font = FW_LABEL_FONT;                                 // the stock label font: set back after the name
+  FW_LABEL_FONT = NAME_FONT;
+#ifdef HOST
+  host_text(x,y,t,col);
+#else
+  tx_halo(FW_CANVAS, x, y, 400, col, t);   // wb_device.c: white halo (x -+ 1, y -+ 1), then col
+#endif
+  FW_LABEL_FONT = font;
+}
 // A name is upright and centred on its anchor: one line of the 12 px font, its top at y - 7. Its box is the text, its
 // 1 px halo and a 3 px margin. Characters other than ASCII 32..126 count 6 px (the page writes ASCII only).
 static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, label_state_t *state) {
@@ -130,17 +144,16 @@ static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, lab
   while (nb<max && t[nb]) { uint32_t c=(uint8_t)t[nb]; if ((c&0xc0)!=0x80) w += c-32u<95u ? ((NAME_ADV(c)+8u)>>4) : 6u; nb++; }   // a UTF-8 continuation byte adds nothing
   if (nb>=max || w<=4) return;                                // not terminated, or no character
   int iw=(int)w, x=p.x-iw/2, y=p.y-7;
-  if (iw>FW_CANVAS_W || x>=FW_CANVAS_W || x+iw<=0 || y<1 || y+14>FW_CANVAS_H-1) return;
-  if (x<90 && y+14>FW_CANVAS_H-100) return;
-  if (!label_add(state, (label_box_t){x-3,y-3,x+iw+3,y+17})) return;
-  void *font = FW_LABEL_FONT;                                 // the stock label font: set back after the name
-  FW_LABEL_FONT = NAME_FONT;
-#ifdef HOST
-  host_text(x,y,t,col);
-#else
-  tx_halo(FW_CANVAS, x, y, 400, col, t);   // wb_device.c: white halo (x -+ 1, y -+ 1), then col
-#endif
-  FW_LABEL_FONT = font;
+  if (iw>FW_CANVAS_W || y<1 || y+14>FW_CANVAS_H-1) return;
+  unsigned symbol=poi_symbol(e->style);
+  if (symbol) x=p.x+6;
+  for (;;) {
+    if (x<FW_CANVAS_W && x+iw>0 && !(x<90 && y+14>FW_CANVAS_H-100) &&
+        label_add(state,(label_box_t){x-3,y-3,x+iw+3,y+17})) break;
+    if (!symbol || x!=p.x+6) return;
+    x=p.x-6-iw;
+  }
+  paint_name(x,y,t,col);
 }
 
 // replaces the stock line function (pts, n, width, mode); called by the projection callback with screen points
@@ -368,8 +381,18 @@ static __attribute__((noinline)) uint32_t name_rgb(uint32_t style) {
 // Pass 8: names of streets, water, green areas and POIs: anchor only, text from the entry, colour from its kind.
 static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
   label_state_t labels; labels.count = 0; labels.cb = cb; labels.P = P;
-  for (uint32_t i = r->first; i < r->end; i++, COUNT_ENTRY()) if ((E[i].style & 15) == C_LABEL) {
-    pt_t q; if (proj_pt(&labels, E[i].lat, E[i].lon, &q)) text(q, i, fw_color_hex(name_rgb(E[i].style)), &labels);   // P: proj_xy; else probe
+  // Last paint wins. A neighbouring street name cannot erase a symbol.
+  for (int icons=0;icons<=1;icons++) for (uint32_t i=r->first;i<r->end;i++) {
+    unsigned style=E[i].style, type=poi_symbol(style);
+    if ((style&15)!=C_LABEL || !(icons ? type : E[i].cnt)) continue;
+    pt_t q;
+    if (!proj_pt(&labels,E[i].lat,E[i].lon,&q)) continue;
+    uint16_t col=fw_color_hex(name_rgb(icons && type==3 ? F_WATER : style));
+    if (!icons) text(q,i,col,&labels);
+    else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7) {
+      char glyph[2]={(char)(type==1?'S':type==2?'+':'W'),0};
+      paint_name(q.x-3,q.y-7,glyph,col);
+    }
   }
 }
 // Far map (23 Nov, firmware/wayback/wb_far.c): drawn first, under the detail map, before the block lock.
@@ -405,15 +428,15 @@ void cc_iter(proj_cb_t cb) {
       if (flags & F_TEXT) pd = own_check(cb, E, cnt, P);
 #endif
     }
-    if (buf) {
-      for (uint32_t k = 1; k <= 8u; k++) {                     // pass k: 1 fills, 2..6 levels 0..4, 7 signals, 8 names
+    if (buf || (!big && !late && ranges[40].first<cnt)) {
+      for (uint32_t k = buf ? 1 : 8; k <= 8u; k++) {                     // pass k: 1 fills, 2..6 levels 0..4, 7 signals, 8 names
         if (tx_clock() - t0 > MAP_FRAME_US) { cut = k; break; }
         if (k == 1u) draw_fills(cb, E, ranges, own, buf, P);
         else if (k <= 6u) draw_level(cb, E, ranges, own, buf, P, (int)k - 2);
         else if (k == 7u) draw_stops(cb, E, &ranges[39], own, buf, P);
         else draw_names(cb, E, &ranges[40], P);
       }
-      fw_free(buf);
+      if (buf) fw_free(buf);
     }
     FW_LINE_DSC->dash_width = 0;
   }

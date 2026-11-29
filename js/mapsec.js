@@ -3,7 +3,7 @@
 import { fu, fs, fb, u32le, sc, Bytes } from './pb.js';
 import { hav, frame, rdp, sub, offset, lineLen } from './geo.js';
 import { prepareDisplayLines, clipDisplayLine, chainRuns } from './map_geometry.js';
-import { labelName, prepareLabelCandidates, labelsForBlock, NAME_KIND } from './map_labels.js';
+import { labelName, prepareLabelCandidates, labelsForBlock, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
 import { canonicalEntries } from './map_order.js';
 import {estimateBlock,budgetFailures,transitionPeak,MAP_BUDGET,TRANSITION_BUDGET,BUDGET_VERSION} from './map_budget.js';
 import { encodeBlockD, entryOf } from './map_codec.js';
@@ -335,7 +335,7 @@ const FAR = 150, FAR_MAJ = 300, DOT_R = 300;   // A2 from FAR m; main roads from
 // Bits 16-31: the direction (dlat, dlon) of spec Part 1; the unit does not read it since 28 Nov.
 function lentry(c, name, dir = [0, 0], kind = 0) {
   const b = [...new TextEncoder().encode(labelName(name))];
-  b.push(0); while (b.length % 8) b.push(0);
+  if (b.length) b.push(0); while (b.length % 8) b.push(0);
   const dv = new DataView(new Uint8Array(b).buffer), v = []; for (let i = 0; i < b.length; i += 4) v.push(dv.getInt32(i, true));
   return [...fu(2, (S.LABEL | (2 << 4) | kind | ((dir[0] & 0xff) << 16) | ((dir[1] & 0xff) << 24)) >>> 0), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, v.length / 2), ...Array.from({ length: v.length / 2 }, (_, i) => fb(6, [...fs(1, v[2 * i]), ...fs(2, v[2 * i + 1])])).flat()];
 }
@@ -412,7 +412,11 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
   for (const [st, rs] of groups) for (const r of chainRuns(rs, q => sc(q[0]) + ',' + sc(q[1]), MAXPTS))
     for (let s = 0; s < r.length - 1; s += MAXPTS - 1) out.push(sentry(st, r.slice(s, s + MAXPTS)));
   // The same source anchor and priority survive adjacent block windows.
-  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q))) out.push(lentry(l.q, l.name, l.dir, l.kind || 0));
+  if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q),o.mapBudget?.labelBytes)) {
+    const entry=lentry(l.q, l.name, l.dir, l.kind || 0);
+    if (o.poiSymbols!==false && POI_TYPE[l.landmark?.type]) data.poiLabels.set(entry,l.landmark);
+    out.push(entry);
+  }
   // one dot per junction or stop: OSM has a signal node per approach and a stop node per platform
   for (const [cls, list, gap] of [[S.SIG, data.signals, 30], [S.STOP, data.stops, 60]]) { const got = [];
     for (const p of list || []) { const q = F.m(p[0], p[1]);
@@ -437,7 +441,7 @@ export function buildStyledSection(sections, data, F) {
   // Areas in metres. Green and water keep their OSM name (28 Nov): one label candidate inside the area, with its kind bits.
   const toM = (rs, cls, kind = 0) => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F), name: rs.name || '', cls, kind });
   const P = preparedDisplay(data, F);
-  const D = { ...data, lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
+  const D = { ...data, poiLabels:new WeakMap(), lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
     areas: (data.areas || []).map(a => toM(a, S.BUILT)), green: (data.green || []).map(a => toM(a, S.GREEN, NAME_KIND.green)), water: (data.water || []).map(a => toM(a, S.WATER, NAME_KIND.water)) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
@@ -446,6 +450,8 @@ export function buildStyledSection(sections, data, F) {
   const namedAreas = [...D.green, ...D.water].filter(a => a.name);
   D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(),
     { landmarks: data.landmarks || [], areas: namedAreas, rbox: routeCor.box });
+  if (data.opt?.poiSymbols!==false) D.labelCandidates=D.labelCandidates.filter(({landmark:p})=>
+    !POI_TYPE[p?.type] || (labelName(p.name) && labelName(p.name)!==LANDMARK_TEXT[p.type]));
   const win = (i, j) => { const a = sections[i][0][2] - BEHIND * 100, b = sections[j].at(-1)[2] + AHEAD * 100; return all.filter(p => p[2] >= a && p[2] <= b); };
   const rough = [];
   // A5: rough parts of the route (tracks): class 15 with bit 15, the route shape; the patch draws dots over the route
@@ -503,6 +509,49 @@ export function buildStyledSection(sections, data, F) {
       if(failures.length){g.expansionStoppedBy=failures;break;}
       groups[n]={...candidate,stoppedBy:g.stoppedBy,contextLimitedBy:g.contextLimitedBy};
     }
+  }
+  // Fit optional symbols after block boundaries and road coverage are settled.
+  const symbols=(data.opt?.poiSymbols===false ? [] : data.landmarks || []).filter(p=>POI_TYPE[p.type]).map(p=>({p,m:F.m(...p.q)}))
+    .sort((a,b)=>a.m[0]-b.m[0] || a.m[1]-b.m[1] || POI_TYPE[a.p.type]-POI_TYPE[b.p.type]);
+  for (const [at,g] of groups.entries()) {
+    if (!symbols.length) break;
+    const cor=new Corridor(win(g.i,g.j),F,1000);
+    const candidates=symbols.map(symbol=>({...symbol,distance:cor.near(...symbol.m,300)[0]}))
+      .filter(symbol=>symbol.distance<=300).sort((a,b)=>a.distance-b.distance);
+    if (!candidates.length) continue;
+    const costs=groups.map(group=>group.cost);
+    const fit=count=>{
+      const changes=new Map(candidates.slice(0,count).map(({p})=>{
+        const name=data.opt?.names===false || p.name===LANDMARK_TEXT[p.type] ? '' : p.name;
+        return [p,{name,type:POI_TYPE[p.type]}];
+      }));
+      const entries=g.entries.map(e=>{
+        const p=D.poiLabels.get(e), change=changes.get(p);
+        if (!change) return e;
+        changes.delete(p);
+        return lentry(p.q,change.name,[change.type,0],NAME_KIND.poi);
+      });
+      const flags=Number.isInteger(data.opt?.blockFlags)?entries.pop():null;
+      for (const [p,{type}] of changes) entries.push(lentry(p.q,'',[type,0],NAME_KIND.poi));
+      const ordered=canonicalEntries(entries);
+      if (flags) ordered.push(flags);
+      const cost=estimateBlock(ordered);
+      costs[at]=cost;
+      return budgetFailures(cost,limits).length || transitionPeak(costs)>TRANSITION_BUDGET ? null : {entries:ordered,cost};
+    };
+    // Try all first. Back off only when this block is under pressure.
+    let count=candidates.length, admitted=fit(count);
+    if (!admitted) {
+      let low=0, high=count;
+      while (high-low>1) {
+        const mid=Math.floor((low+high)/2), result=fit(mid);
+        if (result) { low=mid; admitted=result; }
+        else high=mid;
+      }
+      count=low;
+    }
+    if (admitted) Object.assign(g,admitted);
+    g.poiSymbols=count;
   }
   const stat={styled:true,budgetVersion:BUDGET_VERSION,limits,transitionLimitBytes:TRANSITION_BUDGET,
     transitionPeakBytes:transitionPeak(groups.map(g=>g.cost)),minimumContextMeters:300,handover:data.opt?.handover?HANDOVER_M:0,omittedProtectedEntries:0,

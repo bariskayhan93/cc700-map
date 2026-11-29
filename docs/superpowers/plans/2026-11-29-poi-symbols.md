@@ -1,0 +1,26 @@
+# POI symbols and names implementation plan
+
+**Goal** — Keep supermarket, church and drinking-water symbols visible independently of text admission, with optional readable names. Implement inline using the executing-plans skill. The companion design is [POI symbols and names](../specs/2026-11-29-poi-symbols.md).
+
+## Research and representation choice
+
+Use one existing class-12 POI record per admitted landmark. Generate it from the landmark list even when the name selector rejects its text. Distinguish the three types in the direction field, which the generator currently writes as zero for POIs. Interpret that field only for class 12 with the POI flag and an exact recognized subtype. Street direction and ordinary POI labels retain their meanings. A zero-pair record represents an icon alone. Existing text() returns before reading an empty payload. Verify all supported device readers before publishing.
+
+Measured with the repository's Scheme D encoder and JS decoder, synthetic PENNY at semicircle coordinates 610000000, 82000000, text packed in one pair. Sizes include the whole single-block message. Decoded cost follows estimateBlock.
+
+| Form | Wire bytes | Decoded bytes |
+|---|---:|---:|
+| Current named POI (style 0x402c) | 34 | 36 |
+| Same record with subtype 1 in bits 16–17 | 34 | 36 |
+| Current name plus separate same-position style-16 anchor | 38 | 64 |
+| Typed record with zero pairs | 27 | 28 |
+
+A combined record saves an entry for each named symbol. Actual route byte deltas depend on order and coordinate deltas. Neither representation has measured device timing or firmware size yet. No codec version change or new OSM query appears necessary. osm.js already fetches nodes, ways and relations and deduplicates by source key before discarding that key. Carry that key through to join the selected text to its anchor.
+
+## Implementation sequence and acceptance
+
+- [ ] **Establish the baseline.** Generate Arbeit hin from the supplied GPX and a recorded POI source snapshot. Record source availability, type, identity and location for each reported shop, the admitted block names and the heading-dependent screen result. A GPX alone cannot establish shop presence. Include separate fixtures for adjacent shops, unnamed water, missing optional cells and an older route.
+- [ ] **Prove the reader contract first.** Extend tools/test_map_codec.mjs and the C decoder/renderer fixtures for subtypes 1–3, zero pairs, unknown subtype, ordinary legacy POIs and signed street directions. Exercise protobuf and Scheme D. Check that old firmware still renders proper names and safely skips empty text. If any supported reader rejects zero pairs, revisit the separate-anchor representation before changing Pages.
+- [ ] **Admit anchors after preserving the baseline block layout.** In js/map_labels.js and js/mapsec.js reuse the existing 300 m window, name ranking and 40-name/384-byte budget. Upgrade selected proper-name records in place. Append eligible icon-only entries in stable source order; generic words supplied by landmarkName need no payload. Test names disabled. Reuse existing entryBody or extend lentry to emit zero pairs directly. Fit incremental records only in remaining block, transition and whole-file capacity, backing out optional records before shrinking context or splitting blocks. Check identical native bytes, near geometry and street selections against baseline. Update js/map_budget.js and tools/map_budget.py for symbol projection and optional second text projection; test decoded and transition cost too.
+- [ ] **Reuse projection and placement.** In firmware/mapdraw/map.c try iterating the existing label range during pass 7 for recognized typed records, with the existing anchor projection and three small primitive shapes. Keep pass 8 for names and its 24 collision boxes. Reuse width measurement and collision testing to try right then left. Draw generic legacy names as before. Check the current scratch-buffer gate explicitly: an all-zero-pair block has big == 0 and currently skips every styled pass. Handle anchor-only blocks without allocating dummy points; mock allocation failure separately. Retain deadline checks and guidance overlay order. Mirror passes and placement in js/preview.js and js/map_labels.js. Measure the second bounded scan before considering another index.
+- [ ] **Verify the rider-visible result and cost.** Run node tools/test_map_codec.mjs, node tools/test_map_budget.mjs, node tools/test_map_labels.mjs, node tools/test_device_parity.mjs and the repository host renderer suite. Replay the Leichlinger Straße approach across headings and block boundaries with full text slots. Count icons actually painted, check neighbouring text never hides either icon, and check edge clipping and HUD priority. If symbol occlusion occurs, test drawing the small symbol over ordinary text before adding collision storage. Record deadline cuts separately. Compare encoded file, worst block/transition memory, stack and linked area-2 size to baseline. Keep current production limits. Gate Pages emission on compatibility and measured admission; retain the previous generator and firmware as rollback. Hardware timing and rider acceptance require a separate bounded device test.
