@@ -12,9 +12,12 @@ test('ASCII payload and rendered name are the same bounded text',()=>{
  assert.equal(labelName('🛞'), '');
  assert.equal(labelName('x'.repeat(40)).length,23);
 });
-test('native box preserves edge and HUD exclusions',()=>{
+test('side labels keep their anchor until fully outside, with HUD and vertical exclusions',()=>{
  assert.deepEqual(labelBox('Road',120,80),[106,73,135,87]);
- assert.equal(labelBox('Road',10,80),null);
+ assert.deepEqual(labelBox('Road',10,80),[-4,73,25,87]);
+ assert.deepEqual(labelBox('Road',245,80),[231,73,260,87]);
+ for (const x of [-15,254]) assert.equal(labelBox('Road',x,80),null);
+ assert.equal(labelBox('Road',120,4),null);
  assert.equal(labelBox('Road',40,180),null);
  assert(labelBox('Road',180,180));
 });
@@ -24,12 +27,12 @@ test('the box is the exact width of the 12 px name font',()=>{
  assert.deepEqual(labelBox('A',120,80),[115,73,125,87]);      // 6 px, and 4 px
  assert.deepEqual(labelBox('mm',120,80),[109,73,131,87]);     // 9 px each, and 4 px
  assert.deepEqual(labelBox('iiiiiiiiii',210,80),[193,73,227,87]);   // 34 px: fits; 74 px at 7 px per character would not
- assert.equal(labelBox('MMMMMMMM',210,80),null);                     // 76 px: does not fit; 44 px at 5 px per character would
+ assert.deepEqual(labelBox('MMMMMMMM',210,80),[176,73,244,87]);
  assert.equal(labelBox('',120,80),null);
  assert.deepEqual(labelBox('A\tB',120,80),labelBox('AÖB',120,80));
  assert.equal(labelBox('Öl',120,80)[2]-labelBox('Öl',120,80)[0],13);   // outside ASCII: 6 px for "Ö", then 3 px, and 4 px
 });
-test('collision includes halo margin and is bounded to twelve accepted labels',()=>{
+test('collision includes halo margin and is bounded to 24 accepted labels',()=>{
  const make=(label,x,y)=>({label,points:[[x,y]]});
  const a=make('Road',120,80),b=make('Other',135,80),c=make('Above',120,50);
  assert.deepEqual(placeLabels([a,b,c]).map(x=>x.label),['Road','Above']);

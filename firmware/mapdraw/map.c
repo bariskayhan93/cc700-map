@@ -130,7 +130,7 @@ static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, lab
   while (nb<max && t[nb]) { uint32_t c=(uint8_t)t[nb]; if ((c&0xc0)!=0x80) w += c-32u<95u ? ((NAME_ADV(c)+8u)>>4) : 6u; nb++; }   // a UTF-8 continuation byte adds nothing
   if (nb>=max || w<=4) return;                                // not terminated, or no character
   int iw=(int)w, x=p.x-iw/2, y=p.y-7;
-  if (x<1 || x+iw>FW_CANVAS_W-1 || y<1 || y+14>FW_CANVAS_H-1) return;
+  if (iw>FW_CANVAS_W || x>=FW_CANVAS_W || x+iw<=0 || y<1 || y+14>FW_CANVAS_H-1) return;
   if (x<90 && y+14>FW_CANVAS_H-100) return;
   if (!label_add(state, (label_box_t){x-3,y-3,x+iw+3,y+17})) return;
   void *font = FW_LABEL_FONT;                                 // the stock label font: set back after the name

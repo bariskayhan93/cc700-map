@@ -22,7 +22,7 @@ export function labelName(name) {
 export function labelBox(label, x, y, width=240, height=256) {
   if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
   const w=nameWidth(label), left=x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
-  if (left<1 || left+w>width-1 || top<1 || top+14>height-1) return null;
+  if (w>width || left>=width || left+w<=0 || top<1 || top+14>height-1) return null;
   if (left<90 && top+14>height-100) return null;
   return [left,top,left+w,top+14];
 }

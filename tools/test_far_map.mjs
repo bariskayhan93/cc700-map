@@ -68,6 +68,13 @@ for (const [cls, want] of [[FAR.FOREST, 360000], [FAR.WATER, 300 * 700 + 400 * 3
 assert.equal(rings(FAR.GREEN).length, 0, 'area under 5,000 m2 dropped');
 ok('areas clipped per cell, concave kept, small dropped');
 
+// Identical rings exercise actual encoded paint order regardless of source order.
+const overlap = buildFarCells({ways: [], areas: [{natural:'water'}, {leisure:'park'}, {landuse:'forest'}]
+  .map(tags => ({tags, rings:[L]})), route, frame, reachM:3000});
+assert(overlap.length > 0);
+for (const cell of readFar(encodeFar(overlap, FAR_CAPS, frame)).cells)
+  assert.deepEqual(cell.items.map(i => i.cls), [FAR.FOREST, FAR.GREEN, FAR.WATER]);
+
 // 4. encode -> read round trip
 const both = buildFarCells({ways: [zig, {tags: {highway: 'track'}, pts: [P(500, 1200), P(900, 1700), P(1500, 1650)]}, {tags: {highway: 'track', tracktype: 'grade1'}, pts: [P(600, 1300), P(1000, 1900)]}],
   areas: [{tags: {landuse: 'forest'}, rings: [sq(2500, 1500, 600)]}], route, frame, reachM: 3000});

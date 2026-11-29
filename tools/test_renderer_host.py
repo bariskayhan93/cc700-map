@@ -105,7 +105,7 @@ class RendererHost(unittest.TestCase):
         self.assertEqual(data["painted"],self.run_case("hole_reverse")["painted"])
 
     def test_label_cap_reset_edges_hud_touching_and_payload_bounds(self):
-        for case,count in (("labels_cap",60),("labels_edge",0),("labels_hud",0),   # 24 boxes: 3 frames x 20 names, all placed
+        for case,count in (("labels_cap",60),("labels_edge",1),("labels_hud",0),   # 24 boxes: 3 frames x 20 names, all placed
                            ("labels_touch",2),("labels_unterminated",0)):
             with self.subTest(case=case):
                 self.assertEqual(self.run_case(case)["labels"],count)

@@ -27,7 +27,7 @@ export const OVERLAP_M = 20;
 const farStartM = t => /^(primary|secondary|trunk)(_link)?$/.test(t.highway || '') ? HANDOVER_LONG_M : HANDOVER_M;
 // unit draw order and widths in pixels (edge, core)
 // streets in style D as the unit draws and counts them (wb_far.c fm_style: edge 4 + core 2, 0f1d019), main roads one thin line
-export const DRAW_ORDER = [FAR.BUILT, FAR.WATER, FAR.FOREST, FAR.GREEN, FAR.WATERLINE, FAR.PATH, FAR.TRACK, FAR.CYCLE, FAR.MINOR, FAR.MAIN];
+export const DRAW_ORDER = [FAR.BUILT, FAR.FOREST, FAR.GREEN, FAR.WATER, FAR.WATERLINE, FAR.PATH, FAR.TRACK, FAR.CYCLE, FAR.MINOR, FAR.MAIN];
 export const WIDTHS = {[FAR.MAIN]: [4], [FAR.MINOR]: [4, 2], [FAR.CYCLE]: [2], [FAR.TRACK]: [2], [FAR.PATH]: [1], [FAR.WATERLINE]: [2]};
 
 const MAIN = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
