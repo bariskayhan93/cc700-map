@@ -1,16 +1,17 @@
-// Device-like frames of the public Düsseldorf Tour D3 river section (docs/comparison/), from the real drawing code of
-// the unit (tools/frame_host.c). Nothing private leaves this machine: the route is the public tour, the only network
-// requests are the OpenStreetMap (Overpass) cells of the tour.
+// Device-like frames of a public route (docs/comparison/), from the real drawing code of the unit (tools/frame_host.c).
+// Nothing private leaves this machine: the route is a public tour, the only network requests are its OpenStreetMap cells.
 //   1. The real page (Chromium) makes the route file with the cc27 options, as a rider would get it: OUT/route.bin.
 //   2. For each rider position: the map block, the far map and the elevation section of that file go to frame_host,
 //      which draws the 240 x 256 map canvas. Its raw pixels go into the page's device frame (turn card, bottom panel).
-//   3. OUT/<name>.png: the device frame at SCALE, and OUT/sheet.png: all frames side by side.
-// usage: node tools/render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 3] [--per-row 4] [--zoom 15] [--north-up]
-//        --gpx FILE builds another public route in a fresh OUT. --detour interprets --at as offsets from the route
-//        and outputs map canvases with the firmware recovery line.
-//        a caption after ":" goes under its frame in the sheet
-//        CC700_BROWSER = Chromium; the base image and the playwright module are read from the local paths below.
-import {detourFrames} from './detour_frames.mjs';
+//   3. OUT/device-<at>.png: each frame at --scale; OUT/sheet.png: all frames side by side.
+// usage: node tools/render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 2] [--per-row 3] [--zoom 15] [--north-up] [--gpx FILE]
+//   on route: --at are metres along the route.
+//   --detour: off route. --at are metres from the route (the stored street nearest to each) or 'lat,lon' positions.
+//        The unit draws no turn card, the stock red line to the route, the way-back line (real core) and two test rows.
+//   --candidates N (with --detour): N fixes within 40 m of each distance, to choose examples from; one sheet per distance.
+//   The map level is the stock 15 (2.99 m per px at the latitude of Düsseldorf); the stock zooms to 16 within 100 m of a turn.
+//   CC700_PLAYWRIGHT = playwright module; the base image is read from .local for the stock glyphs.
+import {detourFrames, detourCandidates, detourFix} from './detour_frames.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,15 +27,14 @@ import {brg} from '../js/geo.js';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const [OUT, ...args] = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i < 0 ? dflt : args[i + 1]; };
-if (!OUT || !args.includes('--at')) throw Error('usage: render_frames.mjs OUT --at metres[,metres] [--scale 3] [--per-row 4] [--zoom 15] [--north-up]');
+if (!OUT || !args.includes('--at')) throw Error("usage: render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 2] [--per-row 3] [--zoom 15] [--north-up] [--gpx FILE] [--detour] [--candidates N]");
 const PLAYWRIGHT = process.env.CC700_PLAYWRIGHT || `${os.homedir()}/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core/index.mjs`;
-const BASE = path.join(root, '.local/cc25/ota_1_cc25.bin');                     // the stock fonts (glyphs), as the unit has them
 const TOUR = path.join(root, '.local/tour-d3-data');
 const MU = 2 ** 31 / 180;                                                       // map units per degree
-const offRoute = args.includes('--detour');
-const scale = +opt('--scale', 3), zoom = +opt('--zoom', offRoute ? 14 : 15), northUp = args.includes('--north-up');
-const at = opt('--at').split(';').map(s => { const [d, caption] = s.split(':'); return {d: Number(d), caption: caption ?? ''}; });
-const perRow = Math.min(at.length, +opt('--per-row', 6)), sheetW = (240 * scale + 12 + 18) * perRow - 18 + 24;   // the sheet: perRow frames of 240 * scale px
+const SCALE_LABEL = {13: '500 m', 14: '200 m', 15: '100 m', 16: '50 m', 17: '20 m'};   // the stock table (docs/research/stock-zoom-2026-11-26.md)
+const offRoute = args.includes('--detour'), candidates = +opt('--candidates', 0), northUp = args.includes('--north-up');
+const scale = +opt('--scale', 3), zoom = +opt('--zoom', 15);
+const at = opt('--at').split(';').map(s => { const [d, caption] = s.split(':'); return {d, caption: caption ?? ''}; });   // d: metres, or 'lat,lon'
 fs.mkdirSync(OUT, {recursive: true});
 
 // ---- 1. the route file, made by the real page ----
@@ -70,10 +70,10 @@ async function buildRouteFile() {
     });
     await page.locator('#gpx').setInputFiles(gpxFile);
     await page.waitForFunction(() => window.cc700.built === null, null, {timeout: 15000}).catch(() => {});
-    let last = '', end = Date.now() + 300000;
+    let last = '', end = Date.now() + 900000;
     while (Date.now() < end) {
       const status = await page.locator('#sum').textContent();
-      if (status !== last) { console.log('  page:', status.slice(0, 200)); last = status; }
+      if (status !== last) { console.log('  page:', status.slice(0, 220)); last = status; }
       if (await page.evaluate(() => !!window.cc700.built)) break;
       if (/fehlgeschlagen|nicht geladen/i.test(status)) throw Error(status);
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -96,8 +96,9 @@ if (!fs.existsSync(path.join(OUT, 'route.bin'))) await buildRouteFile();
 const file = fs.readFileSync(path.join(OUT, 'route.bin'));
 const info = JSON.parse(fs.readFileSync(path.join(OUT, 'route.json'), 'utf8'));
 const model = readFile(file), secs = model.secs, all = secs.flat();
-const sections = readSections(file), far = sections.find(s => s.type === 4), elev = sections.find(s => s.type === 3);
+const sections = readSections(file), far = sections.find(s => s.type === 4), elev = sections.find(s => s.type === 3), wb = sections.find(s => s.type === 1);
 if (!far || (!offRoute && !elev)) throw Error('the route file has no far map or no elevation section');
+if (offRoute && !wb) throw Error('the route file has no way-back section');
 
 // the raw scheme D entries of each map block (styles with the kind and symbol bits, text bytes, point counts)
 const blockBytes = (() => {
@@ -123,86 +124,103 @@ const sample = (points, d) => {   // the point at d metres along [lat, lon, cm] 
   return {point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], next};
 };
 const hex = words => { const b = new Uint8Array(words.length * 4), v = new DataView(b.buffer); words.forEach((w, i) => v.setInt32(i * 4, w, true)); const end = b.indexOf(0); return Buffer.from(end < 0 ? b : b.subarray(0, end)).toString('hex'); };
-const METRES = 111195;   // per degree of latitude
-const metres = (a, b) => { const c = a[0] * Math.PI / 180, kx = METRES * (1 - c * c / 2), x = (b[1] - a[1]) * kx, y = (b[0] - a[0]) * METRES; return Math.hypot(x, y); };
-function frame(d, caption, fix) {
-  const progress = fix?.progress ?? d;
-  const rider = fix || sample(all, d);
+function frame(key, caption, fix) {
+  const progress = fix ? fix.progress : Number(key);                 // metres along the route: the rider's, or the nearest route point off route
+  const rider = fix || sample(all, progress);
   const blockIndex = Math.max(0, secs.reduce((best, points, i) => points[0][2] <= progress * 100 ? i : best, 0));
-  const before = sample(all, Math.max(0, d - 30)).point, after = sample(all, Math.min(info.distance, d + 30)).point;
-  const heading = fix ? brg(fix.point, fix.points[Math.min(2, fix.points.length - 1)].map(v => v / 1e7)) : brg(before, after);
+  const before = sample(all, Math.max(0, progress - 30)).point, after = sample(all, Math.min(info.distance, progress + 30)).point;
+  const rejoin = fix?.points.at(-1);                                         // off route: the route point the way-back line ends at; the stock line goes there too
+  const heading = fix ? brg(fix.point, [rejoin[0] / 1e7, rejoin[1] / 1e7]) : brg(before, after);   // off route: facing the route
   const entries = decodeBlockD(blockBytes[blockIndex]).filter(e => e.style || e.lat || e.lon || e.pts.length);
-  const nominalScale = fix && !args.includes('--zoom');
-  const cmd = [`Z ${zoom}`, ...(nominalScale ? ['MPP 2.5'] : []), `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
+  const cmd = [`Z ${zoom}`, `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
     `FAR ${path.join(OUT, 'route.bin')} ${far.offset} ${far.size} ${Math.round(rider.point[0] * 1e7)} ${Math.round(rider.point[1] * 1e7)}`,
-    ...(fix ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(d)}`]), `BLOCK ${entries.length}`];
+    ...(fix ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(progress)}`]), `BLOCK ${entries.length}`];
   for (const e of entries) {
     if ((e.style & 15) === 12 && !e.pts.some(p => p[0] || p[1])) cmd.push(`L ${e.style} ${e.lat} ${e.lon} -`);
     else if ((e.style & 15) === 12) cmd.push(`L ${e.style} ${e.lat} ${e.lon} ${hex(e.pts.flat())}`);
     else cmd.push(`E ${e.style} ${e.lat} ${e.lon} ${e.pts.length} ${e.pts.flat().join(' ')}`);
   }
-  if (fix) cmd.push(`DETOUR ${fix.points.length} ${fix.points.flat().join(' ')}`);
-  cmd.push(`ROUTE ${all.length} ${fix ? sample(all, progress).next : rider.next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
-  cmd.push(fix ? `ROW ${fix.distance}m${fix.more ? '+' : ''}` : 'ROW m14', `SCALE ${nominalScale ? 100 : Math.round(40 * 156543.034 * Math.cos(rider.point[0] * Math.PI / 180) / 2 ** zoom)} m`, `OUT ${path.join(OUT, `frame-${d}.ppm`)}`);
+  if (fix) cmd.push(`DETOUR ${fix.points.length} ${fix.points.flat().join(' ')}`, `REJOIN ${Math.round(rejoin[0] / 1e7 * MU)} ${Math.round(rejoin[1] / 1e7 * MU)}`);
+  cmd.push(`ROUTE ${all.length} ${sample(all, progress).next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
+  // the test rows of an F_TEXT block: off route "<way-back metres>m[+] u<stock distance left> z<level>" at (6, 6); the map time at (6, 24)
+  const left = Math.round(info.distance - progress);
+  cmd.push(...(fix ? [`ROW6 ${fix.distance}m${fix.more ? '+' : ''} u${left} z${zoom}`] : []), 'ROW24 m18', `SCALE ${SCALE_LABEL[zoom] ?? ''}`, `OUT ${path.join(OUT, `frame-${key}.ppm`)}`);
   const input = cmd.join('\n') + '\n';
-  fs.writeFileSync(path.join(OUT, `frame-${d}.cmd`), input);
   let out;
   try { out = execFileSync(frameHost, [], {input, encoding: 'utf8', maxBuffer: 1 << 26}); }
-  catch (err) { throw Error(`frame_host failed (${err.status}): ${err.stderr}`); }
+  catch (err) { fs.writeFileSync(path.join(OUT, `frame-${key}.cmd`), input); throw Error(`frame_host failed (${err.status}): ${err.stderr}`); }
   const stats = JSON.parse(out.trim().split('\n').pop());
-  return {d, caption, blockIndex, heading, stats, ppm: fs.readFileSync(path.join(OUT, `frame-${d}.ppm`))};
+  return {key, caption, fix, progress, blockIndex, heading, stats, ppm: fs.readFileSync(path.join(OUT, `frame-${key}.ppm`))};
 }
-const wb = sections.find(s => s.type === 1);
-if (offRoute && !wb) throw Error('No way-back section in this route');
-const fixes = offRoute ? detourFrames(file.subarray(wb.offset, wb.offset + wb.size), all, at.map(a => a.d)) : [];
-const frames = at.map((a, i) => frame(a.d, a.caption, fixes[i]));
-if (offRoute) fs.writeFileSync(path.join(OUT, 'fixes.json'), JSON.stringify(fixes, null, 2));
-for (const f of frames) console.log(`${f.d} m: block ${f.blockIndex}, heading ${f.heading.toFixed(0)}, ${JSON.stringify(f.stats)}`);
-
-
 // ---- 3. the device frame around each canvas ----
 const source = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = source.match(/<style>([\s\S]*?)<\/style>/)[1];
 const display = source.slice(source.indexOf('      <div class="device-screen">'), source.indexOf('      <div class="playback">'));
 const headings = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-function frameHtml(f, index) {
+let frames;
+if (!offRoute) frames = at.map(a => frame(a.d, a.caption));
+else if (candidates) {   // a sheet per distance to choose from
+  const bytes = file.subarray(wb.offset, wb.offset + wb.size);
+  for (const a of at) {
+    const fixes = detourCandidates(bytes, all, Number(a.d), candidates);
+    const sheet = fixes.map((f, i) => frame(`${a.d}-${i}`, `${f.offset.toFixed(0)} m off · ${f.distance} m back${f.more ? '+' : ''}`, f));
+    await sheetOf(sheet, `candidates-${a.d}.png`);
+    for (const f of sheet) console.log(`${a.d} m: fix ${f.key} ${f.fix.point[0].toFixed(6)},${f.fix.point[1].toFixed(6)}: ${f.fix.offset.toFixed(0)} m off, ${f.fix.distance} m back${f.fix.more ? '+' : ''}, block ${f.blockIndex}, ${JSON.stringify(f.stats)}`);
+  }
+  process.exit(0);
+} else {
+  const bytes = file.subarray(wb.offset, wb.offset + wb.size), explicit = at.map(a => a.d.includes(','));
+  const byOffset = detourFrames(bytes, all, at.filter((a, i) => !explicit[i]).map(a => Number(a.d)));
+  let k = 0;
+  frames = at.map((a, i) => {
+    const fix = explicit[i] ? detourFix(bytes, all, ...a.d.split(',').map(Number)) : byOffset[k++];
+    if (!fix) throw Error('no way-back line at ' + a.d);
+    return frame(explicit[i] ? a.d : fix.offset.toFixed(0), a.caption || `${fix.offset.toFixed(0)} m from the route · ${fix.distance} m back by street`, fix);
+  });
+}
+for (const f of frames) console.log(`${f.key}: block ${f.blockIndex}, heading ${f.heading.toFixed(0)}, ${JSON.stringify(f.stats)}`);
+
+function frameHtml(f) {
   const raw = f.ppm.subarray(f.ppm.indexOf(0x0a, f.ppm.indexOf(0x0a, f.ppm.indexOf(0x0a) + 1) + 1) + 1).toString('base64');   // after "P6\n240 256\n255\n"
-  const state = previewGuidance(info.sections, f.d, info.distance), inKm = state.remaining >= 1000, heading = northUp ? 0 : f.heading;
+  const state = previewGuidance(info.sections, f.progress, info.distance), inKm = state.remaining >= 1000, heading = northUp ? 0 : f.heading;
   const set = (html, id, value) => html.replace(new RegExp(`(<(?:span|small|div|strong|dd)[^>]*id="${id}"[^>]*>)[^<]*`), `$1${value}`);
   let html = display.replace('<canvas id="cv"', `<canvas data-raw="${raw}" id="cv"`);
+  if (offRoute) html = html.replace('(km)', '(m)');                          // off route the stock shows the unit of the distance left without a number (unit photos)
   const values = {turnDistance: inKm ? (state.remaining / 1000).toFixed(1) : Math.round(state.remaining), turnUnit: inKm ? 'km' : 'm', turnCaption: state.caption,
-    rideSpeed: '18.0', rideHeading: headings[Math.round(heading / 45) % 8], rideRemaining: ((info.distance - f.d) / 1000).toFixed(2)};
+    rideSpeed: '18.0', rideHeading: headings[Math.round(heading / 45) % 8], rideRemaining: offRoute ? '' : ((info.distance - f.progress) / 1000).toFixed(2)};
   for (const [id, value] of Object.entries(values)) html = set(html, id, value);
   return html.replace('data-dir="0"', `data-dir="${state.dir}"`).replace('id="rideCompass"', `id="rideCompass" style="transform:rotate(${-heading}deg)"`)
-    .replace('class="ride-track"', `class="ride-track" style="--ride-progress:${f.d / info.distance * 100}%"`)
-    .replace('id="rideProgress"', `id="rideProgress" style="transform:scaleX(${f.d / info.distance})"`);
+    .replace('class="ride-track"', `class="ride-track" style="--ride-progress:${f.progress / info.distance * 100}%"`)
+    .replace('id="rideProgress"', `id="rideProgress" style="transform:scaleX(${f.progress / info.distance})"`);
 }
-const html = `<!doctype html><meta charset="utf-8"><style>${css}
-  body{margin:0;background:#fff;color:#16212c;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  .frames{display:flex;flex-wrap:wrap;gap:18px;padding:12px;width:${sheetW}px;box-sizing:content-box}
-  .cell{width:${240 * scale + 12}px} .cell p{margin:6px 0 0;font-size:${Math.max(12, 7 * scale)}px;text-align:center;color:#455564}
-  .device-screen{width:${240 * scale}px!important;margin:0!important;border-width:${2 * scale}px!important;border-radius:${2 * scale}px!important}
-  ${offRoute ? '.turn-card{display:none!important}' : ''}
-  .map-scale,.map-remaining,.map-compass{display:none!important}
-</style><div class="frames">${frames.map((f, i) => `<div class="cell" data-i="${i}"><p>${f.caption || f.d + ' m'}</p>${frameHtml(f, i)}</div>`).join('')}</div>
-<script>
-  for (const c of document.querySelectorAll('canvas[data-raw]')) { const bin = atob(c.dataset.raw), w = 240, h = 256, ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) { img.data[i * 4] = bin.charCodeAt(i * 3); img.data[i * 4 + 1] = bin.charCodeAt(i * 3 + 1); img.data[i * 4 + 2] = bin.charCodeAt(i * 3 + 2); img.data[i * 4 + 3] = 255; }
-    ctx.putImageData(img, 0, 0); }
-  document.documentElement.dataset.ready = 'true';
-</script>`;
-const {chromium} = await import(PLAYWRIGHT);
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage({viewport: {width: sheetW + 24, height: 200}, deviceScaleFactor: 1});   // fullPage: the sheet's own height
-  const fileHtml = path.join(OUT, 'sheet.html'); fs.writeFileSync(fileHtml, html);
-  await page.goto(pathToFileURL(fileHtml).href); await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
-  await page.evaluate(() => document.fonts.ready);
-  const cells = page.locator('.cell');
-  for (let i = 0; i < frames.length; i++) {
-    await cells.nth(i).locator(offRoute ? 'canvas' : '.device-screen').screenshot({path: path.join(OUT, `device-${frames[i].d}.png`), scale: `css`});   // 240 x 320 CSS px at the page's pixel ratio
-  }
-  await page.screenshot({path: path.join(OUT, 'sheet.png'), fullPage: true});
-} finally { await browser.close(); }
-for (const f of frames) fs.rmSync(path.join(OUT, `frame-${f.d}.ppm`), {force: true});
+async function sheetOf(list, sheetName) {
+  const perRow = Math.min(list.length, +opt('--per-row', 6)), sheetW = (240 * scale + 12 + 18) * perRow - 18 + 24;   // the sheet: perRow frames of 240 * scale px
+  const html = `<!doctype html><meta charset="utf-8"><style>${css}
+    body{margin:0;background:#fff;color:#16212c;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+    .frames{display:flex;flex-wrap:wrap;gap:18px;padding:12px;width:${sheetW}px;box-sizing:content-box}
+    .cell{width:${240 * scale + 12}px} .cell p{margin:6px 0 0;font-size:${Math.max(12, 7 * scale)}px;text-align:center;color:#455564}
+    .device-screen{width:${240 * scale}px!important;margin:0!important;border-width:${2 * scale}px!important;border-radius:${2 * scale}px!important}
+    ${offRoute ? '.turn-card{display:none!important} .map-remaining{display:block!important}' : ''}
+    .map-scale,.map-compass${offRoute ? '' : ',.map-remaining'}{display:none!important}
+  </style><div class="frames">${list.map(f => `<div class="cell"><p>${f.caption}</p>${frameHtml(f)}</div>`).join('')}</div>
+  <script>
+    for (const c of document.querySelectorAll('canvas[data-raw]')) { const bin = atob(c.dataset.raw), w = 240, h = 256, ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
+      for (let i = 0; i < w * h; i++) { img.data[i * 4] = bin.charCodeAt(i * 3); img.data[i * 4 + 1] = bin.charCodeAt(i * 3 + 1); img.data[i * 4 + 2] = bin.charCodeAt(i * 3 + 2); img.data[i * 4 + 3] = 255; }
+      ctx.putImageData(img, 0, 0); }
+    document.documentElement.dataset.ready = 'true';
+  </script>`;
+  const {chromium} = await import(PLAYWRIGHT);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({viewport: {width: sheetW + 24, height: 200}, deviceScaleFactor: 1});   // fullPage: the sheet's own height
+    const fileHtml = path.join(OUT, sheetName.replace(/\.png$/, '.html')); fs.writeFileSync(fileHtml, html);
+    await page.goto(pathToFileURL(fileHtml).href); await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
+    await page.evaluate(() => document.fonts.ready);
+    const cells = page.locator('.cell');
+    for (let i = 0; i < list.length; i++) await cells.nth(i).locator('.device-screen').screenshot({path: path.join(OUT, `device-${list[i].key}.png`), scale: 'css'});   // 240 x 320 CSS px at --scale
+    await page.screenshot({path: path.join(OUT, sheetName), fullPage: true});
+  } finally { await browser.close(); }
+  for (const f of list) fs.rmSync(path.join(OUT, `frame-${f.key}.ppm`), {force: true});
+}
+await sheetOf(frames, 'sheet.png');
 console.log(`wrote ${frames.length} frames to ${path.relative(root, OUT)}`);

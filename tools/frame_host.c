@@ -10,10 +10,14 @@
  *   FAR file at size lat_e7 lon_e7      the far map section (type 4)
  *   ELEV file at size prog_m            the elevation section (type 3) and the ridden metres
  *   BLOCK n, then E style lat lon cnt lat lon ...  |  L style lat lon hex-text   (one map block, in file order)
- *   ROUTE n k lat lon ...                route points in order; k = the first one ahead of the rider
- *   ROW text  SCALE text                the test row at (6, 24), as with F_TEXT; the stock scale label at (8, 214)
+ *   ROUTE n k lat lon ...                route points in order; k = the first one ahead of the rider (the rider itself when on route)
+ *   ROW6 text  ROW24 text                the test rows of an F_TEXT block at (6, 6) and (6, 24): off route the way-back row, always the map time
+ *   SCALE text                           the stock scale label at (8, 214)
+ * Off route (the way-back line of firmware/wayback/wb_device.c, drawn with the raster ops 17 and 14):
+ *   DETOUR n lat_e7 lon_e7 ...           the line points from the real way-back core (tools/wayback_core_host.mjs)
+ *   REJOIN lat lon                       the route point the stock draws its straight red line to, from the rider (map units)
  *   OUT file.ppm
- * Last line of stdout: {entries, names, icons, far, farPoints, farStop} (far: 1 = the far map completed). FRAME_DEBUG in the\n * environment prints the far map anchors to stderr. */
+ * Last line of stdout: {entries, names, icons, far, farPoints, farStop, farCells, whitePct} (far: 1 = the far map completed). FRAME_DEBUG in the\n * environment prints the far map anchors to stderr. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,10 +85,11 @@ static void halo_text(unsigned f, int x, int y, int right, uint16_t col, const c
   text_blit(f, x0, y, s, col);
 }
 unsigned host_name_adv(unsigned c) { return c - 32u < 95u ? font[F_NAME].g[c - 32u].adv : 6; }
-static char row_text[64], scale_text[32] = "100 m";
-static uint32_t stat_names, stat_icons, stat_far; static fm_stat stat_st; static int stat_view;   /* the map time row: white shadow at (7, y + 1), then black (tx_row) */
+static char row6[64], row24[64] = "m", scale_text[32] = "100 m";
+static int32_t rejoin_lat, rejoin_lon; static uint32_t has_rejoin;
+static uint32_t stat_names, stat_icons, stat_far, stat_cells; static fm_stat stat_st; static int stat_view;   /* the map time row: white shadow at (7, y + 1), then black (tx_row) */
 void host_text(int x, int y, const char *t, uint16_t col) {
-  if (x == 6 && y == 24) return; /* ROW supplies the host equivalent of the device status. */
+  if (x == 6 && y == 24) return;                                   /* the map time row: ROW24 draws it (the same text) */
   halo_text(F_NAME, x, y, 0, col, t);
   if (t[0] && !t[1]) stat_icons++; else stat_names++;
 }
@@ -120,7 +125,7 @@ void host_draw_line(void *cv, const pt_t *p, uint32_t n, const line_dsc_t *d) { 
 #define MAX_I32 200000
 static int32_t pts[MAX_I32], *ent_pts[MAX_ENT], lat0[MAX_ENT], lon0[MAX_ENT], style[MAX_ENT], cnt[MAX_ENT]; static char *text[MAX_ENT]; static uint32_t nent;
 static float detour[64];
-static uint32_t detour_count;
+static uint32_t detour_count;   /* the way-back line: at most 32 points */
 static int32_t route[MAX_I32]; static uint32_t nroute, next_k;
 static char font_file[1024], far_file[1024], elev_file[1024], out_file[1024]; static uint32_t far_at, far_size, elev_at, elev_size, prog_m;
 static int32_t rider_lat, rider_lon, far_lat, far_lon;
@@ -135,7 +140,13 @@ static int32_t *numbers(char **v, int n) {   /* n numbers from the tokens into p
 static void read_input(void) {
   char line[1 << 16], *v[MAX_ENT]; int nv;
   while (fgets(line, sizeof line, stdin)) {
-    if (!strncmp(line, "SCALE ", 6)) { line[strcspn(line, "\r\n")] = 0; snprintf(scale_text, sizeof scale_text, "%s", line + 6); continue; }   /* the rest of the line */
+    if (!strncmp(line, "SCALE ", 6) || !strncmp(line, "ROW6 ", 5) || !strncmp(line, "ROW24 ", 6)) {   /* text commands with spaces: the rest of the line */
+      line[strcspn(line, "\r\n")] = 0;
+      if (!strncmp(line, "SCALE ", 6)) snprintf(scale_text, sizeof scale_text, "%s", line + 6);
+      else if (!strncmp(line, "ROW6 ", 5)) snprintf(row6, sizeof row6, "%s", line + 5);
+      else snprintf(row24, sizeof row24, "%s", line + 6);
+      continue;
+    }
     nv = 0; for (char *s = strtok(line, " \t\r\n"); s && nv < MAX_ENT; s = strtok(0, " \t\r\n")) v[nv++] = s;
     if (nv < 2) continue;
     if (!strcmp(v[0], "Z")) zoom = atoi(v[1]);
@@ -172,7 +183,7 @@ static void read_input(void) {
       k = (uint32_t)num(v[2]); q = numbers(v + 3, (int)(2 * n));
       memcpy(route, q, 8 * n); nroute = n; next_k = k;
     }
-    else if (!strcmp(v[0], "ROW")) { snprintf(row_text, sizeof row_text, "%s", v[1]); }
+    else if (!strcmp(v[0], "REJOIN") && nv == 3) { rejoin_lat = num(v[1]); rejoin_lon = num(v[2]); has_rejoin = 1; }
     else if (!strcmp(v[0], "OUT")) snprintf(out_file, sizeof out_file, "%s", v[1]);
     else { fprintf(stderr, "unknown command %s\n", v[0]); exit(2); }
   }
@@ -191,13 +202,13 @@ static int far_anchor(void *ctx, const int32_t *ll, pt_t *s) {   /* map.c far_an
   return ok;
 }
 static void far_frame(void) {
-  FILE *f; fm_layer fl; fm_stat st; vw_t v; pt_t s[4]; rs_canvas cv = { host_buf, (int16_t)host_w, (int16_t)host_h }; uint8_t *buf; uint32_t x, y, i;
+  FILE *f; fm_layer fl; fm_stat st; vw_t v; pt_t s[4]; rs_canvas cv = { host_buf, (int16_t)host_w, (int16_t)host_h }; uint8_t *buf; uint32_t x, y, i, cells[GL_CELLS];
   if (!far_size || !(f = fopen(far_file, "rb")) || !(buf = xmalloc(GL_BUF))) return;
   if (fm_open(&fl, file_read, f, far_at, far_size, buf) && fm_units(&fl, far_lat, far_lon, &x, &y)) {
     for (i = 0; i < 4; i++) { int32_t ll[2]; fm_point(&fl, (int32_t)(x + (i & 1u) * (uint32_t)VW_REF), (int32_t)(y + (i >> 1) * (uint32_t)VW_REF), ll); if (!far_anchor(0, ll, &s[i])) break; }
     if (getenv("FRAME_DEBUG")) { fprintf(stderr, "far: rider units %u %u, course %u, anchors", x, y, (uint32_t)(int32_t)(810.5f - (float)host_map_head) % 360u); for (uint32_t k = 0; k < i; k++) fprintf(stderr, " (%d,%d)", s[k].x, s[k].y); fputc('\n', stderr); }
     if (i == 4) stat_view = vw_fit(&v, (int32_t)x, (int32_t)y, s);
-    if (stat_view) stat_far = fm_draw(&fl, &cv, &v, x, y, (uint32_t)(int32_t)(810.5f - (float)host_map_head) % 360u, zero_clock, 0, 150000u, &st), stat_st = st;
+    if (stat_view) { stat_cells = gl_cells(x, y, (uint32_t)(int32_t)(810.5f - (float)host_map_head) % 360u, cells); stat_far = fm_draw(&fl, &cv, &v, x, y, (uint32_t)(int32_t)(810.5f - (float)host_map_head) % 360u, zero_clock, 0, 150000u, &st); stat_st = st; }
   }
   free(buf); fclose(f);
 }
@@ -257,6 +268,10 @@ int main(void) {
       walked += len;
     }
   }
+  if (has_rejoin) {                                                 /* the stock's straight red line from the rider to the route (unit photos of 21 Nov) */
+    pt_t r[2] = { {120, 216}, screen((float)rejoin_lat * (float)(180.0 / 2147483648.0), (float)rejoin_lon * (float)(180.0 / 2147483648.0)) };
+    rs_line_aa(&cv, r, 2, 16, host_color_hex(0xd62828u), 255, 1);
+  }
   if (detour_count) {
     FW_DASH = (int16_t)(OP_PATCH | OP_OWN | 17);
     stock_proj(detour, detour_count);
@@ -264,7 +279,8 @@ int main(void) {
     stock_proj(detour, detour_count);
     FW_DASH = 0;
   }
-  if (row_text[0]) { halo_text(F_LABEL, 7, 25, 0, 0, row_text); halo_text(F_LABEL, 6, 24, 0, 0, row_text); }   /* tx_row: white shadow, then black */
+  if (row6[0]) { halo_text(F_NAME, 7, 7, 0, 0, row6); text_blit(F_NAME, 6, 6, row6, 0); }    /* tx_row: white copy at (+1, +1), then black */
+  if (row24[0]) { halo_text(F_NAME, 7, 25, 0, 0, row24); text_blit(F_NAME, 6, 24, row24, 0); }
   elev_frame();
   { /* stock page objects (docs/mining/map-page-ui-2026-11-23.md): scale bracket x 7..47, y 228..236; its label at (8, 214);
      * compass box x 8..40, y 173..205, the needle to north (up when north-up) */
@@ -284,7 +300,8 @@ int main(void) {
   fprintf(f, "P6\n240 256\n255\n");
   for (i = 0; i < 240u * 256u; i++) { uint16_t c = host_buf[i]; unsigned r = ((c >> 11) << 3) | ((c >> 13) & 7), g = (((c >> 5) & 63) << 2) | ((c >> 9) & 3), b = ((c & 31) << 3) | ((c >> 2) & 7); putc((int)r, f); putc((int)g, f); putc((int)b, f); }
   fclose(f);
-  printf("{\"entries\":%u,\"names\":%u,\"icons\":%u,\"far\":%u,\"farPoints\":%u,\"farStop\":%u}\n",
-         nent, stat_names, stat_icons, stat_far, stat_st.points, stat_st.stop);   // one line for the driver
+  { uint32_t white = 0; for (i = 0; i < 240u * 256u; i++) white += host_buf[i] == 0xffffu;   // untouched canvas: no far map, no line, no text there
+  printf("{\"entries\":%u,\"names\":%u,\"icons\":%u,\"far\":%u,\"farPoints\":%u,\"farStop\":%u,\"farCells\":%u,\"whitePct\":%u}\n",
+         nent, stat_names, stat_icons, stat_far, stat_st.points, stat_st.stop, stat_cells, white * 100u / (240u * 256u)); }   // one line for the driver
   return 0;
 }
