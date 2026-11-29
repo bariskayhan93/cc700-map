@@ -143,7 +143,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
   for (const k of landmarks) {
     const name=landmarkName(k.type,k.name), m=F.m(...k.q), d=near(...m,REACH)[0];
     if(!name || !(d<=REACH))continue;
-    candidates.push({name,cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
+    candidates.push({name,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
   for (const a of areas) {
     const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near);
@@ -154,6 +154,8 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
   candidates.sort((a,b)=>a.priority-b.priority || a.cls-b.cls || (a.priority===ORDER.street ? b.len-a.len : a.d-b.d) || compare(a.id,b.id));
   const accepted=[],grid=new Map(),cell=450;
   for(const c of candidates) {
+    // Shop collisions depend on the screen heading. Keep their anchors out of the spacing grid.
+    if(c.supermarket) { accepted.push(c); continue; }
     const gx=Math.floor(c.m[0]/cell),gy=Math.floor(c.m[1]/cell);let conflict=false;
     for(let x=gx-1;x<=gx+1&&!conflict;x++)for(let y=gy-1;y<=gy+1&&!conflict;y++)
       conflict=(grid.get(`${x},${y}`)||[]).some(g=>Math.hypot(g.m[0]-c.m[0],g.m[1]-c.m[1])<(g.name===c.name?450:120));

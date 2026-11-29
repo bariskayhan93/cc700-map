@@ -89,6 +89,12 @@ test('a block with 14 candidates keeps 14 names and at most 384 B', () => {
   assert.equal(block.length, 14);
   assert(block.reduce((s, l) => s + Math.ceil((labelName(l.name).length + 1) / 8) * 8, 0) <= 384);
 });
+test('adjacent supermarkets and the route street survive generation together', () => {
+  const landmarks = ['Penny', 'Netto'].map((name, i) => ({name, type:'supermarket', q:[150+i*20, 95]}));
+  const candidates = prepareLabelCandidates([line('Route',0,100)], F, near, new Set(['Route']), {landmarks});
+  assert.deepEqual(labelsForBlock(candidates,near).map(c => c.name).sort(), ['Netto','Penny','Route']);
+});
+
 test('a supermarket without a name gets "Supermarkt"; a 30-byte name is cut on a character boundary', () => {
   assert.equal(landmarkName('supermarket', ''), 'Supermarkt');
   assert.equal(landmarkName('water'), 'Trinkwasser');
