@@ -10,7 +10,7 @@
 #include "wayback.h"
 
 #define GL_BUF 4096u
-#define GL_CELLS 20u                 /* cells of one screen */
+#define GL_CELLS 24u                 /* cells of one screen: 24 cover the level 15 screen at every heading (was 20 for 2.5 m per px) */
 #define GL_POINTS 32u                /* points of one line */
 
 /* head: header bytes before the directory (grey 28, far map 48, 23 Nov); the buffer parts follow it: records at

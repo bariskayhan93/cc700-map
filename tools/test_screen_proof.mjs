@@ -41,6 +41,23 @@ const anchors = (course, scale = 2.5) => [[0, 0], [16384, 0], [0, 16384], [16384
   const c = course * Math.PI / 180, e = dx / 16, n = dy / 16;
   return [Math.round(120 + (e * Math.cos(c) - n * Math.sin(c)) / scale), Math.round(216 - (e * Math.sin(c) + n * Math.cos(c)) / scale)];
 });
+test('at the stock level 15 (2.99 to 3.1 m per px) the selected cells cover the whole screen at every heading', () => {
+  // 29 Nov: the rider at (120, 216) of a 240 x 256 canvas; positions well inside a layer (the frame edge clips the selection)
+  let worst = 100;
+  for (const mpp of [2.99, 3.1]) for (let x = 20000; x < 60000; x += 5999) for (let y = 20000; y < 60000; y += 5993) for (let deg = 0; deg < 360; deg += 15) {
+    const sel = greyCells(x, y, deg), ux = Math.sin(deg * Math.PI / 180), uy = Math.cos(deg * Math.PI / 180);   // ahead; right = (uy, -ux)
+    assert.ok(sel.length <= 24);
+    let hit = 0, n = 0;
+    for (let px = 4; px < 240; px += 8) for (let py = 4; py < 256; py += 8) {
+      n++;   // a screen point in layer units: (216 - py) ahead of the rider, (px - 120) to its right
+      const gx = x + (216 - py) * mpp * 16 * ux + (px - 120) * mpp * 16 * uy, gy = y + (216 - py) * mpp * 16 * uy - (px - 120) * mpp * 16 * ux;
+      if (sel.some(k => gx >= (k & 0xFFFF) * 4096 && gx < (k & 0xFFFF) * 4096 + 4096 && gy >= (k >>> 16) * 4096 && gy < (k >>> 16) * 4096 + 4096)) hit++;
+    }
+    worst = Math.min(worst, 100 * hit / n);
+  }
+  assert.equal(worst, 100, `worst coverage ${worst.toFixed(1)} %`);
+});
+
 test('rs_work of the drawn screen points is never above lineWorkBound at 2.5 m/px', () => {
   const cases = [];
   for (let i = 0; i < 6000; i++) {

@@ -33,7 +33,7 @@ static int batch(void) {
   while (fgets(line, sizeof line, stdin)) {
     char *s = line + 1;
     if (line[0] == 'c') {
-      uint32_t x = (uint32_t)strtoul(s, &s, 10), y = (uint32_t)strtoul(s, &s, 10), c = (uint32_t)strtoul(s, &s, 10), cells[20], n, i;
+      uint32_t x = (uint32_t)strtoul(s, &s, 10), y = (uint32_t)strtoul(s, &s, 10), c = (uint32_t)strtoul(s, &s, 10), cells[GL_CELLS], n, i;   /* GL_CELLS: the size of one screen (wb_grey.h) */
       n = gl_cells(x, y, c, cells);
       for (i = 0; i < n; i++) printf("%s%u", i ? " " : "", cells[i]);
       printf("\n");

@@ -1,16 +1,18 @@
 // Screen proof of the grey work (cc27, design 8.5). The page selects the cells of each screen as the unit does
 // (gl_cells in firmware/wayback/wb_grey.c), adds an upper bound of the unit pixel work (rs_work in firmware/raster) and
 // the points of every line in those cells, and removes lines until every screen is inside the caps of the layer header.
-// The unit draws all lines of the selected cells and stops at a cap only when the rider's map scale is not 2.5 m/px.
+// The unit draws all lines of the selected cells and stops at a cap when a screen holds more than the caps.
 import {encodeGreyLayer, greyCellLines, GREY_CAPS} from './wayback_grey_layer.js';
 
-const ONE = 4096, CELL = 4096, HALF_W = 4800, HALF_L = 4960, MID = 3360, MAX_CELLS = 20, MAX_REMOVALS = 10000;
+// The screen at the stock level 15: 2.99 m per px at 51 degrees, 3.1 m per px at 55 degrees (29 Nov; 2.5 was assumed
+// before): 740 m wide, 663 m ahead of the rider, 123 m behind.
+const ONE = 4096, CELL = 4096, HALF_W = 5920, HALF_L = 6320, MID = 4352, MAX_CELLS = 24, MAX_REMOVALS = 10000;
 
 // sin(d degrees) x 4096, Bhaskara I, integer: the same values as gb_sin of the unit.
 const isin = d => { const x = d % 180, p = x * (180 - x), s = Math.trunc(4 * ONE * p / (40500 - p)); return d % 360 < 180 ? s : -s; };
 
 // The cell keys ((cy << 16) | cx) under the heading-up screen of a rider at (x, y) units with course (integer degrees,
-// clockwise from north): 600 m wide, 520 m ahead, 100 m behind. Nearest cell centre first, at most 20. Equal to gl_cells.
+// clockwise from north): 740 m wide, 663 m ahead, 123 m behind. Nearest cell centre first, at most 24. Equal to gl_cells.
 export function greyCells(x, y, course) {
   const ux = isin(course), uy = isin(course + 90), ax = Math.abs(ux), ay = Math.abs(uy), r = CELL / 2 * (ax + ay);
   const mx = x + Math.trunc(ux * MID / ONE), my = y + Math.trunc(uy * MID / ONE);
