@@ -91,7 +91,7 @@ the way-back line along the streets. Top left: the test rows. The turn card is h
 
 | Frame | Straight from the route | Back by street | On the screen |
 |---|---:|---:|---|
-| Left | 405 m | 496 m | The route is in view; the purple line takes two streets, the red line goes straight. |
+| Left | 405 m | 496 m | The route is in view. The purple line takes two streets; the red line goes straight. The route is gray up to the rejoin point and red beyond it: the device counts the rider as being at the rejoin point. |
 | Middle | 912 m | 992 m, `+` | The route is beyond the screen; the line follows one street north. |
 | Right | 2.2 km | 2.5 km, `+` | Both lines cross the whole screen: the purple line from the top left corner, the red line from the top edge. The purple line shows its first 32 points; the `+` says the way continues. |
 
@@ -201,9 +201,11 @@ The route files come from the real page, for the public tours D2 and D3.
 
 - **Real:** the detailed map, the far map, names and symbols, the climb chart, the way-back line (the real lookup and
   the real raster operations), line widths, colours, the fonts and the test rows.
-- **Modelled:** the stock projection, the red route line with its chevrons, the rider mark, the compass and the scale
-  bar; off route the stock's straight red line (drawn to the route point where the way-back line ends), the route
-  progress (the nearest route point) and the heading (facing the route).
+- **Modelled:** the stock projection, the route line (the driven part in the stock gray, the dark-edged red with its
+  chevrons ahead; the unit photos of 21 Nov show both), the rider mark, the compass and the scale bar. Off route the
+  colours change at the rejoin point, not at the nearest route point: the device treats the rider as being there, and
+  the remaining distance and the progress bar count from there too. The stock's straight red line is drawn to the
+  route point where the way-back line ends; the heading faces the route.
 - **From the page:** the turn card, the bottom panel and the `(m)` overlay.
 - The photos of the unit of 21 Nov in the project records show the same off-route elements: the straight red line, the
   line along the streets, two test rows, no turn card and the `(m)` overlay. That was an earlier image.

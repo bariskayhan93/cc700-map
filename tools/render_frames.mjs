@@ -11,7 +11,7 @@
 //   --candidates N (with --detour): N fixes within 40 m of each distance, to choose examples from; one sheet per distance.
 //   The map level is the stock 15 (2.99 m per px at the latitude of Düsseldorf); the stock zooms to 16 within 100 m of a turn.
 //   CC700_PLAYWRIGHT = playwright module; the base image is read from .local for the stock glyphs.
-import {detourFrames, detourCandidates, detourFix} from './detour_frames.mjs';
+import {detourFrames, detourCandidates, detourFix, nearestRoute} from './detour_frames.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -126,6 +126,9 @@ const sample = (points, d) => {   // the point at d metres along [lat, lon, cm] 
 const hex = words => { const b = new Uint8Array(words.length * 4), v = new DataView(b.buffer); words.forEach((w, i) => v.setInt32(i * 4, w, true)); const end = b.indexOf(0); return Buffer.from(end < 0 ? b : b.subarray(0, end)).toString('hex'); };
 function frame(key, caption, fix) {
   const progress = fix ? fix.progress : Number(key);                 // metres along the route: the rider's, or the nearest route point off route
+  // Off route the device treats the rider as being at the rejoin point (unit photos of 21 Nov): the route's colours change
+  // there, the remaining distance and the progress bar count from there. fix.end is the last point of the whole way.
+  const splitProgress = fix ? nearestRoute(all, fix.end[0] / 1e7, fix.end[1] / 1e7).progress : progress;
   const rider = fix || sample(all, progress);
   const blockIndex = Math.max(0, secs.reduce((best, points, i) => points[0][2] <= progress * 100 ? i : best, 0));
   const before = sample(all, Math.max(0, progress - 30)).point, after = sample(all, Math.min(info.distance, progress + 30)).point;
@@ -141,16 +144,16 @@ function frame(key, caption, fix) {
     else cmd.push(`E ${e.style} ${e.lat} ${e.lon} ${e.pts.length} ${e.pts.flat().join(' ')}`);
   }
   if (fix) cmd.push(`DETOUR ${fix.points.length} ${fix.points.flat().join(' ')}`, `REJOIN ${Math.round(rejoin[0] / 1e7 * MU)} ${Math.round(rejoin[1] / 1e7 * MU)}`);
-  cmd.push(`ROUTE ${all.length} ${sample(all, progress).next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
+  cmd.push(`ROUTE ${all.length} ${sample(all, splitProgress).next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
   // the test rows of an F_TEXT block: off route "<way-back metres>m[+] u<stock distance left> z<level>" at (6, 6); the map time at (6, 24)
-  const left = Math.round(info.distance - progress);
+  const left = Math.round(info.distance - splitProgress);
   cmd.push(...(fix ? [`ROW6 ${fix.distance}m${fix.more ? '+' : ''} u${left} z${zoom}`] : []), 'ROW24 m18', `SCALE ${SCALE_LABEL[zoom] ?? ''}`, `OUT ${path.join(OUT, `frame-${key}.ppm`)}`);
   const input = cmd.join('\n') + '\n';
   let out;
   try { out = execFileSync(frameHost, [], {input, encoding: 'utf8', maxBuffer: 1 << 26}); }
   catch (err) { fs.writeFileSync(path.join(OUT, `frame-${key}.cmd`), input); throw Error(`frame_host failed (${err.status}): ${err.stderr}`); }
   const stats = JSON.parse(out.trim().split('\n').pop());
-  return {key, caption, fix, progress, blockIndex, heading, stats, ppm: fs.readFileSync(path.join(OUT, `frame-${key}.ppm`))};
+  return {key, caption, fix, progress, splitProgress, blockIndex, heading, stats, ppm: fs.readFileSync(path.join(OUT, `frame-${key}.ppm`))};
 }
 // ---- 3. the device frame around each canvas ----
 const source = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -186,12 +189,13 @@ function frameHtml(f) {
   const set = (html, id, value) => html.replace(new RegExp(`(<(?:span|small|div|strong|dd)[^>]*id="${id}"[^>]*>)[^<]*`), `$1${value}`);
   let html = display.replace('<canvas id="cv"', `<canvas data-raw="${raw}" id="cv"`);
   if (offRoute) html = html.replace('(km)', '(m)');                          // off route the stock shows the unit of the distance left without a number (unit photos)
+  const at = offRoute ? f.splitProgress : f.progress;                // the device counts from the rejoin point when off route
   const values = {turnDistance: inKm ? (state.remaining / 1000).toFixed(1) : Math.round(state.remaining), turnUnit: inKm ? 'km' : 'm', turnCaption: state.caption,
-    rideSpeed: '18.0', rideHeading: headings[Math.round(heading / 45) % 8], rideRemaining: offRoute ? '' : ((info.distance - f.progress) / 1000).toFixed(2)};
+    rideSpeed: '18.0', rideHeading: headings[Math.round(heading / 45) % 8], rideRemaining: offRoute ? '' : ((info.distance - at) / 1000).toFixed(2)};
   for (const [id, value] of Object.entries(values)) html = set(html, id, value);
   return html.replace('data-dir="0"', `data-dir="${state.dir}"`).replace('id="rideCompass"', `id="rideCompass" style="transform:rotate(${-heading}deg)"`)
-    .replace('class="ride-track"', `class="ride-track" style="--ride-progress:${f.progress / info.distance * 100}%"`)
-    .replace('id="rideProgress"', `id="rideProgress" style="transform:scaleX(${f.progress / info.distance})"`);
+    .replace('class="ride-track"', `class="ride-track" style="--ride-progress:${at / info.distance * 100}%"`)
+    .replace('id="rideProgress"', `id="rideProgress" style="transform:scaleX(${at / info.distance})"`);
 }
 async function sheetOf(list, sheetName) {
   const perRow = Math.min(list.length, +opt('--per-row', 6)), sheetW = (240 * scale + 12 + 18) * perRow - 18 + 24;   // the sheet: perRow frames of 240 * scale px

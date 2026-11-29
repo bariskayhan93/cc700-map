@@ -351,12 +351,15 @@ int main(void) {
   for (i = 0; i < nent; i++) { ents[i].n = i + 1; ents[i].style = style[i]; ents[i].lat = lat0[i]; ents[i].lon = lon0[i]; ents[i].cnt = cnt[i]; ents[i].pts = text[i] ? (int32_t *)text[i] : ent_pts[i]; }
   host_cnt = nent; host_ents = ents; cc_iter(stock_proj);
   line = xmalloc((nroute + 1) * sizeof *line);
-  if (nroute >= 2) {                                                 /* the route line: dark edge 10 px, red core 8 px ahead of the rider */
+  if (nroute >= 2) {                                                 /* the route line, as the unit photos of 21 Nov show it: the driven part
+                                                                      * in the stock gray (the dark-past code is not on the unit), ahead the dark
+                                                                      * edge with the red core. Off route the device treats the rider as being at
+                                                                      * the rejoin point, so the colours change there, not at the nearest point. */
     for (i = 0; i < next_k && i < nroute; i++) line[i] = screen((float)route[2 * i] * (float)(180.0 / 2147483648.0), (float)route[2 * i + 1] * (float)(180.0 / 2147483648.0));
     pt_t split = detour_count ? screen((float)route[2 * next_k] * (float)(180.0 / 2147483648.0),
                                       (float)route[2 * next_k + 1] * (float)(180.0 / 2147483648.0)) : (pt_t){120, 216};
     line[next_k] = split;
-    if (next_k) rs_line_aa(&cv, line, next_k + 1, 20, host_color_hex(0x140b08u), 255, 1);
+    if (next_k) rs_line_aa(&cv, line, next_k + 1, 20, host_color_hex(0xc8d0deu), 255, 1);
     for (i = next_k; i < nroute; i++) line[i - next_k + 1] = screen((float)route[2 * i] * (float)(180.0 / 2147483648.0), (float)route[2 * i + 1] * (float)(180.0 / 2147483648.0));
     line[0] = split;
     rs_line_aa(&cv, line, nroute - next_k + 1, 20, host_color_hex(0x140b08u), 255, 1);
