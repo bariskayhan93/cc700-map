@@ -45,7 +45,7 @@ On long routes the builder can drop the far map and reduce way-back reach to fit
 
 ## Missed a turn?
 
-These three map views place the rider on different stored streets near Düsseldorf Tour D2. Each heading points along the purple return path. The blue arrow is the rider. The red route is visible in the first view and beyond the screen in the other two.
+These three map views place the rider on different stored streets near Düsseldorf Tour D2. Each view uses the same 100 m scale bar and points along the purple return path. The blue arrow is the rider. The red route is visible in the first view and beyond the screen in the other two.
 
 ![400 m from D2 with a 446 m street return](docs/comparison/readme/d2-400.png) ![900 m from D2 with a 1298 m street return](docs/comparison/readme/d2-900.png) ![2200 m from D2 with a 3902 m street return](docs/comparison/readme/d2-2200.png)
 
@@ -67,7 +67,7 @@ The bottom strip shows the whole ride. On routes longer than **3 km**, **96 of i
 
 ## What has been checked?
 
-The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The D2 views use three independent simulated GPS fixes, the encoded route and the firmware way-back lookup. Their background uses a regional OpenStreetMap extract with limited area geometry. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
+The city and climb pictures use the firmware drawing code and stock glyphs on a host computer. The stock route overlay, projection and rider marker are modelled, and the turn card comes from the page. The D2 views use three independent simulated GPS fixes, the encoded route and the firmware way-back lookup. The host projection uses the nominal 600 m-wide far-map view. The regional OpenStreetMap extract used for these pictures omits multipolygon relations, so some land and water fills can differ from a freshly built route. The updated climb firmware passed device readback and a 30-second boot check. POI legibility, the final 3 km on the device, and ride acceptance are still open.
 
 For firmware versions, installation evidence, file limits and development notes, see the [device status](docs/STATUS.md), [map limits](docs/current/map-limits.md) and [documentation index](docs/README.md).
 

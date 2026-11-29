@@ -90,7 +90,7 @@ void host_text(int x, int y, const char *t, uint16_t col) {
 }
 
 /* ---------- the modelled stock projection ---------- */
-static int zoom, rot; static double head, mz; static int32_t ox, oy;
+static int zoom, rot; static double head, mz, metres_per_pixel; static int32_t ox, oy;
 static double mx(double lon) { return mz * 256.0 * (lon * (M_PI / 180.0)) / (2.0 * M_PI) + 128.0 * mz; }
 static double my(double lat) { return 128.0 * mz - mz * 256.0 * atanh(sin(lat * (M_PI / 180.0))) / (2.0 * M_PI); }
 static int16_t clip16(double v) { return (int16_t)(v > 32000.0 ? 32000 : v < -32000.0 ? -32000 : (long)v); }
@@ -139,6 +139,7 @@ static void read_input(void) {
     nv = 0; for (char *s = strtok(line, " \t\r\n"); s && nv < MAX_ENT; s = strtok(0, " \t\r\n")) v[nv++] = s;
     if (nv < 2) continue;
     if (!strcmp(v[0], "Z")) zoom = atoi(v[1]);
+    else if (!strcmp(v[0], "MPP")) metres_per_pixel = atof(v[1]);
     else if (!strcmp(v[0], "R")) rot = atoi(v[1]);
     else if (!strcmp(v[0], "HEAD")) head = atof(v[1]);
     else if (!strcmp(v[0], "RIDER")) { rider_lat = num(v[1]); rider_lon = num(v[2]); }
@@ -224,7 +225,8 @@ int main(void) {
   cv.buf = host_buf; cv.w = (int16_t)host_w; cv.h = (int16_t)host_h;
   read_input();
   for (i = 0; i < 240u * 256u; i++) host_buf[i] = 0xffffu;            /* the stock clears the canvas to white */
-  mz = ldexp(1.0, zoom); ox = (int32_t)mx((double)rider_lon * (180.0 / 2147483648.0)); oy = (int32_t)my((double)rider_lat * (180.0 / 2147483648.0));
+  mz = metres_per_pixel > 0 ? 40075016.686 * cos((double)rider_lat * M_PI / 2147483648.0) / (256 * metres_per_pixel) : ldexp(1.0, zoom);
+  ox = (int32_t)mx((double)rider_lon * (180.0 / 2147483648.0)); oy = (int32_t)my((double)rider_lat * (180.0 / 2147483648.0));
   host_proj_zoom = zoom; host_proj_rot = rot; host_map_head = (float)(450.0 - head);
   far_frame();                                                       /* under the detail map, as cc_iter does */
   for (i = 0; i < nent; i++) { ents[i].n = i + 1; ents[i].style = style[i]; ents[i].lat = lat0[i]; ents[i].lon = lon0[i]; ents[i].cnt = cnt[i]; ents[i].pts = text[i] ? (int32_t *)text[i] : ent_pts[i]; }

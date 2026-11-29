@@ -132,7 +132,8 @@ function frame(d, caption, fix) {
   const before = sample(all, Math.max(0, d - 30)).point, after = sample(all, Math.min(info.distance, d + 30)).point;
   const heading = fix ? brg(fix.point, fix.points[Math.min(2, fix.points.length - 1)].map(v => v / 1e7)) : brg(before, after);
   const entries = decodeBlockD(blockBytes[blockIndex]).filter(e => e.style || e.lat || e.lon || e.pts.length);
-  const cmd = [`Z ${zoom}`, `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
+  const nominalScale = fix && !args.includes('--zoom');
+  const cmd = [`Z ${zoom}`, ...(nominalScale ? ['MPP 2.5'] : []), `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
     `FAR ${path.join(OUT, 'route.bin')} ${far.offset} ${far.size} ${Math.round(rider.point[0] * 1e7)} ${Math.round(rider.point[1] * 1e7)}`,
     ...(fix ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(d)}`]), `BLOCK ${entries.length}`];
   for (const e of entries) {
@@ -142,7 +143,7 @@ function frame(d, caption, fix) {
   }
   if (fix) cmd.push(`DETOUR ${fix.points.length} ${fix.points.flat().join(' ')}`);
   cmd.push(`ROUTE ${all.length} ${fix ? sample(all, progress).next : rider.next} ${all.flatMap(p => [Math.round(p[0] * MU), Math.round(p[1] * MU)]).join(' ')}`);
-  cmd.push(fix ? `ROW ${fix.distance}m${fix.more ? '+' : ''}` : 'ROW m14', fix ? 'SCALE 200 m' : 'SCALE 100 m', `OUT ${path.join(OUT, `frame-${d}.ppm`)}`);
+  cmd.push(fix ? `ROW ${fix.distance}m${fix.more ? '+' : ''}` : 'ROW m14', `SCALE ${nominalScale ? 100 : Math.round(40 * 156543.034 * Math.cos(rider.point[0] * Math.PI / 180) / 2 ** zoom)} m`, `OUT ${path.join(OUT, `frame-${d}.ppm`)}`);
   const input = cmd.join('\n') + '\n';
   fs.writeFileSync(path.join(OUT, `frame-${d}.cmd`), input);
   let out;
