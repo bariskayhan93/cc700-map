@@ -91,30 +91,35 @@ test('geometry: lens x0 / x1 and the zone of each column', () => {
   assert.deepEqual([g(45000, 0).lx0, g(45000, 0).lx1], [0, 96]);
   assert.deepEqual([g(45000, 21000).lx0, g(45000, 21000).lx1], [72, 168]);
   assert.deepEqual([g(45000, 42000).lx0, g(45000, 42000).lx1], [144, 240]);
-  const e = g(45000, 44000);
-  assert.deepEqual([e.lx0, e.lx1], [144, 176]);
-  assert(e.ranges.slice(176).every(r => r[0] === Z.NONE));
-  assert.deepEqual([g(45000, 45000).lx0, g(45000, 45000).lx1], [144, 144]);
+  const e = g(45000, 44000);                                           // the last 3 km: the lens keeps its 96 px on the last 3 km (29 Nov)
+  assert.deepEqual([e.lx0, e.lx1, e.rx], [144, 240, 208]);             // the rider mark 2 km into the lens
+  assert(e.ranges.slice(0, 144).every(r => r[0] === Z.PAST));
+  assert(e.ranges.slice(144).every(r => r[0] === Z.LENS));
+  assert.deepEqual([e.ranges[144][1], e.ranges[239][2]], [42000, 45000]);
+  assert.deepEqual([g(45000, 45000).lx1, g(45000, 45000).rx], [240, 240]);
+  assert.deepEqual([g(45000, 0).rx, g(45000, 21000).rx, g(45000, 42000).rx], [0, 72, 144]);   // the lens start while the lens moves
   const s = g(2400, 600);
   assert.deepEqual([s.lx0, s.lx1], [60, 240]);
   assert(s.ranges.every((r, x) => r[0] === (x < 60 ? Z.PAST : Z.LENS)));
-  for (const [L, P] of [[45000, 0], [45000, 21000], [45000, 42000], [2400, 600], [70000, 69999]]) {
+  for (const [L, P] of [[45000, 0], [45000, 21000], [45000, 42000], [45000, 44000], [2400, 600], [70000, 69999]]) {
     const r = host('geom', L, P).ranges.filter(c => c[0] !== Z.NONE);
     assert.equal(r[0][1], 0, `${L} ${P} start`);
     for (let i = 1; i < r.length; i++) assert.equal(r[i][1], r[i - 1][2], `${L} ${P} column ${i} joins`);
     assert.equal(r.at(-1)[2], L, `${L} ${P} end`);
     const lens = host('geom', L, P).ranges.filter(c => c[0] === Z.LENS);
-    if (L > 3000 && L - P >= 3000) assert.deepEqual([lens[0][1], lens.at(-1)[2]], [P, P + 3000]);
+    if (L > 3000) assert.deepEqual([lens[0][1], lens.at(-1)[2]], [Math.min(P, L - 3000), Math.min(P, L - 3000) + 3000]);   // always 3 km
+    assert.equal(lens.length, L > 3000 ? 96 : 240 - host('geom', L, P).lx0);   // 96 px, or the rest of a short route
   }
 });
 
 test('spans: lens columns use the fine blocks, context columns use the coarse table', () => {
   const b = elevationFromPoints(profile(45000, d => 100 + 20 * Math.sin(d / 700), 10), 4500000), f = fileOf('sin.bin', b);
-  const r = host('core', f, 21000), g = host('geom', 45000, 21000);
+  for (const progress of [21000, 43500]) {                               // the lens on the rider, and on the last 3 km
+  const r = host('core', f, progress), g = host('geom', 45000, progress);
   assert.equal(r.ok, 1);
   for (let x = 0; x < 240; x++) {
     const [z, d0, d1] = g.ranges[x], [ok, lo, hi] = r.spans[x];
-    assert.equal(ok, 1, `column ${x}`);
+    assert.equal(ok, 1, `column ${x} at ${progress}`);
     if (z === Z.LENS) {                                                // fine: the min/max of the 4.464 m columns in [d0, d1)
       let mn = Infinity, mx = -Infinity;
       for (let c = Math.floor(d0 * 224 / 1000); c < Math.max(Math.floor(d0 * 224 / 1000) + 1, Math.ceil(d1 * 224 / 1000)); c++) {
@@ -126,8 +131,9 @@ test('spans: lens columns use the fine blocks, context columns use the coarse ta
       for (let c = Math.floor(d0 * 576 / 45000); c < Math.max(Math.floor(d0 * 576 / 45000) + 1, Math.ceil(d1 * 576 / 45000)); c++) {
         const v = coarse(b, Math.min(575, c)); mn = Math.min(mn, v.base * 10 + v.min * v.step); mx = Math.max(mx, v.base * 10 + v.max * v.step);
       }
-      assert.deepEqual([lo, hi], [mn, mx], `context column ${x}`);
+      assert.deepEqual([lo, hi], [mn, mx], `context column ${x} at ${progress}`);
     }
+  }
   }
 });
 
@@ -137,6 +143,7 @@ test('lens scale: bottom floored to 5 m, range at least 20 m in 10 m steps; rout
   assert.equal(host('core', flat, 2000).route[1], 400);
   const climb = fileOf('climb.bin', elevationFromPoints(profile(10000, d => (d < 2000 ? 100 : d < 5000 ? 100 + 37 * (d - 2000) / 3000 : 137), 10), 1000000));
   assert.deepEqual(host('core', climb, 2000).lens, [1000, 400]);
+  assert.deepEqual(host('core', climb, 7500).lens, host('core', climb, 9500).lens);   // the last 3 km: one window, one scale
 });
 
 test('grade and climb: a 7 % ramp gives 70 dm per 100 m; the climb sums the rises of the next 3 km', () => {
@@ -234,6 +241,16 @@ test('review fix: a route with a 2,000 m range keeps its section and the unit re
   const b = elevationFromPoints(profile(100000, d => d / 50, 25), 10000000), r = host('core', fileOf('alps.bin', b), 50000);
   assert.equal(r.ok, 1);
   assert(r.route[1] >= 19000, JSON.stringify(r.route));
+});
+
+test('el_draw in the last 3 km: the lens keeps its 96 px, the rider mark stands inside it, the km ticks count from the lens', () => {
+  const f = fileOf('sin45c.bin', elevationFromPoints(profile(45000, d => 100 + 20 * Math.sin(d / 700), 10), 4500000));
+  const px = canvas('draw', f, 43500);                                 // the rider 1,500 m into the last 3 km: column 192
+  for (const x of [191, 192]) assert.equal(px(x, 250), RGB(0x1f6fe0), `rider line ${x}`);
+  for (const x of [190, 193]) assert.equal(px(x, 250), 0xffff, `rider edge ${x}`);
+  for (let x = 144; x < 240; x++) if (x < 186 || x > 198) assert.equal(px(x, 237), RGB(0x202327), `lens edge ${x}`);   // the rider mark covers 186..198
+  assert.equal(px(143, 237), mix(mix(bg(143, 237), 0xffff, 184), RGB(0x202327), 141));
+  for (const x of [176, 208]) for (let y = 238; y <= 240; y++) assert.equal(px(x, y), RGB(0x202327), `km tick ${x}`);   // 1 km, 2 km of the last 3 km
 });
 
 test('review fix: on a route of 3 km or less the km ticks are at 1 km and 2 km of the linear chart', () => {

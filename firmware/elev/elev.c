@@ -13,6 +13,10 @@ int el_head_parse(el_head *h, const uint8_t *b) {
   return h->blocks > 0u && h->len_cm >= 100u;
 }
 
+/* The lens shows [W, W + 3,000): W follows the rider and stops at the start of the last 3 km, so the lens keeps its
+ * 96 px to the end of the route and the rider mark goes through it (owner, 29 Nov; before: the lens shrank). */
+static uint32_t el_win(uint32_t L, uint32_t P) { return L > EL_LENS_M && P > L - EL_LENS_M ? L - EL_LENS_M : P; }
+
 int el_lens_x0(uint32_t L, uint32_t P) {
   uint32_t x;
   if (!L) return 0;
@@ -23,22 +27,28 @@ int el_lens_x0(uint32_t L, uint32_t P) {
 }
 
 int el_lens_x1(uint32_t L, uint32_t P) {
-  uint32_t left;
   if (L <= EL_LENS_M) return 240;
+  return el_lens_x0(L, P) + EL_LENS_PX;                              /* 96 px to the end of the route */
+}
+
+/* The column of the rider: the lens start while the lens moves, then on through the lens. */
+int el_rider_x(uint32_t L, uint32_t P) {
+  uint32_t w;
   if (P > L) P = L;
-  left = L - P;
-  return el_lens_x0(L, P) + (int)((uint32_t)EL_LENS_PX * (left < EL_LENS_M ? left : EL_LENS_M) / EL_LENS_M);
+  if (L <= EL_LENS_M) return (int)(240u * P / L);
+  w = el_win(L, P);
+  return el_lens_x0(L, P) + (int)((P - w) * EL_LENS_PX / EL_LENS_M);
 }
 
 /* Distance at the left edge of column x (x in 0..240). */
 static uint32_t el_edge(uint32_t L, uint32_t P, int lx0, int lx1, int x) {
-  uint32_t d, rest;
-  if (x <= lx0) return lx0 ? (uint32_t)x * P / (uint32_t)lx0 : 0u;
+  uint32_t w = el_win(L, P), d, rest;
+  if (x <= lx0) return lx0 ? (uint32_t)x * w / (uint32_t)lx0 : 0u;
   if (L <= EL_LENS_M) return P + (uint32_t)(x - lx0) * (L - P) / (uint32_t)(240 - lx0);
-  if (x <= lx1) { d = P + (uint32_t)(x - lx0) * EL_LENS_M / (uint32_t)EL_LENS_PX; return d < L ? d : L; }
-  if (L - P <= EL_LENS_M || lx1 >= 240) return L;
-  rest = L - P - EL_LENS_M;
-  return P + EL_LENS_M + (uint32_t)(x - lx1) * rest / (uint32_t)(240 - lx1);
+  if (x <= lx1) { d = w + (uint32_t)(x - lx0) * EL_LENS_M / (uint32_t)EL_LENS_PX; return d < L ? d : L; }
+  if (lx1 >= 240) return L;
+  rest = L - w - EL_LENS_M;
+  return w + EL_LENS_M + (uint32_t)(x - lx1) * rest / (uint32_t)(240 - lx1);
 }
 
 int el_col_range(uint32_t L, uint32_t P, int x, uint32_t *d0, uint32_t *d1) {
@@ -112,10 +122,10 @@ uint32_t el_climb(const el_view *v) {
 }
 
 void el_lens_scale(const el_view *v, int32_t *lo_dm, int32_t *rng_dm) {
-  uint32_t end = v->prog_m + EL_LENS_M < v->len_m ? v->prog_m + EL_LENS_M : v->len_m;
+  uint32_t w = el_win(v->len_m, v->prog_m), end = w + EL_LENS_M < v->len_m ? w + EL_LENS_M : v->len_m;   /* the lens window */
   int32_t lo, hi, r;
   *lo_dm = 0; *rng_dm = 0;
-  if (!el_span(v, v->prog_m, end, 1, &lo, &hi)) return;
+  if (!el_span(v, w, end, 1, &lo, &hi)) return;
   lo = el_floor_div(lo, 50) * 50;
   r = hi - lo < 200 ? 200 : hi - lo;
   *lo_dm = lo; *rng_dm = (r + 99) / 100 * 100;
@@ -161,7 +171,9 @@ int el_fmt_climb(char out[8], uint32_t c) {
 }
 
 uint32_t el_blocks_for(const el_head *h, uint32_t P, uint32_t *k0) {
-  uint32_t a = P / 1000u, z = (P + EL_LENS_M + 100u) / 1000u;
+  uint32_t a, z;
+  P = el_win(h->len_cm / 100u, P);                                    /* the lens window, not the rider */
+  a = P / 1000u; z = (P + EL_LENS_M + 100u) / 1000u;
   if (a >= h->blocks) return 0;
   if (z >= h->blocks) z = h->blocks - 1u;
   *k0 = a;
@@ -239,15 +251,12 @@ void el_draw(const rs_canvas *cv, const el_view *v) {
   }
   for (x = 0; x < 240; x++)                                           /* the bar top: dark over the lens, 55 % outside */
     el_px(cv, x, EL_Y0, x >= lx0 && x < lx1 ? RS_RGB(0x202327u) : el_mix(cv->buf[EL_Y0 * cv->w + x], RS_RGB(0x202327u), 141u));
-  if (L > EL_LENS_M && lx1 < 240) {
-    if (L - P <= EL_LENS_M) for (y = EL_Y0; y <= EL_Y1; y++) el_px(cv, lx1, y, RS_RGB(0x202327u));   /* the route end */
-    else for (y = 238; y <= EL_Y1; y += 2) el_px(cv, lx1, y, RS_RGB(0x6d7279u));
-  }
+  if (L > EL_LENS_M && lx1 < 240) for (y = 238; y <= EL_Y1; y += 2) el_px(cv, lx1, y, RS_RGB(0x6d7279u));   /* the dotted lens end while the lens moves */
   for (k = 1; k <= 2; k++) {                                          /* 1 km and 2 km ahead of the route start or the rider */
     x = L <= EL_LENS_M ? (int)(240u * 1000u * (uint32_t)k / L) : lx0 + 32 * k;
     if (x < lx1) for (y = 238; y <= 240; y++) el_px(cv, x, y, RS_RGB(0x202327u));
   }
-  el_rider(cv, lx0);
+  el_rider(cv, el_rider_x(L, P));
 }
 
 void el_plain(const rs_canvas *cv, uint32_t L, uint32_t P) {

@@ -1,7 +1,8 @@
 /* Elevation lens chart (design docs/superpowers/specs/2026-11-23-elevation-bar-design.md, amendment A1): one chart of
  * the whole route in the bar rows y 237..255 of the map canvas. The next 3 km is a lens of 96 px that starts at the
- * rider; the ridden part and the rest of the route share the other px. Reads the elevation section version 2 (type 3,
- * js/elevation_section.js). Integer code, no stock address, no static data, no state between frames.
+ * rider; the ridden part and the rest of the route share the other px. In the last 3 km the lens stays on the last
+ * 3 km and keeps its width: the rider mark goes through it (owner, 29 Nov). Reads the elevation section version 2
+ * (type 3, js/elevation_section.js). Integer code, no stock address, no static data, no state between frames.
  * Distances in m, elevations in dm. */
 #pragma once
 #include <stdint.h>
@@ -25,8 +26,10 @@ enum { EL_NONE, EL_PAST, EL_CTX, EL_LENS };
 int el_head_parse(el_head *h, const uint8_t *b);
 /* L > 3000: min(144, 144 P / (L - 3000)); L <= 3000: 240 P / L. P is clamped to L. */
 int el_lens_x0(uint32_t len_m, uint32_t prog_m);
-/* Exclusive end of the lens: lx0 + 96 min(3000, L - P) / 3000; L <= 3000: 240. */
+/* Exclusive end of the lens: lx0 + 96; L <= 3000: 240. */
 int el_lens_x1(uint32_t len_m, uint32_t prog_m);
+/* The column of the rider mark: the lens start while the lens follows the rider; in the last 3 km on through the lens. */
+int el_rider_x(uint32_t len_m, uint32_t prog_m);
 /* The distance range [d0, d1) of column x and its zone: x < lx0 ridden, lx0 <= x < lx1 lens, then the rest of the
  * route; EL_NONE past the route end. The ranges join and cover [0, L). */
 int el_col_range(uint32_t len_m, uint32_t prog_m, int x, uint32_t *d0, uint32_t *d1);
@@ -37,7 +40,7 @@ int el_span(const el_view *v, uint32_t d0, uint32_t d1, int fine, int32_t *lo_dm
 int32_t el_grade(const el_view *v, uint32_t d);
 /* The sum of the rises of the 100 m windows in [P, P + 3000), in m (rounded). */
 uint32_t el_climb(const el_view *v);
-/* The lens scale (design 6.2): bottom = min floored to 50 dm, range = max(200, hi - bottom) up to 100 dm steps.
+/* The lens scale (design 6.2) over the lens window: bottom = min floored to 50 dm, range = max(200, hi - bottom) up to 100 dm steps.
  * rng 0 = no value in the lens. */
 void el_lens_scale(const el_view *v, int32_t *lo_dm, int32_t *rng_dm);
 /* The route scale: the coarse min..max, range at least 400 dm (centred). rng 0 = no value. */
@@ -46,7 +49,8 @@ void el_route_scale(const el_view *v, int32_t *lo_dm, int32_t *rng_dm);
 int el_fmt_dist(char num[8], char unit[3], uint32_t rem_m);
 /* "+46 m" (at most "+9999 m"); empty below 5 m. Returns strlen(out). */
 int el_fmt_climb(char out[8], uint32_t climb_m);
-/* The blocks that hold [P, P + 3100]: their count (at most 5), first block in *k0. 0 when P is past the blocks. */
+/* The blocks that hold the lens window [W, W + 3100] from W = min(P, L - 3000): their count (at most 5), first block
+ * in *k0. 0 when W is past the blocks. */
 uint32_t el_blocks_for(const el_head *h, uint32_t prog_m, uint32_t *k0);
 
 /* RGB565 blend: (dst (256 - a) + src a) / 256 per channel, a = 0..256. */

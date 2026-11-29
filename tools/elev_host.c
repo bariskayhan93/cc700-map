@@ -1,5 +1,5 @@
 /* Host driver of firmware/elev (the lens chart). The same C runs on the unit.
- *   elev_host geom LEN_M PROG_M      -> {"lx0", "lx1", "ranges": [240 x [zone, d0, d1]]}
+ *   elev_host geom LEN_M PROG_M      -> {"lx0", "lx1", "rx", "ranges": [240 x [zone, d0, d1]]}  (rx: the rider column)
  *   elev_host core FILE PROG_M       -> {"ok", "lens": [lo, rng], "route": [lo, rng], "climb", "grade": [30],
  *                                       "spans": [240 x [ok, lo, hi]]}   (dm; lens columns use the fine blocks)
  *   elev_host fmt REM_M CLIMB_M      -> {"num", "unit", "climb"}
@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
   if (argc == 4 && !strcmp(argv[1], "geom")) {
     uint32_t L = (uint32_t)strtoul(argv[2], 0, 10);
     P = (uint32_t)strtoul(argv[3], 0, 10);
-    printf("{\"lx0\":%d,\"lx1\":%d,\"ranges\":[", el_lens_x0(L, P), el_lens_x1(L, P));
+    printf("{\"lx0\":%d,\"lx1\":%d,\"rx\":%d,\"ranges\":[", el_lens_x0(L, P), el_lens_x1(L, P), el_rider_x(L, P));
     for (x = 0; x < 240; x++) { z = el_col_range(L, P, x, &d0, &d1); printf("%s[%d,%u,%u]", x ? "," : "", z, d0, d1); }
     printf("]}\n");
     return 0;

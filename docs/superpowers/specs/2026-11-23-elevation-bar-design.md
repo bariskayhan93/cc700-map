@@ -98,11 +98,21 @@ photo of 2026-11-21, MEDIUM confidence) stays clear: both text lines are right-a
 - L > 3,000 m: the lens [P, P + 3,000) gets 96 px (31.25 m per px). The ridden part [0, P) and the rest
   [P + 3,000, L) share the other 144 px at one density: (L - 3,000) / 144 m per px (290 m per px on 45 km).
   So lx0 = 144 * P / (L - 3,000), clamped to 144: the lens moves from x 0 to x 144 as the ride goes on.
-- In the last 3 km the lens is shorter than 3,000 m; it ends at the route end tick. The pixels after it stay empty.
+- In the last 3 km the lens stays on the last 3 km and keeps its 96 px; the rider mark goes through it to the route
+  end (amendment A3).
 - L <= 3,000 m: the whole chart is linear (L / 240 m per px) and the whole route is the lens.
 - Each 1 px column covers its distance range and draws one vertical span from the min to the max elevation of the
   4.464 m section columns inside it. A short peak or dip is never averaged away.
 - A column without a value (section value 255) draws no pixel.
+
+**Amendment A3 (owner, 29 Nov 2026): the lens keeps its width to the end.** Until 29 Nov the lens grew shorter in the
+last 3 km of a route (96 px at 3 km left, 32 px at 1 km left) while its scale stayed at 31.25 m per px. The owner wants
+one width from start to end: the lens window is [W, W + 3,000) from W = min(P, L − 3,000). It follows the rider until
+the last 3 km, then it stays on the last 3 km and the rider mark moves through the lens from x 144 to x 240. Consequences:
+the lens scale is taken over the window, so it no longer changes while the rider is in the last 3 km; the km ticks
+count from the lens start (1 km and 2 km of the last 3 km); the part of the lens behind the rider keeps the lens look;
+there is no lens end tick in the last 3 km (the route ends at the right edge). The climb ahead still counts from the
+rider. Host: `tools/test_elev.mjs` (geometry, spans, scale and the drawing in the last 3 km).
 
 ### 6.2 Vertical scale
 - Bar height: 18 px of profile (y 238..255).
