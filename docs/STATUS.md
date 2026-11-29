@@ -27,10 +27,21 @@ stationary measurements of the far map and the page cache on 24 Nov; the way-bac
 **Not verified.** A stationary look at the names and the POI symbols of the image of 29 Nov. A ride with any image of
 the cc27 line. The legibility of the 12 px names on the unit.
 
-**Page.** Deployed on GitHub Pages, app cache `cc700-app-v30`. The map cells are version 10 (area and water names), the
+**Page.** Deployed on GitHub Pages, app cache `cc700-app-v31`. The map cells are version 10 (area and water names), the
 node cells version 3 (landmarks and conveniences).
 
 **Recovery packages** (routing back from up to 3 km with a stored graph): host research only, not on the device.
+
+**Built, not on the unit (29 Nov, late): the far map fills the whole screen.** The stock level 15 is 2.99 m per px at
+this latitude (2^15 x 256 px for 360 degrees), not the 2.5 m per px that the far map's cell selection was sized for on
+23 Nov. At the real scale the 20 cells covered 80 to 100 % of the screen by heading (white wedges at the edges); the
+selection box is now the level 15 screen (740 x 786 m, rider at y 216) with 24 cells: 100 % at every heading and
+position checked (`tools/test_screen_proof.mjs`). The page proves the far map with the same box, so routes made before
+this change are fitted to the smaller screen: make them again. Image: build mark `CC700_V1.414-cc27-354f244` from
+a clean tree, SHA-256 `3d4ab3c5c98db56f6967ec3cca1045a16c343025ac5335229216d2c26fa1eaf8`; the map code uses 17,396 of
+18,404 B, the largest function frame is 496 B. It waits for the owner's go: `run_cc27.py install-farcover` (the unit
+must hold the lens image `4573d454`). Check: a stationary look at a heading where the far map left a white wedge
+before (east or south), with a route made after this change. Restore: `restore-farcover`.
 
 **Restore.** Return to the previous symbol image (0dfde64b) with
 `caffeinate -i .local/mining-venv/bin/python -I -B .local/wayback/device/run_cc27.py restore-lens --apply`.
