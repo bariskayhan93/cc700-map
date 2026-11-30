@@ -46,9 +46,23 @@ A full 16 MB backup restore is the last step only: it also writes nvs and storag
 | Patched image starts and then crashes in a loop | Recover over USB: otadata to seq 1 | no rollback in the bootloader. The ROM download mode is in mask ROM and the app cannot change it |
 | Unit does not answer on USB | Unplug, wait, long press on the power button, then try again | `technical-context.md` (device workflow) |
 
+## Device factory reset and vendor update (offline study of stock 7545ae4d, 1 Dec)
+
+- **Menu factory reset is not a recovery.** The reset function (0x4200b9ec, log "Do FactoryReset!") deletes the
+  files under `/littlefs/CONFIG` (system.bin, FileVer.info, wifi.bin, WifiList.config, user_info.bin,
+  avatar_file.bmp, riding_bike.bin, ProductInfo.config, ProductInfo.bak) and `/littlefs/NOTIFY`, then calls 11
+  init functions. Its direct calls, followed 8 levels deep (1,181 functions), do not reach the boot-select code.
+  So otadata stays as it is: a patched unit stays patched after a factory reset. Limit: calls through function
+  pointers are not followed.
+- **The boot select has one caller.** `esp_ota_set_boot_partition` (0x4214d450) has one direct call (0x420ecd95, in
+  `esp_ota_update_boot_partition` of the MidOTA module, which stores the file in `/littlefs/APP`). This is the
+  vendor update path.
+- **Vendor update on a patched unit (expected, not tested):** ESP-IDF writes the slot that is not running. The
+  patched unit runs ota_1, so the update writes ota_0 and selects it. The result is the vendor image with no patch.
+  `patch_device.py install` then refuses (the ota_0 SHA is not stock V1.415) and writes nothing. A new patch for
+  the new stock is necessary.
+
 ## Gaps (not proven)
 
-- **Device factory reset:** it is not known what the menu reset clears. No evidence that it writes otadata. Do
-  not use it as recovery until a host study of the stock app shows its writes.
-- **Vendor update:** a stock update over BLE may write the other OTA slot and otadata. Not studied.
-- **Download mode during a crash loop:** expected (ROM), not tested on this unit.
+- Vendor update path: expected from ESP-IDF, not traced in the stock code and not tested.
+- Download mode during a crash loop: expected (ROM), not tested on this unit.
