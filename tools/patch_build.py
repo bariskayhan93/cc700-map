@@ -12,6 +12,7 @@ The patch: in-place edits of the DROM and IROM segment data (the new bytes and a
 the last DROM and IROM segment, so the code grows these segments in place.
 
 usage: patch_build.py build STOCK PATCH_DIR OUT
+       patch_build.py source STOCK OUT          (legacy patch + cc27 code from firmware/; needs the toolchain)
        patch_build.py diff STOCK IMAGE PATCH_DIR
 """
 import hashlib
@@ -19,6 +20,7 @@ import json
 import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 DROM, IROM, PAGE = 0x3C000000, 0x42000000, 0x10000
 
@@ -55,6 +57,15 @@ def serialize(header, segs):
     if header[23] == 1:
         out += hashlib.sha256(out).digest()
     return bytes(out)
+
+
+def read(image):
+    """The espimg form for the source builders: mutable header and [load, data] lists."""
+    header, segs, end = parse(image)
+    return bytearray(header), [[load, bytearray(data)] for load, data in segs], end
+
+
+ESPIMG = SimpleNamespace(read=read, build=serialize)   # the module form the source builders call (esp.read, esp.build)
 
 
 def room_of(load, size):
@@ -129,10 +140,10 @@ def diff(stock_file, image_file, folder):
           f'IROM tail {len(blocks["irom"])} B; no stock code in the blocks')
 
 
-def build(stock_file, folder, out_file):
+def apply(stock_image, folder):
+    """Stock image bytes + patch folder -> patched image bytes."""
     folder = Path(folder)
     m = json.loads((folder / 'manifest.json').read_text())
-    stock_image = Path(stock_file).read_bytes()
     _, ssegs, send = parse(stock_image)
     if sha(stock_image[:send]) != m['stock_sha256']:
         raise ValueError('this is not the stock V1.415 image the patch is made for')
@@ -167,10 +178,26 @@ def build(stock_file, folder, out_file):
     image = serialize(bytes.fromhex(m['header']), out)
     if sha(image) != m['image_sha256']:
         raise ValueError('the result is not the expected image')
+    return image
+
+
+def build(stock_file, folder, out_file):
+    image = apply(Path(stock_file).read_bytes(), folder)
     Path(out_file).write_bytes(image)
     print(f'{out_file}: {len(image)} B, SHA-256 {sha(image)[:8]}')
 
 
+def source(stock_file, out_file):
+    """Stock image -> the legacy patch (tools/patch/legacy: the frozen v21-cc25 code, the C4 image) -> the cc27 code
+    compiled from firmware/ (tools/cc27_build.py). Needs the Xtensa toolchain."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    import cc27_build
+    base = apply(Path(stock_file).read_bytes(), Path(__file__).parent / 'patch/legacy')
+    image, receipt = cc27_build.build(base, Path(out_file).parent)
+    Path(out_file).write_bytes(image)
+    print(f'{out_file}: {len(image)} B, SHA-256 {sha(image)[:8]}, {receipt["version"]}, code {receipt["code_bytes"]} B')
+
+
 if __name__ == '__main__':
     cmd, *args = sys.argv[1:] or ['']
-    {'build': build, 'diff': diff}.get(cmd, lambda *_: sys.exit(__doc__))(*args)
+    {'build': build, 'source': source, 'diff': diff}.get(cmd, lambda *_: sys.exit(__doc__))(*args)

@@ -2,13 +2,14 @@
 raw IROM of a base image. A branch, call, jump or l32r literal whose target lies in an overwritten range counts as a
 reference when its instruction lies outside that range and outside the dead span that holds the range. One counted
 reference fails the build. Host only."""
-import importlib.util
 import os
 import re
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from patch_build import ESPIMG
 
 ROOT = Path(__file__).resolve().parents[1]
 OBJDUMP = os.path.expanduser('~/xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump')
@@ -33,11 +34,8 @@ TRAMP_SIZE = 0x1c
 
 
 def load_irom(path):
-    """The IROM bytes of an ESP image, read with the espimg module of the cc700-backup tree (as the builders do)."""
-    spec = importlib.util.spec_from_file_location('espimg', ROOT.parent / 'cc700-backup/tools/espimg.py')
-    espimg = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(espimg)
-    _, segments, _ = espimg.read(Path(path).read_bytes())
+    """The IROM bytes of an ESP image."""
+    _, segments, _ = ESPIMG.read(Path(path).read_bytes())
     return bytes(next(data for address, data in segments if address == IROM_BASE))
 
 

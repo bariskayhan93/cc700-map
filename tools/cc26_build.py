@@ -4,7 +4,6 @@ the hook literal 0x420496b8 set to wb_rt and the version text. Base: only the C4
 Never flashes: the receipt says device_written false."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import re
 import subprocess
@@ -15,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import area2_image as a2  # noqa: E402
+from patch_build import ESPIMG  # noqa: E402
 import incoming_refs as ir  # noqa: E402
 import wayback_device_build as wdb  # noqa: E402  (CALLED, is_entry_a1, source_mark)
 
@@ -41,10 +41,7 @@ CFLAGS = ['-Os', '-mlongcalls', '-mtext-section-literals', '-ffreestanding', '-f
 
 
 def esp_module():
-    spec = importlib.util.spec_from_file_location('cc26_espimg', ROOT.parent / 'cc700-backup/tools/espimg.py')
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    return ESPIMG
 
 
 def run(*args, cwd=None):
