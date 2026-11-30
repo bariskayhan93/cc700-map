@@ -2,7 +2,7 @@
 // Layout: header(0x80) | records | 16xFF | name images | 16xFF | u32 0x80 + 128-byte title | map section
 import { fu, fs, fb, f32, u32le, sc, SC, Bytes } from './pb.js';
 import { hav, brg, adiff, frame, rdp, geohash } from './geo.js';
-import { buildMapSection, buildStyledSection } from './mapsec.js';
+import { buildStyledSection } from './mapsec.js';
 import { junctionCandidates } from './junction_candidates.js';
 import { legacyDecisionPoints, retracedReversals, roundedReversals } from './navigation_legacy.js';
 export const lo_hi = a => { let lo = Infinity, hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };   // no spread: long routes exceed the argument limit on phones
@@ -324,7 +324,7 @@ export function buildRoute(gpx, allLines, opt) {
   // 39 points worked (device tests 2026-11-12). The firmware has checks at 50 and 150 (0x4204bdb8), not traced further.
   const MAXP = 50;
   for (let k = 0; k < B.length - 1; k++) {                      // record size (<= MAXP file points) and map block area (<= 600 m per section)
-    const maxLen = opt.map && opt.map.ground ? 300 : 600;      // ground on: shorter sections = smaller block windows
+    const maxLen = 600;
     // equal parts: a split by length alone left a 21 m tail before a turn (commute, 775 m), see the rule above
     let N = 0; for (let i = B[k]; i < B[k + 1]; i++) N += 1 + extra(i);
     const parts = Math.max(Math.ceil((D[B[k + 1]] - D[B[k]]) / maxLen), Math.ceil(N / (MAXP - 5))), lim = opt.classic ? maxLen : (D[B[k + 1]] - D[B[k]]) / parts;
@@ -382,7 +382,7 @@ export function buildRoute(gpx, allLines, opt) {
   const ele = P.map(p => p[2] == null ? 0 : p[2]);
   const pt = (i, f = 0) => { const j = Math.min(P.length - 1, i + 1), la = sc(P[i][0] + (P[j][0] - P[i][0]) * f), lo = sc(P[i][1] + (P[j][1] - P[i][1]) * f);
     return Object.assign([...fs(1, la), ...fs(2, lo), ...fs(3, Math.round((ele[i] + (ele[j] - ele[i]) * f) * 100)), ...fu(4, 0), ...fu(5, Math.round((D[i] + (D[j] - D[i]) * f) * 100)),
-      ...f32(8, (brg(P[i], P[j]) + 360) % 360), ...(opt.noF9 ? [] : fu(9, 0))], { cell: geohash(la * SC, lo * SC) }); };
+      ...f32(8, (brg(P[i], P[j]) + 360) % 360), ], { cell: geohash(la * SC, lo * SC) }); };
   // geohash index of a record (info field 8): for each 6-character cell the record passes, the first and the last point
   // (index * 2). Without it the firmware cannot place the rider in the record points: it then knows only the section
   // start points, the turn position never advances and "off route" is measured to those points (ride 2026-11-12).
@@ -427,21 +427,14 @@ export function buildRoute(gpx, allLines, opt) {
   while (out.n % 4) out.push([0]);
   // 6. map layer
   const sections = secs.map(s => { const a = []; for (let i = s.i0; i <= s.i1; i++) a.push([P[i][0], P[i][1], D[i] * 100]); return a; });
-  const RG = new Map(); for (let i = 0; i < P.length; i++) { const [x, y] = F.m(P[i][0], P[i][1]); RG.set(Math.floor(x / 600) + ',' + Math.floor(y / 600), 1); }
-  const nearRoute = L => L.pts.some(q => { const [x, y] = F.m(q[0], q[1]), gx = Math.floor(x / 600), gy = Math.floor(y / 600);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (RG.has((gx + dx) + ',' + (gy + dy))) return true; return false; });
-  const mopt = { ...(opt.map || {}) }; if (mopt.ground) mopt.areas = (opt.areas || []).filter(a => nearRoute({ pts: a[0] }));   // option B ground
-  if (mopt.water) mopt.water = (opt.water || []).filter(a => nearRoute({ pts: a[0] }));
-  if (mopt.rails) mopt.rails = (opt.rails || []).filter(pts => nearRoute({ pts }));
-  const map = mopt.styled                                       // patched firmware: styled polylines and areas (patch v1)
-    ? buildStyledSection(sections, { lines: styledLines(allLines, mopt), areas: (opt.areas || []),      // options: real carriageways (lanes), detail ways (details)
-        green: (opt.green || []), water: (opt.water || []),
-        rails: (opt.rails || []), trams: (opt.trams || []), wlines: (opt.wlines || []),
-        signals: (opt.signals || []), stops: (opt.stops || []), landmarks: (opt.landmarks || []), opt: mopt,
-        routeNames: new Set(secs.map(s => s.name)),                                   // A3: names of the route streets first
-        rough: P.reduce((a, p, i) => { if (mopt.rough !== false && (road[i]?.fl & 64)) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000) }, F)
-    : buildMapSection(sections, lines.filter(nearRoute), F, mopt);   // only roads near the route (600 m grid)
-  if (mopt.styled && mopt.poiSymbols!==false && map.stat.blocks.some(b=>b.poiSymbols) &&
+  const mopt = { ...(opt.map || {}) };
+  const map = buildStyledSection(sections, { lines: styledLines(allLines, mopt), areas: (opt.areas || []),      // options: real carriageways (lanes), detail ways (details)
+      green: (opt.green || []), water: (opt.water || []),
+      rails: (opt.rails || []), trams: (opt.trams || []), wlines: (opt.wlines || []),
+      signals: (opt.signals || []), stops: (opt.stops || []), landmarks: (opt.landmarks || []), opt: mopt,
+      routeNames: new Set(secs.map(s => s.name)),                                   // A3: names of the route streets first
+      rough: P.reduce((a, p, i) => { if (mopt.rough !== false && (road[i]?.fl & 64)) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000) }, F);
+  if (mopt.poiSymbols!==false && map.stat.blocks.some(b=>b.poiSymbols) &&
       Math.ceil((out.n+map.bytes.length)/4096)*4096>4_000_000)
     return buildRoute(gpx,allLines,{...opt,map:{...opt.map,poiSymbols:false}});
   const ioa = out.n; out.push(map.bytes);

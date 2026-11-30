@@ -39,8 +39,7 @@ const gpx = gpxOf('Route 400m North');
 const osm = await loadOSM(gpx.pts, null, store, {coverageMeters: 1000});
 const base = {speedKmh: 18, id: 'timing', label: gpx.name, title: gpx.name, nameImage, areas: osm.areas, water: osm.water, rails: osm.rails,
   green: osm.green, wlines: osm.wlines, navigationLines: osm.navigationLines, trams: osm.trams, signals: osm.signals, stops: osm.stops,
-  landmarks: osm.landmarks, noF9: true, map: {styled: true, codec: 'd', blockFlags: cc27Flags(), ground: false, water: false, rails: false,
-    names: true, signals: true, stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}};
+  landmarks: osm.landmarks, map: {blockFlags: cc27Flags(), names: true, signals: true, stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}};
 const count = () => { const n = globalThis.__prep || 0; globalThis.__prep = 0; return n; };
 const results = [];
 const check = (name, fn) => { try { fn(); results.push(`PASS ${name}`); } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`); } };

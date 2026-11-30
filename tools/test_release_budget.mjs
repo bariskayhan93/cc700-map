@@ -15,7 +15,7 @@ for (let k = 0; k <= 10; k++) {
 }
 const cells = cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
 const gpx = {name: 'budget', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
-const file = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: 7}}).file;
+const file = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, map: {blockFlags: 7}}).file;
 
 test('the gate fails for a file over 4,000,000 B and passes for the fixture', async () => {
   const snapshot = await loadWaybackSnapshot(gpx.pts.map((p, i) => ({point: [p[0], p[1]], progress: i * 10000})), 'line3k', cells);

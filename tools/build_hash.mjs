@@ -30,8 +30,7 @@ for (const name of ROUTES) {
   const osm = await loadOSM(gpx.pts, null, store, {coverageMeters: 1000});
   const base = {speedKmh: 18, id: 'timing', label: gpx.name, title: gpx.name, nameImage, areas: osm.areas, water: osm.water, rails: osm.rails,
     green: osm.green, wlines: osm.wlines, navigationLines: osm.navigationLines, trams: osm.trams, signals: osm.signals, stops: osm.stops,
-    landmarks: osm.landmarks, noF9: true, map: {styled: true, codec: 'd', blockFlags: cc27Flags(), ground: false, water: false, rails: false,
-      names: true, signals: true, stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}};
+    landmarks: osm.landmarks, map: {blockFlags: cc27Flags(), names: true, signals: true, stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}};
   const t0 = performance.now(); const r1 = buildRoute(gpx, osm.lines, base);
   const t1 = performance.now(); const r2 = buildRoute(gpx, osm.lines, {...base, map: {...base.map, handover: true}});
   const t2 = performance.now();

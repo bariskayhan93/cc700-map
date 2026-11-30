@@ -25,9 +25,9 @@
 <h2 id="start-in-five-steps">Start in five steps</h2>
 <ol>
 <li>Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.</li>
-<li>Under <strong>Einstellungen</strong>, select the firmware on your unit. With the image from this repository choose <strong>Patch cc27</strong>,</li>
+<li>Under <strong>Einstellungen</strong>, pick the map layers and the way-back reach. The page makes files for the cc27 image of</li>
 </ol>
-<p>and pick the map layers and the way-back reach.</p>
+<p>this repository only.</p>
 <ol>
 <li>Select a GPX file, or share it to the page from another app. The page makes the route at once; for a new region it</li>
 </ol>
@@ -80,9 +80,7 @@
 <table><thead><tr><th>Change</th><th>Date</th><th>A route file made before</th></tr></thead><tbody><tr><td>Compact map data</td><td>18 Nov</td><td>Three times larger, same map</td></tr><tr><td>Way-back data</td><td>18 Nov</td><td>No way-back line</td></tr><tr><td>Block switches, first climb strip</td><td>19 Nov</td><td>Drawn with the older line drawer, no chart</td></tr><tr><td>Far map; detailed map to 300 m</td><td>23–24 Nov</td><td>No far map; detailed map out to 1 km with its own area fills</td></tr><tr><td>Zoom out off route, route-exit guard</td><td>24–26 Nov</td><td>Firmware only; no new file needed</td></tr><tr><td>24 names per frame, 40 per block, 12 px font</td><td>27–28 Nov</td><td>Fewer names in a larger font</td></tr><tr><td>Names of water, green and POI in colour; more POI types</td><td>28 Nov</td><td>Street and landmark names, all in black</td></tr><tr><td>POI symbols; lakes above green</td><td>29 Nov</td><td>Names only, no symbols</td></tr><tr><td>Magnifier keeps its width</td><td>29 Nov, evening</td><td>Runs; no new file needed</td></tr><tr><td>Far map fills the whole screen</td><td>29 Nov, late</td><td>Needs the new image, and the route made again so the far map is fitted to the larger screen</td></tr></tbody></table>
 <p>The dates are first commits; the firmware has to be on the unit for each line.</p>
 <h2 id="settings">Settings</h2>
-<p><strong>Firmware.</strong> The page starts with <strong>Original (Kreuzungskarte)</strong>. Select what your unit runs:</p>
-<table><thead><tr><th>Page choice</th><th>Gives</th></tr></thead><tbody><tr><td>Original (Kreuzungskarte)</td><td>The stock junction map: grey lines with a white core; optional grey built-up, striped water, dashed rail</td></tr><tr><td>Patch v18 / v19 / v20 / v21</td><td>The coloured map of the earlier patch line</td></tr><tr><td>Patch cc26</td><td>Compact map data, no way-back</td></tr><tr><td>Patch cc27</td><td>Everything on this page; needs the cc27 image</td></tr></tbody></table>
-<p>Route files for a patch do not show a usable map on the original firmware.</p>
+<p><strong>Firmware.</strong> The page has one target: the cc27 image for firmware V1.414. A route file from this page shows no usable map on the original firmware.</p>
 <p><strong>Map layers</strong>: names (streets, water, parks, POI), traffic signals, tram stops, tram lines, rough tracks, footways and paths, park paths and cycleways next to streets, separate carriageways.</p>
 <p><strong>Rückweg</strong>: the way-back line with a reach of 1, 2 or 3 km.</p>
 <p><strong>More switches</strong>: own lines, test text top left, the climb chart.</p>
@@ -157,7 +155,7 @@
 <ul>
 <li>The checks read the page code, the firmware modules on the PC and synthetic routes. No private ride file and no</li>
 </ul>
-<p>device connection are needed. Two historical checks fail for known reasons.</p>
+<p>device connection are needed. Three historical checks fail for known reasons (test_preview_layout, test_route, test_route_historical).</p>
 <ul>
 <li>Add <code>?debug</code> to the page address to see the Bluetooth log.</li>
 <li><strong>Pictures:</strong> <code>node tools/render_frames.mjs OUT --at '400:caption;1200:caption' --scale 2 --per-row 3</code>. With</li>

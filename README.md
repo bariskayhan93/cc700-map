@@ -18,8 +18,8 @@ forest tracks with the climb chart.*
 ## Start in five steps
 
 1. Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.
-2. Under **Einstellungen**, select the firmware on your unit. With the image from this repository choose **Patch cc27**,
-   and pick the map layers and the way-back reach.
+2. Under **Einstellungen**, pick the map layers and the way-back reach. The page makes files for the cc27 image of
+   this repository only.
 3. Select a GPX file, or share it to the page from another app. The page makes the route at once; for a new region it
    needs internet for the map data.
 4. **Abspielen** shows the ride on the phone at 1×, 4× or 8×; the slider jumps to any point.
@@ -159,16 +159,8 @@ The dates are first commits; the firmware has to be on the unit for each line.
 
 ## Settings
 
-**Firmware.** The page starts with **Original (Kreuzungskarte)**. Select what your unit runs:
-
-| Page choice | Gives |
-|---|---|
-| Original (Kreuzungskarte) | The stock junction map: grey lines with a white core; optional grey built-up, striped water, dashed rail |
-| Patch v18 / v19 / v20 / v21 | The coloured map of the earlier patch line |
-| Patch cc26 | Compact map data, no way-back |
-| Patch cc27 | Everything on this page; needs the cc27 image |
-
-Route files for a patch do not show a usable map on the original firmware.
+**Firmware.** The page has one target: the cc27 image for firmware V1.414. A route file from this page shows no
+usable map on the original firmware.
 
 **Map layers**: names (streets, water, parks, POI), traffic signals, tram stops, tram lines, rough tracks, footways and
 paths, park paths and cycleways next to streets, separate carriageways.
@@ -304,7 +296,8 @@ python3 -I -B tools/validate_local.py
 ```
 
 - The checks read the page code, the firmware modules on the PC and synthetic routes. No private ride file and no
-  device connection are needed. Two historical checks fail for known reasons.
+  device connection are needed. Three historical checks fail for known reasons
+  (test_preview_layout, test_route, test_route_historical).
 - Add `?debug` to the page address to see the Bluetooth log.
 - **Pictures:** `node tools/render_frames.mjs OUT --at '400:caption;1200:caption' --scale 2 --per-row 3`. With
   `--detour` the positions are metres from the route; `--candidates 18` shows 18 fixes around each distance. The tool

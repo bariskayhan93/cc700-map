@@ -8,13 +8,13 @@ const F=frame(0),p=(x,y)=>[...F.g(x,y),0];
 test('styled route keeps a crossing road whose endpoints are outside the old route grid',()=>{
  const crossing={kind:3,name:'Crossing',pts:[p(-4000,200),p(4000,200)]};
  const r=buildRoute({name:'Sparse crossing',pts:[p(0,0),p(0,500)]},[crossing],
-  {id:'test',nameImage:()=>new Uint8Array(42),map:{styled:true,names:false}});
+  {id:'test',nameImage:()=>new Uint8Array(42),map:{names:false}});
  assert(readFile(r.file).blocks[0].some(e=>(e.style&15)===6));
 });
 test('styled route keeps a containing polygon even with all vertices outside the old grid',()=>{
  const ring=[p(-4000,-4000),p(4000,-4000),p(4000,4000),p(-4000,4000)];
  const r=buildRoute({name:'Containing area',pts:[p(0,0),p(0,500)]},[],
-  {id:'test',nameImage:()=>new Uint8Array(42),green:[[ring]],map:{styled:true,names:false}});
+  {id:'test',nameImage:()=>new Uint8Array(42),green:[[ring]],map:{names:false}});
  assert(readFile(r.file).blocks[0].some(e=>(e.style&15)===2));
 });
 const empty=()=>({v:9,t:Date.now(),lines:[],areas:[],water:[],rails:[],green:[],trams:[],wlines:[]});
@@ -54,7 +54,7 @@ test('optional display roads cannot change native navigation names or records',a
  const track=[[.0405,.02],[.042,.02]],store={get:async key=>key.startsWith('n')?undefined:
   {...empty(),lines:key==='1,0'?[[1,1,'Optional outer road',[-1000,2000,6000,2000],0]]:[]},put:async()=>{throw Error('no write')}};
  const base=await loadOSM(track,null,store),expanded=await loadOSM(track,null,store,{coverageMeters:1000});
- const build=data=>buildRoute({name:'Boundary',pts:track},data.lines,{...data,id:'boundary',nameImage:()=>new Uint8Array(42),map:{styled:true,names:false}});
+ const build=data=>buildRoute({name:'Boundary',pts:track},data.lines,{...data,id:'boundary',nameImage:()=>new Uint8Array(42),map:{names:false}});
  const a=build(base),b=build(expanded),off=r=>new DataView(r.file.buffer).getUint32(0x5c,true);
  assert.deepEqual(b.file.subarray(128,off(b)),a.file.subarray(128,off(a)));
  assert.deepEqual(b.sections,a.sections);assert.equal(expanded.lines.length,1);assert.equal(expanded.navigationLines.length,0);

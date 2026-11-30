@@ -52,11 +52,11 @@ test('the step is the smallest of 0.5, 1 and 2 m that fits the range of every bl
 test('elevationSection reads the route file points (field 3 cm, field 5 cm)', () => {
   const K = Math.cos(51 * Math.PI / 180), at = m => [51, 7 + m / (111320 * K)];
   const gpx = {name: 'Elev', pts: Array.from({length: 31}, (_, i) => [...at(i * 100), 50 + i])};
-  const file = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {styled: true}, speedKmh: 18}).file;
+  const file = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {}, speedKmh: 18}).file;
   const b = elevationSection(file), h = head(b);
   assert(Math.abs(h.lenCm - 300000) < 2000, String(h.lenCm));
   assert.equal(h.K, 3);
-  const flat = buildRoute({name: 'Flat', pts: gpx.pts.map(p => [p[0], p[1], null])}, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {styled: true}, speedKmh: 18}).file;
+  const flat = buildRoute({name: 'Flat', pts: gpx.pts.map(p => [p[0], p[1], null])}, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {}, speedKmh: 18}).file;
   assert.equal(elevationSection(flat), null);
 });
 

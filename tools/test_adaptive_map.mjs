@@ -3,13 +3,14 @@ import {test} from 'node:test';
 import {frame} from '../js/geo.js';
 import {parse,unzz,SC} from '../js/pb.js';
 import {buildStyledSection} from '../js/mapsec.js';
+import {decodeBlockD,entryBody} from '../js/map_codec.js';
 import {estimateBlock,budgetFailures,transitionPeak,TRANSITION_BUDGET} from '../js/map_budget.js';
 const F=frame(0),p=(x,y,d=y)=>[...F.g(x,y),d*100];
 const sections=n=>Array.from({length:n},(_,i)=>Array.from({length:6},(_,j)=>p(0,i*500+j*100)));
-function decode(result){
+function decode(result){   // each block as entry bodies (scheme D decoded to the protobuf entry form)
  const bytes=result.bytes,v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),base=4+v.getUint32(0,true),blocks=[];
- for(let o=base;o<bytes.length;){const len=v.getUint32(o,true),fs=parse(bytes.subarray(o+4,o+4+len));
-  blocks.push(fs.filter(f=>f[0]===2).map(f=>Array.from(f[2]).slice(2))); // IDs <128 for small fixtures only
+ for(let o=base;o<bytes.length;){const len=v.getUint32(o,true);
+  blocks.push(decodeBlockD(bytes.subarray(o+4,o+4+len)).filter(e=>e.style||e.lat||e.lon||e.pts.length).map(entryBody));
   o+=4+len;
  }return blocks;
 }

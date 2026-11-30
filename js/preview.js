@@ -14,7 +14,7 @@ export { rgb565 } from './map_style.js';
 
 export const DEFAULT_METRES_PER_PIXEL = 2.5;
 const W = 240, H = 256, POSY = 0.85, PIXEL_RATIO = 1;
-const ORIGINAL_ROUTE = '#1f6fe0', PATCH_ROUTE = '#d62828', ROAD_EDGE = '#c8d0de';
+const RIDER_BLUE = '#1f6fe0', ROUTE_RED = '#d62828', ROAD_EDGE = '#c8d0de';
 const decoder = new TextDecoder();
 
 function fields(bytes) {
@@ -84,7 +84,7 @@ export function readFile(f) {
   const far4 = readSections(f)?.find(s => s.type === 4);
   let far = null;
   try { far = far4 ? readFar(f.subarray(far4.offset, far4.offset + far4.size)) : null; } catch { far = null; }   // a bad far map: the unit draws none
-  return { secs, blocks, far, styled: [...byOffset.values()].some(block => block.some(entry => entry.style)) };
+  return { secs, blocks, far };
 }
 
 function path(g, points) {
@@ -105,9 +105,9 @@ function stroke(g, points, color, width, dash = []) {
   } else { path(g, points); g.stroke(); }
 }
 
-function fillPolygon(g, points, color, consistent = false) {
+function fillPolygon(g, points, color) {
   g.fillStyle = g.previewColor(color);
-  for (const [x, y, width] of scanlineSpans(points, W, H, consistent)) g.fillRect(x, y, width, 1);
+  for (const [x, y, width] of scanlineSpans(points, W, H)) g.fillRect(x, y, width, 1);
 }
 
 // Far map as firmware/wayback/wb_far.c fm_draw: the cells of the heading-up screen (gl_cells = greyCells), nearest first;
@@ -133,19 +133,7 @@ function drawFar(g, far, me, heading, project) {
   }
 }
 
-function drawOriginal(g, entries, project) {
-  g.lineCap = 'butt';
-  for (const { center, points } of entries) {
-    for (const point of points) {
-      const line = [project(center), project(point)];
-      stroke(g, line, ROAD_EDGE, 8);
-      stroke(g, line, '#ffffff', 4);
-    }
-  }
-}
-
-// Base v18 operations; v19/v20 apply corrected fill and bounded labels.
-// v20 additionally separates waterway and cycleway semantics.
+// The colours and widths of the cc27 unit (map.c OPS): consistent fill, light waterways, 2 px cycleways and paths.
 const AREAS = [
   [C.BUILT, '#d4d4d4'], [C.GREEN, '#a2d683', '#5f9e45'], [C.WATER, '#72b8f2', '#2f7fcf'],
 ];
@@ -156,7 +144,7 @@ const PASSES = [
   [C.TRAM, '#3b1f6e', 4], [C.TRAM, '#ffffff', 2],
 ];
 
-function drawStyled(g, entries, project, study = false, corrected = false, waterCycle = false, mapCut = 0) {
+function drawStyled(g, entries, project, mapCut = 0) {
   const layers = new Map();
   for (const { style, center, points, label } of entries) {
     const kind = style & 15;
@@ -171,12 +159,12 @@ function drawStyled(g, entries, project, study = false, corrected = false, water
   for (const [kind, fill, outline] of AREAS) {
     for (const { style, points } of layers.get(kind) ?? []) {
       if (points.length < 3) continue;
-      fillPolygon(g, points, fill, study || corrected);
-      if (outline && !(style & 0x400) && !study) stroke(g, points, outline, 1);   // no outline: holes or cut at the window
+      fillPolygon(g, points, fill);
+      if (outline && !(style & 0x400)) stroke(g, points, outline, 1);   // no outline: holes or cut at the window
     }
   }
   g.lineCap = g.lineJoin = 'round';
-  for (const { points } of layers.get(C.WLINE) ?? []) stroke(g, points, waterCycle ? '#72b8f2' : '#2f7fcf', 3);
+  for (const { points } of layers.get(C.WLINE) ?? []) stroke(g, points, '#72b8f2', 3);
   for (let level = 0; level <= 4; level++) {
     for (const [kind, color, width, dash, edge] of PASSES) {
       for (const { style, points } of layers.get(kind) ?? []) {
@@ -199,7 +187,7 @@ function drawStyled(g, entries, project, study = false, corrected = false, water
         if (edge && bridge) stroke(g, points, '#000000', width + 2);
         else if (edge && tunnel) stroke(g, points, color, width, [3, 2]);
         else if (rough) stroke(g, points, '#6b4a2b', 2, [2, 3]);
-        else stroke(g, points, color, ((study || corrected) && kind === C.PTH) || (waterCycle && kind === C.CYC) ? 2 : width, dash);
+        else stroke(g, points, color, kind === C.PTH || kind === C.CYC ? 2 : width, dash);
       }
     }
   }
@@ -213,7 +201,7 @@ function drawStyled(g, entries, project, study = false, corrected = false, water
   return layers.get(C.LABEL) ?? [];
 }
 
-function drawLabels(g, labels, collision = false) {
+function drawLabels(g, labels) {
   // Firmware font is not bundled in the web app; approximate its 12 px glyphs while retaining its box and halos.
   // The colour is that of the kind of the name (street, water, green, POI), as the unit draws it.
   g.font = '12px Arial, sans-serif';
@@ -226,7 +214,7 @@ function drawLabels(g, labels, collision = false) {
     g.fillText(label, left, top);
   }
   // As the unit: a POI symbol is a disc of 13 px in its colour with a white letter (map.c draw_names), placed before the names.
-  for (const { label, style, icon, points: [[x, y]], box: [left, top] } of placeLabels(labels, collision)) {
+  for (const { label, style, icon, points: [[x, y]], box: [left, top] } of placeLabels(labels, true)) {
     if (!icon) { paint(label, left, top, NAME_COLOUR[nameKind(style)]); continue; }
     const type = poiSymbol(style), letter = ['', 'S', '+', 'W'][type];
     g.fillStyle = rgb565(type === 3 ? '#1f6fd0' : '#a52a2a');
@@ -285,12 +273,12 @@ export function replayMapSection(sections, position, preferred) {
   return Math.sqrt(current) <= Math.sqrt(best) + 25 ? preferred : selected;
 }
 
-export function draw(canvas, model, distM, styled = model.styled, options = {}) {
+export function draw(canvas, model, distM, options = {}) {
   const { secs, blocks } = model, all = secs.flat();
   canvas.width = W * PIXEL_RATIO;
   canvas.height = H * PIXEL_RATIO;
   const g = canvas.getContext('2d');
-  g.previewColor = color => mapColor(color, options.profile);
+  g.previewColor = mapColor;
   g.scale(PIXEL_RATIO, PIXEL_RATIO);
   g.fillStyle = '#ffffff'; // 0x4205bcac clears the RGB565 canvas to 0xffff at opacity 255.
   g.fillRect(0, 0, W, H);
@@ -311,26 +299,18 @@ export function draw(canvas, model, distM, styled = model.styled, options = {}) 
 
   if (options.riderPosition) section = replayMapSection(secs, me, section);
   const entries = blocks[section] ?? [];
-  if (styled && model.far && !options.noFar) drawFar(g, model.far, me, heading, project);
-  const original = entries.filter(entry => !entry.style);
-  drawOriginal(g, original, project);
-  const labels = styled ? drawStyled(g, entries.filter(entry => entry.style), project, options.profile === 'cycling', ['v19','v20','v21'].includes(options.profile), ['v20','v21'].includes(options.profile), options.mapCut) : [];
-  drawLabels(g, labels, ['v19','v20','v21','cycling'].includes(options.profile)); // Map labels precede the firmware route and turn overlays.
-  const routeColor = styled ? PATCH_ROUTE : ORIGINAL_ROUTE;
+  if (model.far && !options.noFar) drawFar(g, model.far, me, heading, project);
+  drawLabels(g, drawStyled(g, entries.filter(entry => entry.style), project, options.mapCut)); // Map labels precede the firmware route and turn overlays.
   g.lineCap = g.lineJoin = 'round';
   // Route widths follow the device: the styled route is the red core the patch draws
   // 2 px narrower than its near-black edge (arrow.c cc_seg), matching the main-road
   // edge width 10 from map.c OPS; device photos 2026-11-14 measure a ~8 px core.
-  // The stock route is the same thickness class: a solid ~6 px blue core over a light
-  // casing (device photos of the original software). Every mode shows small white
+  // Small white
   // chevrons along the route ahead, spaced ~63 px (owner reference: 1.75x the
   // earlier 36 px trial).
   if (options.modeledRouteThreshold) stroke(g, [...all.slice(0, next), routePoint].map(project), ROAD_EDGE, 8);
-  else if (styled) stroke(g, [...all.slice(0, next), routePoint].map(project), '#140b08', 10);
-  else stroke(g, [...all.slice(0, next), routePoint].map(project), ROAD_EDGE, 8);
-  if (styled) g.globalAlpha = ['cycling','v21'].includes(options.profile) ? 1 : 180 / 255;                // v18–v20: 180/255; v21 is opaque
-  stroke(g, [routePoint, ...all.slice(next)].map(project), routeColor, styled ? 8 : 6);
-  g.globalAlpha = 1;
+  else stroke(g, [...all.slice(0, next), routePoint].map(project), '#140b08', 10);
+  stroke(g, [routePoint, ...all.slice(next)].map(project), ROUTE_RED, 8);
   {                                               // small chevrons on the route, as on the device
     const ahead = [routePoint, ...all.slice(next)].map(project);
     let walked = 0, nextChevron = 63;
@@ -351,10 +331,10 @@ export function draw(canvas, model, distM, styled = model.styled, options = {}) 
       walked += length;
     }
   }
-  if (styled) {                                   // rough parts of the route: dots over the route line
+  {                                               // rough parts of the route: dots over the route line
     for (const { style, points } of entries) if ((style & 15) === 15 && (style & 0x8000) && points?.length >= 2 && points.length <= 24) stroke(g, points.map(project), '#3a2410', 3, [2, 4]);
   }
-  if (styled) drawTurns(g, entries, section, project, me);
+  drawTurns(g, entries, section, project, me);
 
   if (options.greySpans) {
     g.fillStyle = rgb565('#9a9ea3');
@@ -375,7 +355,7 @@ export function draw(canvas, model, distM, styled = model.styled, options = {}) 
   g.fillStyle = rgb565('#fbfdff'); g.fill();
   g.strokeStyle = rgb565('#9ac6f5'); g.lineWidth = 2; g.stroke();
   path(g, [[x, y - 11], [x - 8, y + 8], [x, y + 5], [x + 8, y + 8]]);
-  g.fillStyle = rgb565(ORIGINAL_ROUTE);
+  g.fillStyle = rgb565(RIDER_BLUE);
   g.fill();
   return { section, entries: entries.length, heading };
 }

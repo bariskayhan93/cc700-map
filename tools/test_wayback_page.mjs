@@ -122,7 +122,7 @@ test('without routeBytes the build throws: there is no default grey flag (D0 ite
 // identity of the route bytes in front of it. A changed route byte (a rename) removes the trailer.
 test('a route file whose bytes changed after addWayback loses its way-back trailer before it is sent', async () => {
   const gpx = {name: 'Identity', pts: route.map(r => [...r.point, 0])};
-  const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {styled: true}, speedKmh: 18}).file;
+  const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {}, speedKmh: 18}).file;
   const w = await addWayback(plain, {cells: cellsOf(response())});
   w.file = embedS(plain, waybackSections(w));
   const kept = await checkWayback(w.file);

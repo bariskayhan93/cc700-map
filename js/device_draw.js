@@ -1,5 +1,4 @@
-// Legacy operations reproduce v18. Consistent fill reproduces v19. Canvas
-// strokes still use the browser rasterizer.
+// Dashes and polygon fill as the unit does them. Canvas strokes still use the browser rasterizer.
 export function* dashSegments(points, on, off) {
   let phase = 0;
   const period = (on + off) * 65536, onLength = on * 65536;
@@ -18,7 +17,7 @@ export function* dashSegments(points, on, off) {
   }
 }
 
-export function* scanlineSpans(points, width, height, consistent = false) {
+export function* scanlineSpans(points, width, height) {
   if (points.length < 3) return;
   const y0 = Math.max(0, Math.min(...points.map(p => p[1])));
   const y1 = Math.min(height - 1, Math.max(...points.map(p => p[1])));
@@ -27,22 +26,16 @@ export function* scanlineSpans(points, width, height, consistent = false) {
     for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
       let [xa, ya] = points[j], [xb, yb] = points[i];
       if ((ya > y) === (yb > y) || xs.length >= 128) continue;
-      if (consistent) {
-        // Normalize orientation and sample pixel centres. A doubled bridge into
-        // a hole must produce identical intersections in both directions.
-        if (ya > yb) { [xa,xb]=[xb,xa]; [ya,yb]=[yb,ya]; }
-        const dy=yb-ya, numerator=2*xa*dy+(xb-xa)*(2*(y-ya)+1);
-        xs.push(Math.ceil((numerator-dy)/(2*dy)));
-        continue;
-      }
-      xs.push(xa + Math.trunc(((xb - xa) * (2 * (y - ya) + 1) + (yb - ya)) / (2 * (yb - ya))));
+      // Normalize orientation and sample pixel centres. A doubled bridge into
+      // a hole must produce identical intersections in both directions.
+      if (ya > yb) { [xa,xb]=[xb,xa]; [ya,yb]=[yb,ya]; }
+      const dy=yb-ya, numerator=2*xa*dy+(xb-xa)*(2*(y-ya)+1);
+      xs.push(Math.ceil((numerator-dy)/(2*dy)));
     }
     xs.sort((a, b) => a - b);
-    if (consistent) {
-      const odd=[];
-      for (const x of xs) { if (odd.at(-1)===x) odd.pop(); else odd.push(x); }
-      xs=odd; // Coincident crossing pairs cancel under the even-odd rule.
-    }
+    const odd=[];
+    for (const x of xs) { if (odd.at(-1)===x) odd.pop(); else odd.push(x); }
+    xs=odd; // Coincident crossing pairs cancel under the even-odd rule.
     for (let i = 0; i + 1 < xs.length; i += 2) {
       const a = Math.max(0, xs[i]), b = Math.min(width, xs[i + 1]);
       if (b > a) yield [a, y, b - a];

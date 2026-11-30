@@ -25,32 +25,28 @@ requests=0;
 await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:{...empty(),v:8},put:async()=>{throw Error('unexpected write')}});
 assert(requests>0);console.log('PASS online optional nodes tolerates fetch failure');
 Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});
-for (const styled of [false,true]) {
- const r=buildRoute({name:'Synthetic 70km',pts:[[0,0,0],[0.63,0,0]]},[],{id:'synthetic',speedKmh:18,nameImage:()=>new Uint8Array(42),map:{styled},noF9:styled});
+{
+ const r=buildRoute({name:'Synthetic 70km',pts:[[0,0,0],[0.63,0,0]]},[],{id:'synthetic',speedKmh:18,nameImage:()=>new Uint8Array(42)});
  const model=readFile(r.file);assert.equal(model.secs.length,r.sections.length);assert.equal(model.blocks.length,r.sections.length);
  assert(model.secs.every(s=>s.length<=50));assert(r.file.length<4_000_000);
  let offset=128,geoRecords=0;
  while(offset+4<r.file.length){const n=new DataView(r.file.buffer).getUint32(offset,true);if(!n||n>16000||offset+4+n>r.file.length)break;
  const fields=parse(r.file.subarray(offset+4,offset+4+n));const info=fields.find(([f])=>f===1)?.[2];assert(info);assert(parse(info).some(([f])=>f===8));geoRecords++;offset+=4+n;}
  assert.equal(geoRecords,r.sections.length);
- console.log('PASS synthetic 70km '+(styled?'styled':'stock')+': '+r.sections.length+' records; '+r.file.length+' bytes; max '+Math.max(...model.secs.map(s=>s.length))+' points; every record geohash-indexed');
+ console.log('PASS synthetic 70km: '+r.sections.length+' records; '+r.file.length+' bytes; max '+Math.max(...model.secs.map(s=>s.length))+' points; every record geohash-indexed');
 }
-// cc27: the page offers patch27 as the default with way-back on and keeps patch25 (cc26, map only); it saves the choice and
-// writes scheme D with the block switches (source check).
+// cc27 is the only target (30 Nov): no firmware or preview style choice; the page writes scheme D with the block
+// switches (source check).
 {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   const cc27 = readFileSync(new URL('../js/cc27_file.js', import.meta.url), 'utf8');
-  assert.match(html, /<option value="patch27" selected>Patch cc27 \(eigene Linien, graue Straßen\)<\/option>/);
-  assert.match(html, /<option value="patch25">/);
+  for (const id of ['fw', 'previewStyle', 'optOrig', 'ground']) assert.doesNotMatch(html, new RegExp(`id="${id}"`));
   assert.match(html, /<select id="waybackReach"><option value="line1k">1 km<\/option><option value="line2k">2 km<\/option><option value="line3k" selected>3 km<\/option><\/select>/);
   for (const id of ['wayback', 'ownLines', 'testText', 'elevation']) assert.match(html, new RegExp(`<input id="${id}" type="checkbox">`));   // cc29: the corner chart is back
   assert.doesNotMatch(html, /id="arrows"/);   // the turn-arrow layer is removed (18 Nov)
   assert.match(app, /\$\(k\)\.checked = true;   \/\/ default on/);
   assert.match(app, /launchQueue\.setConsumer/);   // a .gpx opened with the installed app
-  assert.match(app, /savedFw === 'patch25' \|\| savedFw === 'patch27'/);
-  assert.match(app, /codec = fwChoice === 'patch25' \|\| fwChoice === 'patch27' \? 'd' : undefined/);
   assert.match(app, /blockFlags: cc27Flags\(sw\)/);
-  assert.match(app, /localStorage\.setItem\('cc700-fw2', \$\('fw'\)\.value\)/);
   assert.match(app, /cc27Sections\(r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value, farRouteFile: ho\?\.file,\s+cells: waybackCells,/);
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
   assert.match(app, /if \(c\.report\.handover\) \{ model = ho\.model; r = ho; \}/, 'WP 6: the handover route only with a far map');
@@ -58,7 +54,7 @@ for (const styled of [false,true]) {
   assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
   assert.match(app, /ohne Fernkarte: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
-  console.log('PASS page defaults to patch27 with way-back, keeps patch25, saves the choice');
+  console.log('PASS page builds for cc27 only, way-back on by default');
 }
 // cc27 Task 12: the cc27 file has the two retained sections and the switches in every map block (synthetic street grid).
 {
@@ -76,7 +72,7 @@ for (const styled of [false,true]) {
   }
   const cells = (await import('./wayback_fixture.mjs')).cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
   const gpx = {name: 'cc27', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
-  const build = flags => buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: flags}}).file;
+  const build = flags => buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, map: {blockFlags: flags}}).file;
   const flagsOf = file => readFile(file).blocks.map(b => { const e = b.at(-1); return e.style === 15 && !e.points.length && Math.round(e.center[0] / SC) === 0x7F434346 ? Math.round(e.center[1] / SC) : -1; });
   const all = cc27Flags();
   assert.equal(all, 75);   // 23 Nov: F_OWN | F_TEXT | F_AA | F_PROJ (own projection on page routes)
@@ -104,7 +100,7 @@ for (const styled of [false,true]) {
   // WP 6: the handover route file (no detail fills, near part only) goes in only together with a far map
   // its own id: without streets the handover map equals the plain map, and the header time alone (1 s) does not tell them
   // apart (30 Nov: the retired Overpass loop waited 5 s offline, which hid this)
-  const ho = buildRoute(gpx, [], {id: '11120001', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: all, handover: true}}).file;
+  const ho = buildRoute(gpx, [], {id: '11120001', nameImage: () => new Uint8Array(42), speedKmh: 18, map: {blockFlags: all, handover: true}}).file;
   assert.notDeepEqual(ho.subarray(4), plain.subarray(4));
   const paired = await cc27Sections(plain, {cells, reach: 'line3k', farRouteFile: ho});
   assert.deepEqual(paired.sections, [1, 4, 3]);
@@ -133,7 +129,7 @@ for (const styled of [false,true]) {
   }
   const cells = (await import('./wayback_fixture.mjs')).cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
   const gpx = {name: 'guard', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
-  const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: 11}}).file;
+  const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, map: {blockFlags: 11}}).file;
   const full = await cc27Sections(plain, {cells, reach: 'line3k', elevation: false});
   assert.deepEqual(full.sections, [1, 4]);
   const sec = t => { const s = readSections(full.file).find(x => x.type === t); return full.file.slice(s.offset, s.offset + s.size); };

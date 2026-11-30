@@ -14,7 +14,7 @@ const osm = await loadOSM(gpx.pts, null, store, {coverageMeters: 1000, waybackMe
 const nameImage = s => new Uint8Array(2 + 40 + Math.ceil(Math.min(400, 7 * s.length + 4) / 4) * 16);
 const r = buildRoute(gpx, osm.lines, {speedKmh: 18, id: '11241200', label: 'lab', title: 'lab', nameImage, areas: osm.areas, water: osm.water,
   rails: osm.rails, green: osm.green, wlines: osm.wlines, navigationLines: osm.navigationLines, trams: osm.trams, signals: osm.signals, stops: osm.stops,
-  landmarks: osm.landmarks, noF9: true, map: {styled: true, codec: 'd', blockFlags: cc27Flags()}});
+  landmarks: osm.landmarks, map: {blockFlags: cc27Flags()}});
 const c = await cc27Sections(r.file, {wayback: true, elevation: false, reach, cells: osm.waybackCells});
 fs.writeFileSync(outFile, c.file);
 const {stats, ...rep} = c.report;

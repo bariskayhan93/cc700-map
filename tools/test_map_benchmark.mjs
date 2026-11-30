@@ -70,23 +70,23 @@ test('actual block transitions are probed on both sides and use preview boundary
  const c=fixture('mixed-transition'),r=assessCase(c);assert.equal(r.status,'pass');
  assert(r.boundaryProbes.length>=2);assert(r.boundaryProbes.every(p=>p.matched));
  for(let i=0;i<r.boundaryProbes.length;i+=2){assert.equal(r.boundaryProbes[i+1].section,r.boundaryProbes[i].section+1);}
- const opts={...c.data,id:'benchmark',nameImage:()=>new Uint8Array(42),navigationLines:c.navigationLines,noF9:true,map:{styled:true,names:true}};
+ const opts={...c.data,id:'benchmark',nameImage:()=>new Uint8Array(42),navigationLines:c.navigationLines,map:{names:true}};
  const model=readFile(buildRoute(c.gpx,c.lines,opts).file),k=model.blocks.findIndex((b,i)=>i&&b!==model.blocks[i-1]);
  const atMeters=model.secs[k][0][2]/100;
  const withExact={...c,probes:[...c.probes,{id:'exact-boundary',cls:10,xy:[0,1200],atMeters,required:true,toleranceMeters:3}]};
  assert.equal(assessCase(withExact).probes.find(p=>p.id==='exact-boundary').section,k);
 });
 test('a missing cycle link in just one block fails the seam check despite equal block entry counts',async()=>{
- const {readFile}=await import('../js/preview.js'),{parse,fu}=await import('../js/pb.js');
+ const {readFile}=await import('../js/preview.js'),{parse}=await import('../js/pb.js'),{decodeBlockD,encodeBlockD}=await import('../js/map_codec.js');
  const c=fixture('mixed-transition'),build=(gpx,lines,opt)=>{
   const r=buildRoute(gpx,lines,opt),m=readFile(r.file),k=m.blocks.findIndex((b,i)=>i&&b!==m.blocks[i-1]);
   const v=new DataView(r.file.buffer),mo=v.getUint32(0x5c,true),n=v.getUint32(mo,true),ib=mo+4+n;
   const indices=parse(r.file.subarray(mo+4,ib)).filter(f=>f[0]===2).map(f=>parse(f[2])[0][2]);
   const bo=ib+indices[k],len=v.getUint32(bo,true);
-  for(const f of parse(r.file.subarray(bo+4,bo+4+len)))if(f[0]===2){
-   const e=f[2],fields=parse(e),style=fields.find(q=>q[0]===2)[2];
-   if((style&15)===10){const id=fields.find(q=>q[0]===1)[2],at=e.byteOffset+fu(1,id).length+1;assert.equal(r.file[at],42);r.file[at]=40;}
-  }
+  // the cycleways of block k become paths (class 10 -> 8); the scheme D block keeps its length
+  const es=decodeBlockD(r.file.subarray(bo+4,bo+4+len));let n10=0;
+  for(const e of es)if((e.style&15)===10){e.style-=2;n10++;}
+  const nb=Uint8Array.from(encodeBlockD(es));assert(n10>0);assert.equal(nb.length,len);r.file.set(nb,bo+4);
   return r;
  };
  const r=assessCase(c,{build,policy:'negative-one-block-link-loss'});

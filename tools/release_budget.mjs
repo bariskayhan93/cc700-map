@@ -83,7 +83,7 @@ async function buildFromCells(src, dir) {
   const nameImage = s => new Uint8Array(2 + 40 + Math.ceil(Math.min(400, 7 * s.length + 4) / 4) * 16);   // size model of names.js
   const r = buildRoute(gpx, osm.lines, {speedKmh: 18, id: 'budget', label: gpx.name, title: gpx.name, nameImage, areas: osm.areas, water: osm.water,
     rails: osm.rails, green: osm.green, wlines: osm.wlines, navigationLines: osm.navigationLines, trams: osm.trams, signals: osm.signals, stops: osm.stops,
-    landmarks: osm.landmarks, noF9: true, map: {styled: true, codec: 'd', blockFlags: cc27Flags(), ground: false, water: false, rails: false, names: true, signals: true,
+    landmarks: osm.landmarks, map: {blockFlags: cc27Flags(), names: true, signals: true,
       stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}});
   return {file: r.file, missingCells: osm.coverage.missingCells, lines: osm.lines.length, landmarks: osm.landmarks.length};
 }

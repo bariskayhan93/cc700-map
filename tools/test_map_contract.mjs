@@ -7,7 +7,7 @@ import {encodeBlockD} from '../js/map_codec.js';
 const origin=[51.2,6.8],at=(x,y)=>[origin[0]+y/111320,origin[1]+x/70000];
 const route={name:'Contract',pts:Array.from({length:61},(_,i)=>[...at(0,i*50),0])};
 const road=(name,x)=>({kind:3,name,pts:[at(x,-100),at(x,3200)]});
-const make=lines=>readFile(buildRoute(route,lines,{id:'11120000',nameImage:()=>new Uint8Array(42),map:{styled:true,names:true},speedKmh:18}).file);
+const make=lines=>readFile(buildRoute(route,lines,{id:'11120000',nameImage:()=>new Uint8Array(42),map:{names:true},speedKmh:18}).file);
 test('street anchor identity and priority are independent of source input ordering',()=>{
  const rows=[road('Zulu',70),road('Alpha',-70),road('Beta',230)];
  const labels=m=>[...new Set(m.blocks)].map(b=>b.filter(e=>(e.style&15)===12).map(e=>[e.label,e.center]));
@@ -23,7 +23,7 @@ test('blocks serialize each road class/level as a compact stable range',()=>{
 test('a straight road crossing the route stays near at the route; only its parts beyond 150 m are far (A2 split)',()=>{
  const crossing={kind:3,name:'Crossing',pts:[at(-300,250),at(300,250)]};
  const short={...route,pts:Array.from({length:11},(_,i)=>[...at(0,i*50),0])};
- const model=readFile(buildRoute(short,[crossing],{id:'11120000',nameImage:()=>new Uint8Array(42),map:{styled:true},speedKmh:18}).file);
+ const model=readFile(buildRoute(short,[crossing],{id:'11120000',nameImage:()=>new Uint8Array(42),map:{},speedKmh:18}).file);
  const lines=model.blocks[0].filter(e=>(e.style&15)===6), xs=e=>[e.center,...e.points].map(p=>(p[1]-origin[1])*70000);
  const near=lines.filter(e=>!(e.style&0x800)), far=lines.filter(e=>e.style&0x800);
  assert(near.some(e=>Math.min(...xs(e))<0&&Math.max(...xs(e))>0),'one near piece crosses the route');
@@ -32,7 +32,7 @@ test('a straight road crossing the route stays near at the route; only its parts
 test('a main road crossing the route keeps the full width to 300 m; only its parts beyond 300 m are A2',()=>{
  const crossing={kind:1,name:'Main',pts:[at(-500,250),at(500,250)]};
  const short={...route,pts:Array.from({length:11},(_,i)=>[...at(0,i*50),0])};
- const model=readFile(buildRoute(short,[crossing],{id:'11120000',nameImage:()=>new Uint8Array(42),map:{styled:true},speedKmh:18}).file);
+ const model=readFile(buildRoute(short,[crossing],{id:'11120000',nameImage:()=>new Uint8Array(42),map:{},speedKmh:18}).file);
  const lines=model.blocks[0].filter(e=>(e.style&15)===5), xs=e=>[e.center,...e.points].map(p=>(p[1]-origin[1])*70000);
  const near=lines.filter(e=>!(e.style&0x800)), far=lines.filter(e=>e.style&0x800);
  assert(near.some(e=>Math.min(...xs(e))<=-280&&Math.max(...xs(e))>=280),'one near piece runs from -280 m to 280 m');
@@ -60,19 +60,11 @@ test('a bridge never joins the road before it',()=>{
  const ls=blk.filter(e=>(e.style&15)===6);
  assert(ls.some(e=>e.style&0x80) && ls.some(e=>!(e.style&0x80)));
 });
-// C3: scheme D (patch25 codec) against the protobuf route.
-const buildMap=(lines,map={})=>buildRoute(route,lines,{id:'11120000',nameImage:()=>new Uint8Array(42),map:{styled:true,names:true,...map},speedKmh:18}).file;
+// C3: scheme D, the map coding of the cc27 unit.
+const buildMap=(lines,map={})=>buildRoute(route,lines,{id:'11120000',nameImage:()=>new Uint8Array(42),map:{names:true,...map},speedKmh:18}).file;
 const mapBytesOf=file=>file.subarray(new DataView(file.buffer,file.byteOffset,file.byteLength).getUint32(0x5c,true));
-test('scheme D route reads the same blocks and budget costs as the protobuf route, in a smaller file',()=>{
- const rows=[...Array.from({length:40},(_,i)=>road('R'+i,30+i*12)),{...road('Bridge',90),fl:1}];
- const P=buildMap(rows),D=buildMap(rows,{codec:'d'});
- assert(D.length<P.length,`scheme D ${D.length} B, protobuf ${P.length} B`);
- assert.deepEqual(readFile(D).blocks,readFile(P).blocks);
- assert.deepEqual(auditMapSection(mapBytesOf(D)),auditMapSection(mapBytesOf(P)));
-});
 test('scheme D: an empty block is the E3 block',()=>{
- const D=mapBytesOf(buildMap([],{codec:'d'})),e3=Uint8Array.from(encodeBlockD([]));
+ const D=mapBytesOf(buildMap([])),e3=Uint8Array.from(encodeBlockD([]));
  const at=Buffer.from(D).indexOf(Buffer.from(e3));
  assert(at>=0,'the E3 block (N 1, one style 0 entry) is in the scheme D map section');
- assert.deepEqual(auditMapSection(mapBytesOf(buildMap([],{codec:'d'}))),auditMapSection(mapBytesOf(buildMap([]))));
 });

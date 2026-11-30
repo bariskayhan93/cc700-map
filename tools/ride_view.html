@@ -35,7 +35,7 @@ function show(i){
   const [m,reason]=matches[index];
   const [recoveryPath,caption,mask,pixels]=recovery[index]??[null,'','',0];
   recoveryCaption.textContent=caption;
-  const {heading,section}=draw($('cv'),model,m,model.styled,{profile:'v21',riderPosition:p,headingDegrees:h,metresPerPixel,recoveryPath,
+  const {heading,section}=draw($('cv'),model,m,{riderPosition:p,headingDegrees:h,metresPerPixel,recoveryPath,
     mapCut:$('cut').checked ? 5 : 0,greySpans:bytes(mask),modeledRouteThreshold:true});
   const cue=previewGuidance(sections,m,total), near=['single-pass','heading','continuity'].includes(reason);
   document.querySelector('.turn-card').hidden=!near;

@@ -8,7 +8,7 @@ import {MAP_CLASS} from '../js/mapsec.js';
 const pts=Array.from({length:31},(_,i)=>[.02,.02+i*.00005,0]);
 const way=(tags={})=>({type:'way',id:1,nodes:pts.map((_,i)=>i+1),geometry:pts.map(([lat,lon])=>({lat,lon})),tags:{highway:'track',...tags}});
 const cell=tags=>({v:9,t:Date.now(),...buildCell([way(tags)],0,0)});
-const entries=(lines,rough=true)=>readFile(buildRoute({name:'SYNTHETIC surface',pts},lines,{id:'surface',nameImage:()=>new Uint8Array(42),map:{styled:true,rough}}).file).blocks.flat();
+const entries=(lines,rough=true)=>readFile(buildRoute({name:'SYNTHETIC surface',pts},lines,{id:'surface',nameImage:()=>new Uint8Array(42),map:{rough}}).file).blocks.flat();
 const hasRoadRough=es=>es.some(e=>(e.style&0x200)!==0);
 const hasRouteRough=es=>es.some(e=>(e.style&15)===15&&(e.style&0x8000)!==0);
 async function cached(cells,online=false){
@@ -129,7 +129,7 @@ test('a route file carries area, water line and POI names with their kind bits',
  const lake=[[[.0206,.0236],[.0206,.0264],[.0218,.0264],[.0218,.0236],[.0206,.0236]]];lake.name='Stadtsee';   // east of the park, within 300 m of the track
  const bach=Object.assign(pts.map(([lat,lon])=>[lat-.002,lon]),{name:'Bach'});   // a water line carries its name as osm.js gives it
  const route=buildRoute({name:'SYNTHETIC names',pts},[],{id:'names',nameImage:()=>new Uint8Array(42),
-   map:{styled:true},green:[park],water:[lake],wlines:[bach],landmarks:[{q:[.0208,.0185],type:'pharmacy',name:'Markt'}]});
+   map:{},green:[park],water:[lake],wlines:[bach],landmarks:[{q:[.0208,.0185],type:'pharmacy',name:'Markt'}]});
  const labels=readFile(route.file).blocks.flat().filter(e=>typeof e.label==='string'&&e.label);
  const kindOf=t=>labels.find(e=>e.label===t)?.style&0x7000;
  assert.equal(kindOf('Waldpark'),KIND.green,'green area');
