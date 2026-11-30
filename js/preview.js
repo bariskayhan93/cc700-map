@@ -294,7 +294,7 @@ export function draw(canvas, model, distM, options = {}) {
   const sin = Math.sin(radians), cos = Math.cos(radians);
   const project = p => {
     const e = (p[1] - me[1]) * 111320 * k / mpp, n = (p[0] - me[0]) * 111320 / mpp;
-    return [Math.trunc(W / 2 + e * cos - n * sin), Math.trunc((options.greySpans ? 216 : H * POSY) - e * sin - n * cos)];
+    return [Math.trunc(W / 2 + e * cos - n * sin), Math.trunc(H * POSY - e * sin - n * cos)];
   };
 
   if (options.riderPosition) section = replayMapSection(secs, me, section);
@@ -336,11 +336,6 @@ export function draw(canvas, model, distM, options = {}) {
   }
   drawTurns(g, entries, section, project, me);
 
-  if (options.greySpans) {
-    g.fillStyle = rgb565('#9a9ea3');
-    const spans = options.greySpans;
-    for (let i = 0; i < spans.length; i += 3) g.fillRect(spans[i + 1], spans[i], spans[i + 2], 1);
-  }
   if (options.recoveryPath?.length) {
     const line = options.recoveryPath.map(project);
     stroke(g, line, '#ffffff', 7);
