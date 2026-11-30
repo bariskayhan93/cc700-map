@@ -154,7 +154,7 @@ async function build() {
       progress(80, 'Rückweg-Daten aus den Kartenzellen');
       try {
         const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
-          cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text), onWait: busy });
+          cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
         if (needsBuild) return;
         if (c.report.handover) { model = ho.model; r = ho; }
         r.file = c.file;

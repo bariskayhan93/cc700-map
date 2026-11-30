@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {budgetOf, gate} from './release_budget.mjs';
 import {buildRoute} from '../js/route.js';
 import {loadWaybackSnapshot} from '../js/wayback.js';
+import {cellsOf} from './wayback_fixture.mjs';
 
 const K = Math.cos(51 * Math.PI / 180), pt = (x, y) => [51 + y / 111320, 7 + x / (111320 * K)], nodeId = (i, j) => 1000 + i * 11 + j + 1;
 const els = [];
@@ -12,12 +13,12 @@ for (let k = 0; k <= 10; k++) {
   els.push({type: 'way', id: 100 + k, nodes: Array.from({length: 11}, (_, i) => nodeId(i, k)), tags: {highway: 'residential'}});
   els.push({type: 'way', id: 200 + k, nodes: Array.from({length: 11}, (_, j) => nodeId(k, j)), tags: {highway: 'residential'}});
 }
-const fetchImpl = async u => ({url: u, ok: true, status: 200, json: async () => ({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els})});
+const cells = cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
 const gpx = {name: 'budget', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
 const file = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: 7}}).file;
 
 test('the gate fails for a file over 4,000,000 B and passes for the fixture', async () => {
-  const snapshot = await loadWaybackSnapshot(gpx.pts.map((p, i) => ({point: [p[0], p[1]], progress: i * 10000})), fetchImpl, 'line3k');
+  const snapshot = await loadWaybackSnapshot(gpx.pts.map((p, i) => ({point: [p[0], p[1]], progress: i * 10000})), 'line3k', cells);
   const r = await budgetOf(file, {snapshot, reaches: ['line3k', 'line1k']});
   assert.deepEqual(gate(r), []);
   const f = r.files.line3k;

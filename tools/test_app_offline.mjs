@@ -55,7 +55,7 @@ for (const styled of [false,true]) {
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
   assert.match(app, /if \(c\.report\.handover\) \{ model = ho\.model; r = ho; \}/, 'WP 6: the handover route only with a far map');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
-  assert.match(cc27, /addWayback\(routeFile, \{format: 2, reach: r, fetchImpl, cells\}\)/);
+  assert.match(cc27, /addWayback\(routeFile, \{format: 2, reach: r, cells\}\)/);
   assert.match(app, /ohne Fernkarte: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page defaults to patch27 with way-back, keeps patch25, saves the choice');
@@ -74,14 +74,14 @@ for (const styled of [false,true]) {
     els.push({type: 'way', id: 100 + k, nodes: Array.from({length: 11}, (_, i) => nodeId(i, k)), tags: {highway: 'residential'}});
     els.push({type: 'way', id: 200 + k, nodes: Array.from({length: 11}, (_, j) => nodeId(k, j)), tags: {highway: 'residential'}});
   }
-  const fetchImpl = async u => ({url: u, ok: true, status: 200, json: async () => ({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els})});
+  const cells = (await import('./wayback_fixture.mjs')).cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
   const gpx = {name: 'cc27', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
   const build = flags => buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: flags}}).file;
   const flagsOf = file => readFile(file).blocks.map(b => { const e = b.at(-1); return e.style === 15 && !e.points.length && Math.round(e.center[0] / SC) === 0x7F434346 ? Math.round(e.center[1] / SC) : -1; });
   const all = cc27Flags();
   assert.equal(all, 75);   // 23 Nov: F_OWN | F_TEXT | F_AA | F_PROJ (own projection on page routes)
   const plain = build(all);
-  const c = await cc27Sections(plain, {fetchImpl, reach: 'line3k'});
+  const c = await cc27Sections(plain, {cells, reach: 'line3k'});
   assert.deepEqual(c.sections, [1, 4, 3]);   // far map (23 Nov) replaces grey 2; the corner chart section stays in every case
   const retained = readSections(c.file).map(({type, offset, size}) => ({type, bytes: c.file.slice(offset, offset + size)}));
   assert.deepEqual(retained.map(s => s.type), [1, 4, 3]);
@@ -97,16 +97,16 @@ for (const styled of [false,true]) {
   assert.equal(noOwn, 2);
   assert(flagsOf(build(noOwn)).every(f => f === 2));
   assert.equal(cc27Flags({testText: false}), 73);
-  const flat = await cc27Sections(plain, {fetchImpl: async () => { throw Error('offline'); }, reach: 'line2k'});
-  assert.deepEqual(flat.sections, [3]);   // no way-back offline, but the chart section stays
+  const flat = await cc27Sections(plain, {cells: {complete: false, missingCells: 2}, reach: 'line2k'});
+  assert.deepEqual(flat.sections, [3]);   // no way-back without the cells, but the chart section stays
   assert.notEqual(flat.file.length, plain.length);
-  assert.match(flat.report.waybackError, /offline/);
+  assert.match(flat.report.waybackError, /Kartenzellen/);
   // WP 6: the handover route file (no detail fills, near part only) goes in only together with a far map
   // its own id: without streets the handover map equals the plain map, and the header time alone (1 s) does not tell them
-  // apart (30 Nov: the old Overpass loop waited 5 s offline, which hid this)
+  // apart (30 Nov: the retired Overpass loop waited 5 s offline, which hid this)
   const ho = buildRoute(gpx, [], {id: '11120001', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: all, handover: true}}).file;
   assert.notDeepEqual(ho.subarray(4), plain.subarray(4));
-  const paired = await cc27Sections(plain, {fetchImpl, reach: 'line3k', farRouteFile: ho});
+  const paired = await cc27Sections(plain, {cells, reach: 'line3k', farRouteFile: ho});
   assert.deepEqual(paired.sections, [1, 4, 3]);
   assert.deepEqual(routePart(paired.file), ho, 'with a far map: the handover detail map');
   assert.equal(paired.report.handover, true);
@@ -115,12 +115,12 @@ for (const styled of [false,true]) {
   const {checkWayback} = await import('../js/wayback.js');
   assert.equal((await checkWayback(paired.file)).status, 'ok', 'the way-back id belongs to the handover route part');
   assert.equal((await checkWayback(c.file)).status, 'ok');
-  const noFar = await cc27Sections(plain, {fetchImpl: async () => { throw Error('offline'); }, reach: 'line2k', farRouteFile: ho});
+  const noFar = await cc27Sections(plain, {cells: {complete: false, missingCells: 2}, reach: 'line2k', farRouteFile: ho});
   assert.deepEqual(routePart(noFar.file), plain, 'no far map: today\'s detail map with its fills');
   assert.equal(noFar.report.handover, false);
   console.log('PASS retained sections, native elevation, block switches and plain-route fallback');
 }
-// Review finding 2: at the file guard the page drops the grey section first, then steps the reach down. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
+// Review finding 2: at the file guard the page drops the far map first, then steps the reach down. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
 {
   const {cc27Sections} = await import('../js/cc27_file.js');
   const {readSections, embedSections} = await import('../js/wayback_embed.js');
@@ -131,29 +131,29 @@ for (const styled of [false,true]) {
     els.push({type: 'way', id: 100 + k, nodes: Array.from({length: N}, (_, i) => nodeId(i, k)), tags: {highway: 'residential'}});
     els.push({type: 'way', id: 200 + k, nodes: Array.from({length: N}, (_, j) => nodeId(k, j)), tags: {highway: 'residential'}});
   }
-  const fetchImpl = async u => ({url: u, ok: true, status: 200, json: async () => ({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els})});
+  const cells = (await import('./wayback_fixture.mjs')).cellsOf({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: els});
   const gpx = {name: 'guard', pts: Array.from({length: 11}, (_, i) => [...pt(i * 100, 0), 50 + i])};
   const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: 11}}).file;
-  const full = await cc27Sections(plain, {fetchImpl, reach: 'line3k', elevation: false});
+  const full = await cc27Sections(plain, {cells, reach: 'line3k', elevation: false});
   assert.deepEqual(full.sections, [1, 4]);
   const sec = t => { const s = readSections(full.file).find(x => x.type === t); return full.file.slice(s.offset, s.offset + s.size); };
   const noGreySize = embedSections(plain, [{type: 1, bytes: sec(1)}]).length;
   assert(noGreySize < full.file.length && plain.length < noGreySize);
-  const noGrey = await cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: noGreySize, elevation: false});
+  const noGrey = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize, elevation: false});
   assert.deepEqual([noGrey.sections, noGrey.report.reach], [[1], 'line3k']);
   assert.match(noGrey.report.farReason, /Datei über/);
-  const smaller = await cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: noGreySize - 1, elevation: false});
+  const smaller = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize - 1, elevation: false});
   assert(smaller.file.length <= noGreySize - 1, JSON.stringify(smaller.sections));
   assert(smaller.sections[0] !== 1 || ['line2k', 'line1k'].includes(smaller.report.reach), smaller.report.reach);
-  const onlyNative = await cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: plain.length, elevation: false});
+  const onlyNative = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: plain.length, elevation: false});
   assert.deepEqual(onlyNative.sections, []);
   assert.match(onlyNative.report.waybackError, /Datei über/);
-  await assert.rejects(cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: plain.length - 1, elevation: false}), /zu groß/);
+  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: plain.length - 1, elevation: false}), /zu groß/);
   const {elevationSection} = await import('../js/elevation_section.js');   // cc29: the chart section is the floor
   const elevFloor = embedSections(plain, [{type: 3, bytes: elevationSection(plain)}]).length;
-  const withElev = await cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: elevFloor});
+  const withElev = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor});
   assert.deepEqual(withElev.sections, [3]);
   assert.match(withElev.report.waybackError, /Datei über/);
-  await assert.rejects(cc27Sections(plain, {fetchImpl, reach: 'line3k', fileLimit: elevFloor - 1}), /zu groß/);
-  console.log('PASS at the file guard the grey goes first, then the reach steps down before the plain-route fallback');
+  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor - 1}), /zu groß/);
+  console.log('PASS at the file guard the far map goes first, then the reach steps down before the plain-route fallback');
 }

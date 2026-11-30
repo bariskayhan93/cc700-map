@@ -105,7 +105,7 @@ function generalize(ways, F) {
 }
 const flat = pts => { const f = []; for (const [la, lo] of pts) { const a = Math.round(la * 1e5), o = Math.round(lo * 1e5); if (a !== f.at(-2) || o !== f.at(-1)) f.push(a, o); } return f; };
 const unflat = f => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i] / 1e5, f[i + 1] / 1e5]); return p; };
-// The far-map source from map cells (30 Nov), in the form of captureFarSource (js/far_source.js): outer rings only, with
+// The far-map source from map cells (30 Nov), as {areas, waterLines}: outer rings only, with
 // the one tag that areaClassOf and farClassOf need. Built ground, water, green (forest with the cell's wood flag; a
 // cell from before 30 Nov has no flag, so its forest shows as green until the cell loads again) and river lines.
 export function cellFar(cellList) {

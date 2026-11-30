@@ -1,6 +1,7 @@
 // Synthetic street graphs and routes for the way-back tests.
 // Local metres near latitude 51, longitude 7. Edges are in both directions unless stated.
 import {hav} from '../js/geo.js';
+import {ACCESS_KEY} from '../js/osm.js';
 
 const K = Math.cos(51 * Math.PI / 180);
 export const p = (x, y) => [51 + y / 111320, 7 + x / (111320 * K)];
@@ -55,4 +56,16 @@ export function loopFixture() {
     {point: p(-300, 420), progress: 502000},
   ];
   return {graph, route, p};
+}
+
+// The map cells of the page (js/osm.js waybackCells) from an Overpass-style answer (30 Nov: the way-back data and the far
+// map come only from the cells): the street ways with their node points, the access tags of the nodes, and the far source
+// ({areas, waterLines}; outer rings of closed area ways only). meters: the reach of the loaded cells.
+const STREET = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|road|service|track|cycleway|path|footway|pedestrian|bridleway|steps)(_link)?$/;
+export function cellsOf(answer, {meters = 3200, far = {areas: [], waterLines: []}} = {}) {
+  const els = answer.elements, pt = new Map(els.filter(e => e.type === 'node').map(e => [e.id, [e.lat, e.lon]]));
+  return {ways: els.filter(e => e.type === 'way' && STREET.test(e.tags?.highway || '') && e.nodes.every(n => pt.has(n)))
+      .map(e => ({id: e.id, nodes: e.nodes, pts: e.nodes.map(n => pt.get(n)), tags: e.tags})),
+    access: new Map(els.filter(e => e.type === 'node' && e.tags && Object.keys(e.tags).some(ACCESS_KEY)).map(e => [e.id, Object.fromEntries(Object.entries(e.tags).filter(([k]) => ACCESS_KEY(k)))])),
+    t: Date.parse(answer.osm3s?.timestamp_osm_base ?? '2026-11-01T00:00:00Z'), complete: true, missingCells: 0, oldNodeCells: 0, meters, far};
 }

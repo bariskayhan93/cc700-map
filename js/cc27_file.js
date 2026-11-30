@@ -4,7 +4,6 @@ import {addWayback, waybackForRoute, REACH_CHAIN} from './wayback.js';
 import {elevationSection} from './elevation_section.js';
 import {SECTION, embedSections} from './wayback_embed.js';
 import {farSection} from './far_map.js';
-import {loadFarSource} from './far_source.js';
 
 export const F_OWN = 1, F_TEXT = 2, F_AA = 8, F_CYC = 16, F_PROJ = 64;   // firmware/common/types.h
 export const FILE_LIMIT = 4_000_000;                 // page guard of a route file
@@ -21,16 +20,16 @@ export function cc27Flags({ownLines = true, testText = true} = {}) {
 // report.waybackError says why a file has no way-back data, report.farReason why it has way-back data but no far map.
 // farRouteFile (WP 6): the same route with the handover detail map (map.handover); it is used only with a far map, so a
 // file without a far map keeps the detail fills. report.handover says which one the file carries.
-export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fetchImpl = globalThis.fetch, fileLimit = FILE_LIMIT, farRouteFile = null, cells = null, onStatus = null, onWait = null} = {}) {
+export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, farRouteFile = null, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
   const make = (s, base = routeFile) => s.length ? embedSections(base, s) : base, over = `Datei über ${fileLimit.toLocaleString('de-DE')} B`;
   for (let r = wayback ? reach : null; r;) {
     let w;
-    onStatus?.(0, cells ? 'Rückweg-Daten aus den Kartenzellen' : 'Rückweg-Daten werden geladen');   // 30 Nov: the page shows each phase
-    try { w = await addWayback(routeFile, {format: 2, reach: r, fetchImpl, cells}); } catch (err) { report.waybackError = err.message; break; }
-    let src = null, farReason = null, hoWayback = null;   // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: from the cells when the page has them
-    try { src = cells?.far ? cells.far : await loadFarSource(w.boxes, fetchImpl, (i, n) => onStatus?.(0.2 + 0.7 * i / n, `Fernkarte ${i + 1}/${n}`), onWait); } catch (err) { farReason = err.message; }
+    onStatus?.(0, 'Rückweg-Daten aus den Kartenzellen');   // 30 Nov: the page shows each phase
+    try { w = await addWayback(routeFile, {format: 2, reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
+    // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: the far source comes from the map cells (cellFar, js/osm.js)
+    const src = cells.far ?? null; let farReason = src ? null : 'keine Fernkarten-Daten', hoWayback = null;
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down
     const farAt = m => { try { return src ? farSection(w, src, undefined, m) : null; } catch (err) { farReason = err.message; return null; } };
     const reachM = {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach], tries = [reachM, ...(reachM > 2000 ? [2000] : []), 0];
