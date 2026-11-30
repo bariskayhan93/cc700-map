@@ -1,7 +1,6 @@
 """cc27 image builder (Task 13): the cc27 tree in the second code area of the stock C4 image. Host only: no device.
 Real C4 base and the device toolchain. Run: python3 -I -m unittest discover -s tools -p test_cc27_build.py"""
 import hashlib
-import importlib.util
 import re
 import subprocess
 import sys
@@ -13,15 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import cc27_build as cb  # noqa: E402
 
+from patch_build import ESPIMG  # noqa: E402
+
 C4 = ROOT / '.local/cc25/ota_1_cc25.bin'
 PREFIX = Path.home() / 'xtensa-esp-elf/bin/xtensa-esp32s3-elf-'
 
 
 def segments(image):
-    spec = importlib.util.spec_from_file_location('espimg', ROOT.parent / 'cc700-backup/tools/espimg.py')
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    _, segs, _ = m.read(image)
+    _, segs, _ = ESPIMG.read(image)
     return {a: bytes(d) for a, d in segs}
 
 

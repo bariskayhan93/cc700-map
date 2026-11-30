@@ -199,3 +199,12 @@ Scripts and JSON (not in git): `/private/tmp/claude-501/-Users-baris-cc700-map/7
 - Checked: the IROM segment data starts at file `0x1a0020` (segment header at `0x1a0018`, load `0x42000020`).
 - Conflict: area 2 is a 20,172 B block (17,320 B code plus 2,852 B zero fill), but README and the build limit give
   18,404 B. Find the source of the 18,404 B limit before the minimal builder uses the 2,852 B.
+
+## Update (1 Dec, later)
+
+- The stock-to-C4 part is now frozen data: `tools/patch/legacy` (19 edits 253 B, IROM tail 9,704 B). `patch_build.py
+  source` builds the release from stock, that folder and `firmware/`.
+- The old image builders are removed from `tools/` (cc25_build, guidance_build, loop_start_build,
+  build_render_candidate, build_replay_probe and their tests). Their output is the legacy folder. Older commits keep
+  them: the file:line links above point to those commits.
+- Install and recovery: `tools/patch_device.py`, `docs/current/patch-install-recover.md`.
