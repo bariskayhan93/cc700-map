@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, labelDirection, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
+import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
 const F={m:(a,b)=>[a,b],g:(x,y)=>[x,y]};
 const line=(name,x,y,cls=6)=>({name,cls,pts:[[x,y],[x+300,y]]});
 const near=(x,y)=>[Math.abs(y),0];
@@ -108,27 +108,18 @@ test('a supermarket without a name gets "Supermarkt"; a 30-byte name is cut on a
   assert.deepEqual(prepareLabelCandidates([], F, near, new Set(), { landmarks: marks }).map(x => x.name), ['Supermarkt']);   // 900 m: not within 300 m
 });
 
-// ---- street direction in the file (spec Part 1; the unit does not read it since 28 Nov: names are upright), longest-segment
-// anchor, 120 m spacing, 40 names per block ----
+// ---- longest-segment anchor, 120 m spacing, 40 names per block ----
 import {MAP_BUDGET} from '../js/map_budget.js';
 const G = {m: (lat, lon) => [lon * 111320 * Math.cos(51 * Math.PI / 180), lat * 111320]};
-test('labelDirection gives signed components, the larger one 100, and [0, 0] only for equal points', () => {
-  assert.deepEqual(labelDirection([51, 7], [51.001, 7]), [100, 0]);
-  assert.deepEqual(labelDirection([51, 7], [51, 7.002]), [0, 100]);
-  assert.deepEqual(labelDirection([51, 7], [50.999, 6.999]), [-100, -100]);
-  assert.deepEqual(labelDirection([51, 7], [51, 7]), [0, 0]);
-});
-test('the name sits in the middle of the longest straight segment, and carries that segment direction', () => {
+test('the name sits in the middle of the longest straight segment', () => {
   const pts = [[51, 7], [51, 7.0001], [51, 7.004], [51.0001, 7.0041]];     // the 2nd segment is 273 m long
   const [c] = prepareLabelCandidates([{name: 'Ringweg', cls: 6, pts}], G, () => [100, 0]);
   const mid = [51, 7.00205];                                                // middle of the 2nd segment
   const metres = Math.hypot((c.q[1] - mid[1]) * 111320 * Math.cos(51 * Math.PI / 180), (c.q[0] - mid[0]) * 111320);
   assert(metres < 2, `${c.q} is ${metres.toFixed(1)} m from the middle of the 2nd segment`);   // 10 m sampling
-  assert.deepEqual(c.dir, [0, 100]);
 });
-test('a one-segment street shorter than 20 m still gets a direction', () => {
-  const [c] = prepareLabelCandidates([{name: 'Kurz', cls: 6, pts: [[51, 7], [51, 7.000215]]}], G, () => [100, 0]);   // 15 m
-  assert.deepEqual(c.dir, [0, 100]);
+test('a one-segment street shorter than 20 m still gets a name', () => {
+  assert.equal(prepareLabelCandidates([{name: 'Kurz', cls: 6, pts: [[51, 7], [51, 7.000215]]}], G, () => [100, 0]).length, 1);   // 15 m
 });
 test('names of different streets stay 120 m apart: 130 m keeps both, 110 m keeps the first', () => {
   const street = (name, y) => ({name, cls: 6, pts: [[0, y], [300, y]]});  // identity projection: name at x = 150

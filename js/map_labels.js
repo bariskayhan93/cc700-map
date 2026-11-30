@@ -61,16 +61,10 @@ export const nameKind=style=>style&NAME_KIND.water?1:style&NAME_KIND.green?2:sty
 const ORDER={route:0,water:1,landmark:2,green:3,street:4,supply:5,path:6};
 const STEP=10, CLEAR=20, REACH=300, TOUCH=5, ROOM=60;   // ROOM: room to the edge that is enough for a name
 const GROUP={4:'water',5:'street',6:'street',7:'street',8:'path',10:'path'};   // class of a line -> the group that names it
-// Turned names (spec Part 1): [dlat, dlon] of one segment, signed bytes, the larger component 100, [0, 0] only for equal points.
-export function labelDirection(a,b) {
-  const dy=(b[0]-a[0])*1e5, dx=(b[1]-a[1])*1e5, m=Math.max(Math.abs(dy),Math.abs(dx));
-  const r=v=>Math.round(v*100/m)||0;
-  return m ? [r(dy),r(dx)] : [0,0];
-}
 // The name position of one line: the middle of its longest stretch whose points are 20 to 300 m from the route and, for
 // a street, 20 m or more from each junction (a vertex that another line shares). A street needs a straight stretch (two
 // consecutive points); a water line, a path or a cycleway may bend. Also whether the line touches the route (5 m or less):
-// a line that the route uses or crosses. dir: the segment at that position.
+// a line that the route uses or crosses.
 function namePosition(pts,M,junction,near,straight) {
   const J=M.filter((m,i)=>junction(pts[i])), lengths=[0];
   for(let i=1;i<M.length;i++) lengths.push(lengths.at(-1)+Math.hypot(M[i][0]-M[i-1][0],M[i][1]-M[i-1][1]));
@@ -87,7 +81,7 @@ function namePosition(pts,M,junction,near,straight) {
     if(start && (!best || start.b-start.a>best.b-best.a)) best={...start};
   }
   const mid=best&&at((best.a+best.b)/2);
-  return {touch,length,pos:mid||null,dir:mid?labelDirection(pts[mid.i-1],pts[mid.i]):null};
+  return {touch,length,pos:mid||null};
 }
 // A point is in a ring of [x, y] in metres (even-odd rule; as inside() in osm.js).
 const inRing=(x,y,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[j][1]>y)!==(r[i][1]>y) && x<(r[i][0]-r[j][0])*(y-r[j][1])/(r[i][1]-r[j][1])+r[j][0])c=!c;return c;};
@@ -140,23 +134,23 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
       P=compare(a[0],b[0]) || compare(a[1],b[1]);
     }
     const pts=P>0?[...L.pts].reverse():L.pts, M=pts.map(p=>F.m(...p));
-    const {touch,length,pos,dir}=namePosition(pts,M,junction,near,group==='street');
+    const {touch,length,pos}=namePosition(pts,M,junction,near,group==='street');
     if(length<8 || !pos)continue;
     const id=`${name}:${cls}:${Math.round(pos.q[0]*1e7)},${Math.round(pos.q[1]*1e7)}`;
     const route=routeNames.has(L.name) || touch;
     const priority=group==='water'?ORDER.water:route?ORDER.route:group==='path'?ORDER.path:ORDER.street;
-    candidates.push({name,cls,d:near(...pos.m,REACH)[0],q:pos.q,m:pos.m,id,len:length,dir,priority,kind:group==='water'?NAME_KIND.water:NAME_KIND.street});
+    candidates.push({name,cls,d:near(...pos.m,REACH)[0],q:pos.q,m:pos.m,id,len:length,priority,kind:group==='water'?NAME_KIND.water:NAME_KIND.street});
   }
   for (const k of landmarks) {
     const name=landmarkName(k.type,k.name), m=F.m(...k.q), d=near(...m,REACH)[0];
     if(!name || !(d<=REACH))continue;
-    candidates.push({name,landmark:k,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,dir:[0,0],priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
+    candidates.push({name,landmark:k,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
   for (const a of areas) {
     const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near);
     if(!p)continue;
     const q=F.g(p.x,p.y);
-    candidates.push({name,cls:a.cls,d:p.d,q,m:[p.x,p.y],id:`${name}:${a.cls}:${Math.round(q[0]*1e7)},${Math.round(q[1]*1e7)}`,len:0,dir:[0,0],priority:a.cls===3?ORDER.water:ORDER.green,kind:a.kind});
+    candidates.push({name,cls:a.cls,d:p.d,q,m:[p.x,p.y],id:`${name}:${a.cls}:${Math.round(q[0]*1e7)},${Math.round(q[1]*1e7)}`,len:0,priority:a.cls===3?ORDER.water:ORDER.green,kind:a.kind});
   }
   candidates.sort((a,b)=>a.priority-b.priority || a.cls-b.cls || (a.priority===ORDER.street ? b.len-a.len : a.d-b.d) || compare(a.id,b.id));
   const accepted=[],grid=new Map(),cell=450;
