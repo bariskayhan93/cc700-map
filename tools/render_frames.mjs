@@ -62,10 +62,9 @@ async function buildRouteFile() {
     });
     await page.goto('http://localhost:7781/index.html?debug');
     await page.waitForFunction(() => window.cc700);
-    await page.evaluate(() => {   // the cc27 patch with every map layer on; the reach of 3 km
+    await page.evaluate(() => {   // every map layer on; the reach of 3 km (cc27 is the only target)
       for (const k of ['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes', 'ground', 'water', 'rails', 'elevation', 'wayback', 'ownLines', 'testText']) { const b = document.getElementById(k); if (b) b.checked = true; }
       document.getElementById('waybackReach').value = 'line3k';
-      const fw = document.getElementById('fw'); fw.value = [...fw.options].find(o => /cc27/.test(o.textContent)).value; fw.dispatchEvent(new Event('change'));
       document.getElementById('gpx').dispatchEvent(new Event('change'));
     });
     await page.locator('#gpx').setInputFiles(gpxFile);
@@ -97,7 +96,7 @@ const file = fs.readFileSync(path.join(OUT, 'route.bin'));
 const info = JSON.parse(fs.readFileSync(path.join(OUT, 'route.json'), 'utf8'));
 const model = readFile(file), secs = model.secs, all = secs.flat();
 const sections = readSections(file), far = sections.find(s => s.type === 4), elev = sections.find(s => s.type === 3), wb = sections.find(s => s.type === 1);
-if (!far || (!offRoute && !elev)) throw Error('the route file has no far map or no elevation section');
+if (!far) throw Error('the route file has no far map');   // no elevation section (a GPX without heights): the unit draws no lens
 if (offRoute && !wb) throw Error('the route file has no way-back section');
 
 // the raw scheme D entries of each map block (styles with the kind and symbol bits, text bytes, point counts)
@@ -137,7 +136,7 @@ function frame(key, caption, fix) {
   const entries = decodeBlockD(blockBytes[blockIndex]).filter(e => e.style || e.lat || e.lon || e.pts.length);
   const cmd = [`Z ${zoom}`, `R ${northUp ? 0 : 1}`, `HEAD ${heading}`, `RIDER ${Math.round(rider.point[0] * MU)} ${Math.round(rider.point[1] * MU)}`, `FONT ${fontFile}`,
     `FAR ${path.join(OUT, 'route.bin')} ${far.offset} ${far.size} ${Math.round(rider.point[0] * 1e7)} ${Math.round(rider.point[1] * 1e7)}`,
-    ...(fix ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(progress)}`]), `BLOCK ${entries.length}`];
+    ...(fix || !elev ? [] : [`ELEV ${path.join(OUT, 'route.bin')} ${elev.offset} ${elev.size} ${Math.round(progress)}`]), `BLOCK ${entries.length}`];
   for (const e of entries) {
     if ((e.style & 15) === 12 && !e.pts.some(p => p[0] || p[1])) cmd.push(`L ${e.style} ${e.lat} ${e.lon} -`);
     else if ((e.style & 15) === 12) cmd.push(`L ${e.style} ${e.lat} ${e.lon} ${hex(e.pts.flat())}`);
