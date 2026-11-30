@@ -8,6 +8,7 @@ import {bikeWayPolicy} from './recovery_graph.js';
 import {buildWaybackModel, REACH} from './wayback_tree.js';
 import {encodeWayback, encodeWaybackV3, decodeWayback, makeFrame} from './wayback_format.js';
 import {greyFlags} from './wayback_grey.js';
+import {thinWayback} from './wayback_thin.js';
 import {fitGreyLayer} from './screen_proof.js';
 import {GREY_CAPS} from './wayback_grey_layer.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
@@ -77,7 +78,7 @@ export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k',
   const graph = preparedGraph ?? buildTransitionGraph(snapshot, {wayPolicy, unsupportedRestrictions: 'keep'})   // 25 Nov: the tree has no turn rules;
   const encode = model => {
     if (format !== 2) return {bytes: encodeWayback(model, routeId), grey: null, greyReport: null};
-    const bytes = encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(model.nodes.map(n => n.point))));
+    const bytes = thinWayback(encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(model.nodes.map(n => n.point)))));   // 30 Nov: 2 m (js/wayback_thin.js)
     if (maxBytes && bytes.length > maxBytes) return {bytes, grey: null, greyReport: null};   // this reach steps down: no fit
     const g = layer ? greyOf(bytes, caps) : {bytes: null, report: null};
     return {bytes, grey: g.bytes, greyReport: g.report};
