@@ -64,7 +64,17 @@ function distanceMap(routeU, reachM) {
   // exact distance near the route (the cells next to it), chamfer beyond
   const seg = [];
   for (let i = 1; i < routeU.length; i++) seg.push([routeU[i - 1], routeU[i]]);
-  const exact = (px, py) => { let b = Infinity; for (const [a, c] of seg) { const dx = c[0] - a[0], dy = c[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L)); b = Math.min(b, Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t)); } return b / U_M; };
+  // 30 Nov (speed): the segments in 128 m buckets; exact() looks only at the buckets within g + 64 m. The true distance is
+  // at most g + 46 m (grid rounding at both ends; the chamfer is never below the straight distance), so the nearest
+  // segment is always in the set and the result is the same number as the scan over all segments.
+  const B = 128 * U_M, bk = (ix, iy) => (ix + 32768) * 65536 + (iy + 32768), idx = new Map();
+  for (const s of seg) { const [a, c] = s;
+    for (let ix = Math.floor(Math.min(a[0], c[0]) / B); ix <= Math.floor(Math.max(a[0], c[0]) / B); ix++) for (let iy = Math.floor(Math.min(a[1], c[1]) / B); iy <= Math.floor(Math.max(a[1], c[1]) / B); iy++) {
+      const k = bk(ix, iy); (idx.get(k) || idx.set(k, []).get(k)).push(s); } }
+  const near = (px, py, g) => { const R = (g + 64) * U_M, out = [];
+    for (let ix = Math.floor((px - R) / B); ix <= Math.floor((px + R) / B); ix++) for (let iy = Math.floor((py - R) / B); iy <= Math.floor((py + R) / B); iy++) { const v = idx.get(bk(ix, iy)); if (v) out.push(v); }
+    return out; };
+  const exact = (px, py, g) => { let b = Infinity; for (const list of near(px, py, g)) for (const [a, c] of list) { const dx = c[0] - a[0], dy = c[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L)); b = Math.min(b, Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t)); } return b / U_M; };
   for (const [a, c] of seg) { const n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / (GS / 2)) || 1;
     for (let k = 0; k <= n; k++) { const gx = Math.round((a[0] + (c[0] - a[0]) * k / n - x0) / GS), gy = Math.round((a[1] + (c[1] - a[1]) * k / n - y0) / GS); D[gy * NX + gx] = 0; } }
   const d1 = 32, d2 = 32 * Math.SQRT2, at = (x, y) => y * NX + x;
@@ -72,7 +82,7 @@ function distanceMap(routeU, reachM) {
   for (let y = NY - 1; y >= 0; y--) for (let x = NX - 1; x >= 0; x--) { let v = D[at(x, y)]; if (x < NX - 1) v = Math.min(v, D[at(x + 1, y)] + d1); if (y < NY - 1) { v = Math.min(v, D[at(x, y + 1)] + d1); if (x < NX - 1) v = Math.min(v, D[at(x + 1, y + 1)] + d2); if (x) v = Math.min(v, D[at(x - 1, y + 1)] + d2); } D[at(x, y)] = v; }
   // near the reach limits the chamfer error matters: use the exact distance there (grid value within 1,200 m)
   return ([px, py]) => { const gx = Math.round((px - x0) / GS), gy = Math.round((py - y0) / GS);
-    if (gx < 0 || gy < 0 || gx >= NX || gy >= NY) return 1e9; const g = D[at(gx, gy)]; return g <= 1200 ? exact(px, py) : g; };
+    if (gx < 0 || gy < 0 || gx >= NX || gy >= NY) return 1e9; const g = D[at(gx, gy)]; return g <= 1200 ? exact(px, py, g) : g; };
 }
 
 function rdp(pts, tol) {

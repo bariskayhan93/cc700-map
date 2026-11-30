@@ -41,6 +41,40 @@ class Corridor {                              // route window, densified, with h
     this.wR = [R, f]; return f;
   }
   add(x, y, h) { const k = cell(Math.floor(x / 100), Math.floor(y / 100)); (this.G.get(k) || this.G.set(k, []).get(k)).push([x, y, h]); }
+  // 30 Nov (speed): near(x, y, lim)[0] <= lim without the nearest point: the same cells and the same distances, stops at
+  // the first point within lim
+  // A 100 m cell is 'in' when one route point is within lim - 1 cm of all four corners, 'out' when no route point is
+  // within lim + 1 cm of the cell square; only a mixed cell tests the point itself (made once per cell and lim).
+  within1(x, y, lim) {
+    const gx = Math.floor(x / 100), gy = Math.floor(y / 100);
+    if (!this.zone.has(cell(gx, gy))) return false;
+    const cache = (this.wc ??= new Map()).get(lim) || this.wc.set(lim, new Map()).get(lim), ck = cell(gx, gy);
+    let st = cache.get(ck);
+    if (st === undefined) { st = this.cellState(gx, gy, lim); cache.set(ck, st); }
+    return st === 1 ? true : st === 0 ? false : this.within1Scan(x, y, gx, gy, lim);
+  }
+  cellState(gx, gy, lim) {
+    const x0 = gx * 100, y0 = gy * 100, x1 = x0 + 100, y1 = y0 + 100, R = Math.min(this.rings, Math.ceil(lim / 100) + 1); let anyNear = false;   // the ring cap of near()
+    for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
+      const v = this.G.get(cell(gx + dx, gy + dy)); if (!v) continue;
+      for (const [a, b] of v) {
+        const far = Math.hypot(Math.max(a - x0, x1 - a), Math.max(b - y0, y1 - b));
+        if (far <= lim - 0.01) return 1;
+        if (!anyNear && Math.hypot(Math.max(x0 - a, 0, a - x1), Math.max(y0 - b, 0, b - y1)) <= lim + 0.01) anyNear = true;
+      }
+    }
+    return anyNear ? 2 : 0;
+  }
+  within1Scan(x, y, gx, gy, lim) {
+    for (let r = 0; r <= this.rings; r++) {
+      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy += (dx === -r || dx === r || r === 0) ? 1 : 2 * r) {
+        const v = this.G.get(cell(gx + dx, gy + dy)); if (!v) continue;
+        for (const [a, b] of v) if (Math.hypot(x - a, y - b) <= lim) return true;
+      }
+      if (r * 100 > lim + 100) break;
+    }
+    return false;
+  }
   near(x, y, maxd = 1e9) {                    // -> [distance m, route heading rad]; stops beyond maxd
     const gx = Math.floor(x / 100), gy = Math.floor(y / 100); let best = [1e9, 0];
     if (!this.zone.has(cell(gx, gy))) return best;
@@ -378,6 +412,22 @@ function splitFar(run, cor, lim = FAR) {
   if (merged.length > 1 && lineLen(merged[0].pts) < FAR_MIN_M) { merged[1].pts = [...merged[0].pts, ...merged[1].pts.slice(1)]; merged.shift(); }
   return merged.filter(p => p.pts.length >= 2);
 }
+// 30 Nov (speed): the line list of styledEntries, made once per data, options and frame, with a 1 km grid of the line
+// boxes. near(window) gives the indices of the lines whose box meets the window, ascending (the order of the list), so
+// the blocks see the same lines in the same order as the scan over the whole list (lim <= contextRadiusCap).
+function lineIndex(data, o, F) {
+  const key = (o.rough === false ? 1 : 0) + (o.paths === false ? 2 : 0), memo = data.lineIdx ??= new Map(), had = memo.get(key);
+  if (had && had.F === F) return had;
+  const lines = [...(data.lines || []).map(L => ({ L, cls: lineClass(L), fl: (L.fl || 0) & (o.rough === false ? ~64 : -1) })).filter(x => o.paths !== false || x.cls !== S.PTH), ...(data.displayRails || []).map(L => ({ L, cls: S.RAIL, fl: L.fl || 0 })),
+    ...(data.displayTrams || []).map(L => ({ L, cls: S.TRAM, fl: L.fl || 0 })), ...(data.displayWlines || []).map(L => ({ L, cls: S.WLINE, fl: 0 }))];
+  const G = 1000, grid = new Map(), k = (x, y) => cell(x, y);
+  lines.forEach(({ L, cls }, i) => { if (!cls) return; const b = L.box || (L.box = box(L.pts, F));
+    for (let x = Math.floor(b[0] / G); x <= Math.floor(b[2] / G); x++) for (let y = Math.floor(b[1] / G); y <= Math.floor(b[3] / G); y++) (grid.get(k(x, y)) || grid.set(k(x, y), []).get(k(x, y))).push(i); });
+  const near = w => { const got = new Set();
+    for (let x = Math.floor(w[0] / G); x <= Math.floor(w[2] / G); x++) for (let y = Math.floor(w[1] / G); y <= Math.floor(w[3] / G); y++) for (const i of grid.get(k(x, y)) || []) got.add(i);
+    return [...got].sort((a, b) => a - b); };
+  const made = {F, lines, near}; memo.set(key, made); return made;
+}
 function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 1000) {
   const F = cor.F, out = [], [bx0, by0, bx1, by1] = cor.box, reach = cls => o.handover ? Math.min(SR[cls], LONG.has(cls) ? HANDOVER_LONG_M : HANDOVER_M) : SR[cls];
   const nearBox = (b, m) => !(b[2] < bx0 - m || b[0] > bx1 + m || b[3] < by0 - m || b[1] > by1 + m);
@@ -395,12 +445,12 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
     out.push(sentry(styleOf(cls) | (rings.length > 1 || cut ? 0x400 : 0), pts.map(p => F.g(...p))));   // bit 10: no outline   // bit 10: has holes (no outline: the join edge would show)
   }
   // lines
-  const lines = [...(data.lines || []).map(L => ({ L, cls: lineClass(L), fl: (L.fl || 0) & (o.rough === false ? ~64 : -1) })).filter(x => o.paths !== false || x.cls !== S.PTH), ...(data.displayRails || []).map(L => ({ L, cls: S.RAIL, fl: L.fl || 0 })),
-    ...(data.displayTrams || []).map(L => ({ L, cls: S.TRAM, fl: L.fl || 0 })), ...(data.displayWlines || []).map(L => ({ L, cls: S.WLINE, fl: 0 }))];
+  const {lines, near: nearLines} = lineIndex(data, o, F);
   const groups = new Map();
-  for (const { L, cls, fl } of lines) {
-    if (!cls) continue; const lim = Math.min(contextRadiusCap, Math.max(reach(cls), coverageFloor)), b = L.box || (L.box = box(L.pts, F)); if (!nearBox(b, lim)) continue;
-    for (const run of clipDisplayLine(L, q => cor.near(...F.m(...q), lim)[0] <= lim)) {
+  for (const i of nearLines([bx0 - contextRadiusCap, by0 - contextRadiusCap, bx1 + contextRadiusCap, by1 + contextRadiusCap])) {
+    const { L, cls, fl } = lines[i];
+    if (!cls) continue; const lim = Math.min(contextRadiusCap, Math.max(reach(cls), coverageFloor)), b = L.box; if (!nearBox(b, lim)) continue;
+    for (const run of clipDisplayLine(L, q => cor.within1(...F.m(...q), lim))) {
       for (const { pts, far } of cls === S.MAJ ? splitFar(run, cor, FAR_MAJ) : cls === S.MIN || cls === S.SRV ? splitFar(run, cor) : [{ pts: run, far: false }]) {
         const st = styleOf(cls, fl | (far ? 128 : 0));
         if (cls >= S.MAJ && cls <= S.TRAM) { if (!groups.has(st)) groups.set(st, []); groups.get(st).push(pts); }   // joined below (A2)
