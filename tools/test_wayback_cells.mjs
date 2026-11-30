@@ -17,9 +17,9 @@ test('cells give the same way-back bytes as the large street request (N2, 3 km)'
   const rb = routePart(new Uint8Array(fs.readFileSync(FILE))), resp = JSON.parse(fs.readFileSync(SNAP, 'utf8'));
   const route = readNativeRoute(rb), id = await routeIdentity(rb), bbox = waybackBbox(route, 'line3k');   // N2 at 3 km: one box under the request bound (the retired street request)
   const full = captureRoutingSnapshot(resp, {bbox, querySha256: sha('full')});
-  const want = waybackFromSnapshot(full, route, id, {format: 2, routeBytes: rb, reach: 'line3k'}).bytes;
+  const want = waybackFromSnapshot(full, route, id, {routeBytes: rb, reach: 'line3k'}).bytes;
   const cells = cellsOf(resp);
-  const got = waybackFromSnapshot(await loadWaybackSnapshot(route, 'line3k', cells), route, id, {format: 2, routeBytes: rb, reach: 'line3k'}).bytes;
+  const got = waybackFromSnapshot(await loadWaybackSnapshot(route, 'line3k', cells), route, id, {routeBytes: rb, reach: 'line3k'}).bytes;
   assert.equal(got.length, want.length);
   assert.equal(sha(got), sha(want));
   await assert.rejects(loadWaybackSnapshot(route, 'line3k', {...cells, meters: 1000}), /reichen 1000 m, nötig 3200 m/);

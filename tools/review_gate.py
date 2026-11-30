@@ -83,7 +83,7 @@ LIMITS = {
                  ('tools/cc26_build.py', r'<= word < (0x[0-9a-f]+)', HEX_OR_DEC)],
 }
 # Writers of each layer format: (layer, format, regex of a call outside the tests).
-WRITERS = [('way-back', 'version 1', r'\bencodeWayback\('), ('way-back', 'version 3', r'\bencodeWaybackV3\('),
+WRITERS = [('way-back', 'version 3', r'\bencodeWaybackV3\('),
            ('map block', 'protobuf', r'fb\(2, \[\.\.\.fu\(1, n\)'), ('map block', 'scheme D', r'\bencodeBlockD\(')]
 
 

@@ -29,6 +29,7 @@ function elements() {
 const response = () => ({osm3s: {timestamp_osm_base: '2026-11-01T00:00:00Z'}, elements: elements()});
 const route = Array.from({length: 11}, (_, i) => ({point: pt(i * 100, 0), progress: i * 10000}));
 // The way-back data comes from the map cells of the page (30 Nov): the snapshot of the answer as cells.
+const NO_MAP = new Uint8Array(0);   // a route file without a map: every grey flag 1
 const snap = (reach = 'line2k') => loadWaybackSnapshot(route, reach, cellsOf(response()));
 
 test('the box holds the route with a margin of at least 2.2 km on each side', () => {
@@ -42,29 +43,29 @@ test('the page path gives a file whose nodes lead to the route, and never uses t
   const snapshot = await snap();
   assert.equal(snapshot.integrity, 'pass');
   const id = await routeIdentity(new Uint8Array(4096));
-  const made = waybackFromSnapshot(snapshot, route, id);
+  const made = waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP});
   const d = decodeWayback(made.bytes);
   assert.equal(made.reach, 'line2k');
   assert.deepEqual([...d.header.routeId], [...id]);
-  assert.equal(d.nodes.filter(n => n.distDm === 0).length, 11);
+  assert.equal(d.nodes.filter(n => n.distM === 0).length, 11);
   for (const n of d.nodes) {
     let k = n, steps = 0;
     while (k.next >= 0 && steps++ < 200) k = d.nodes[k.next];
-    assert.equal(k.distDm, 0);
+    assert.equal(k.distM, 0);
   }
   // Column 5 is a motorway. Its top node is reached along the row: 1,000 m down plus 100 m to the side.
-  const far = Math.max(...d.nodes.map(n => n.distDm));
-  assert(far >= 10980 && far <= 11020, String(far));
+  const far = Math.max(...d.nodes.map(n => n.distM));
+  assert(far >= 1098 && far <= 1102, String(far));
   // Same input, same bytes.
-  assert.deepEqual(waybackFromSnapshot(snapshot, route, id).bytes, made.bytes);
+  assert.deepEqual(waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP}).bytes, made.bytes);
 });
 
 test('a size limit falls back to the shorter reach and then to no file', async () => {
   const snapshot = await snap();
-  const id = new Uint8Array(16), full = waybackFromSnapshot(snapshot, route, id).bytes.length;
-  const less = waybackFromSnapshot(snapshot, route, id, {maxBytes: full - 1});
+  const id = new Uint8Array(16), full = waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP}).bytes.length;
+  const less = waybackFromSnapshot(snapshot, route, id, {maxBytes: full - 1, routeBytes: NO_MAP});
   assert(less === null || (less.reach === 'line1k' && less.bytes.length < full));
-  assert.equal(waybackFromSnapshot(snapshot, route, id, {maxBytes: 64}), null);
+  assert.equal(waybackFromSnapshot(snapshot, route, id, {maxBytes: 64, routeBytes: NO_MAP}), null);
 });
 
 
@@ -82,7 +83,7 @@ test('street data that is not complete gives no snapshot', async () => {
 
 test('the trailer points at the way-back bytes and the route bytes do not change', async () => {
   const snapshot = await snap();
-  const plain = Uint8Array.from({length: 8192}, (_, i) => i & 255), made = waybackFromSnapshot(snapshot, route, await routeIdentity(plain));
+  const plain = Uint8Array.from({length: 8192}, (_, i) => i & 255), made = waybackFromSnapshot(snapshot, route, await routeIdentity(plain), {routeBytes: NO_MAP});
   const out = embedWayback(plain, made.bytes), t = readTrailer(out);
   assert.equal(out.length % 4096, 0);
   assert.deepEqual([...out.subarray(0, 8192)], [...plain]);
@@ -91,18 +92,16 @@ test('the trailer points at the way-back bytes and the route bytes do not change
   assert.throws(() => embedWayback(out, made.bytes), /already has/);
 });
 
-test('format 2 writes way-back version 3 (cc27) and format 1 keeps version 1 (cc26, D1)', async () => {
+test('the page writes way-back version 3 (cc27), the only version the unit reads', async () => {
   const snapshot = await snap();
-  const id = new Uint8Array(16);
-  assert.equal(decodeWayback(waybackFromSnapshot(snapshot, route, id, {format: 2, routeBytes: new Uint8Array(0)}).bytes).header.version, 3);   // no map: every flag 1
-  assert.equal(decodeWayback(waybackFromSnapshot(snapshot, route, id).bytes).header.version, 1);
+  assert.equal(decodeWayback(waybackFromSnapshot(snapshot, route, new Uint8Array(16), {routeBytes: NO_MAP}).bytes).header.version, 3);
 });
 
 
 test('checkWayback keeps the way-back section when the identity holds, and drops it after a byte change', async () => {
   const snapshot = await snap();
   const plain = Uint8Array.from({length: 8192}, (_, i) => (i * 7) & 255);
-  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(plain), {format: 2, routeBytes: new Uint8Array(0)});
+  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(plain), {routeBytes: NO_MAP});
   const out = embedS(plain, waybackSections({wayback: made.bytes}));
   assert.deepEqual(readS(out).map(x => x.type), [SEC.WAYBACK]);
   assert.equal((await checkWayback(out)).status, 'ok');
@@ -114,9 +113,9 @@ test('checkWayback keeps the way-back section when the identity holds, and drops
   assert.equal(dropped.file.length, plain.length);
 });
 
-test('format 2 without routeBytes throws: there is no default grey flag (D0 item 4)', async () => {
+test('without routeBytes the build throws: there is no default grey flag (D0 item 4)', async () => {
   const snapshot = await snap();
-  assert.throws(() => waybackFromSnapshot(snapshot, route, new Uint8Array(16), {format: 2}), /routeBytes/);
+  assert.throws(() => waybackFromSnapshot(snapshot, route, new Uint8Array(16)), /routeBytes/);
 });
 
 // Owner ruling (18 Nov, option a): before a file is sent, the way-back data stays only when its route identity equals the
@@ -124,7 +123,7 @@ test('format 2 without routeBytes throws: there is no default grey flag (D0 item
 test('a route file whose bytes changed after addWayback loses its way-back trailer before it is sent', async () => {
   const gpx = {name: 'Identity', pts: route.map(r => [...r.point, 0])};
   const plain = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), map: {styled: true}, speedKmh: 18}).file;
-  const w = await addWayback(plain, {cells: cellsOf(response()), format: 2});
+  const w = await addWayback(plain, {cells: cellsOf(response())});
   w.file = embedS(plain, waybackSections(w));
   const kept = await checkWayback(w.file);
   assert.equal(kept.status, 'ok');
@@ -175,15 +174,15 @@ test('a table with an overlap, a section past the trailer, or count 5 is refused
 test('a snapshot without its covered box fails in waybackFromSnapshot', async () => {
   const snapshot = await snap('line2k'), {coverBbox, ...bare} = snapshot;
   assert.deepEqual(coverBbox, waybackBbox(route, 'line2k'));
-  assert.throws(() => waybackFromSnapshot(bare, route, new Uint8Array(16)), /street data has no covered box/);
-  assert.throws(() => waybackFromSnapshot({...bare, coverBbox: [1, 2]}, route, new Uint8Array(16)), /no covered box/);
+  assert.throws(() => waybackFromSnapshot(bare, route, new Uint8Array(16), {routeBytes: NO_MAP}), /street data has no covered box/);
+  assert.throws(() => waybackFromSnapshot({...bare, coverBbox: [1, 2]}, route, new Uint8Array(16), {routeBytes: NO_MAP}), /no covered box/);
 });
 
 test('a snapshot short on a side fails with the side and the metres; a covering box passes', async () => {
   const snapshot = await snap('line2k'), [s, w, n, e] = snapshot.coverBbox;
   const short = {...snapshot, coverBbox: [s + 300 / 111320, w, n, e - 700 / (111320 * K)]};
-  assert.throws(() => waybackFromSnapshot(short, route, new Uint8Array(16)), /does not cover line2k \+ 200 m: S short by 30\d m, E short by (69|70)\d m/);
-  assert.throws(() => waybackFromSnapshot(snapshot, route, new Uint8Array(16), {reach: 'line3k'}), /does not cover line3k \+ 200 m: S short by/);
-  assert(waybackFromSnapshot(snapshot, route, new Uint8Array(16)).bytes.length > 0);
+  assert.throws(() => waybackFromSnapshot(short, route, new Uint8Array(16), {routeBytes: NO_MAP}), /does not cover line2k \+ 200 m: S short by 30\d m, E short by (69|70)\d m/);
+  assert.throws(() => waybackFromSnapshot(snapshot, route, new Uint8Array(16), {reach: 'line3k', routeBytes: NO_MAP}), /does not cover line3k \+ 200 m: S short by/);
+  assert(waybackFromSnapshot(snapshot, route, new Uint8Array(16), {routeBytes: NO_MAP}).bytes.length > 0);
 });
 

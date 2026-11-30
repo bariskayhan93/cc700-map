@@ -27,7 +27,7 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
   for (let r = wayback ? reach : null; r;) {
     let w;
     onStatus?.(0, 'Rückweg-Daten aus den Kartenzellen');   // 30 Nov: the page shows each phase
-    try { w = await addWayback(routeFile, {format: 2, reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
+    try { w = await addWayback(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
     // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: the far source comes from the map cells (cellFar, js/osm.js)
     const src = cells.far ?? null; let farReason = src ? null : 'keine Fernkarten-Daten', hoWayback = null;
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down

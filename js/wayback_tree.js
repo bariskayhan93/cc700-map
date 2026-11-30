@@ -54,21 +54,6 @@ export function routeSamples(route, stepM) {
   return out;
 }
 
-function reverseSearch(N, inAdj, starts, limit) {
-  const dist = new Float64Array(N).fill(Infinity);
-  const heap = new MinHeap();
-  for (const s of starts) { dist[s] = 0; heap.push(0, s); }
-  while (heap.size) {
-    const [d, v] = heap.pop();
-    if (d > dist[v]) continue;
-    for (const e of inAdj[v]) {
-      const nd = d + e.m;
-      if (nd <= limit && nd < dist[e.u]) { dist[e.u] = nd; heap.push(nd, e.u); }
-    }
-  }
-  return dist;
-}
-
 // Splits edges longer than SPLIT_M. Both directions of an edge pair share the same new nodes.
 function splitGraph(graph, pts) {
   const index = new Map(graph.nodes.map((n, i) => [n.id, i]));
@@ -100,99 +85,23 @@ function splitGraph(graph, pts) {
   return {edges, index};
 }
 
-// Removes the records that make a forward chain loop or never reach the route. A chain follows a
-// record's next, else the tree A next. Rounds repeat until no chain is open. Input and output use
-// original node indexes: {x, nx, dist}.
-export function removeForwardCycles(records, treeNext, limit = treeNext.length) {
-  let recs = records, removed = 0;
-  for (;;) {
-    const byNode = new Map(recs.map(r => [r.x, r]));
-    const bad = new Set();
-    for (const r of recs) {
-      let y = r.nx, steps = 0;
-      for (;;) {
-        if (y === r.x) { bad.add(r.x); break; }
-        const rr = byNode.get(y);
-        if (!rr && treeNext[y] === -1) break;
-        y = rr ? rr.nx : treeNext[y];
-        if (++steps > limit) { bad.add(r.x); break; }
-      }
-    }
-    if (!bad.size) return {records: recs, removed};
-    removed += bad.size;
-    recs = recs.filter(r => !bad.has(r.x));
-  }
-}
-
-// Counts the stored nodes whose forward chain, in some chunk, does not end at a route node.
-// Returns {open, maxSteps}: open chains, and the longest chain that ends.
+// Counts the stored nodes whose next chain does not end at a route node. Returns {open, maxSteps}: open chains, and
+// the longest chain that ends. 30 Nov: the forward exception lists (version 1, forward mode) are retired.
 export function forwardChainsOpen(model) {
   const N = model.nodes.length;
-  const lists = model.chunks.length ? model.chunks : [[]];
   let open = 0, maxSteps = 0;
-  for (const list of lists) {
-    const rec = new Map(list.map(r => [r.node, r.next]));
-    for (let n = 0; n < N; n++) {
-      let y = n, steps = 0, ok = false;
-      for (; steps <= N; steps++) {
-        const hasRec = rec.has(y);
-        if (!hasRec && model.nodes[y].next === -1) { ok = true; break; }
-        y = hasRec ? rec.get(y) : model.nodes[y].next;
-      }
-      if (ok) maxSteps = Math.max(maxSteps, steps); else open++;
+  for (let n = 0; n < N; n++) {
+    let y = n, steps = 0, ok = false;
+    for (; steps <= N; steps++) {
+      if (model.nodes[y].next === -1) { ok = true; break; }
+      y = model.nodes[y].next;
     }
+    if (ok) maxSteps = Math.max(maxSteps, steps); else open++;
   }
   return {open, maxSteps};
 }
 
-// Forward exception lists, one per route km (see the plan, Task 6, rules 1 to 8).
-// Records are made only for stored nodes; a record whose next node is not stored is dropped.
-function forwardLists({N, outAdj, inAdj, onRoute, keep, next, newIndex, totalM, R, stats}) {
-  const chunks = [];
-  const inRange = (list, lo, hi) => !!list && list.some(g => g >= lo && g <= hi);
-  for (let c = 0; c * 1000 < totalM; c++) {
-    const lo = c * 1000 - 50 - R, hi = c * 1000 + 4000;
-    const goals = [];
-    for (let i = 0; i < N; i++) if (inRange(onRoute[i], lo, hi)) goals.push(i);
-    const F = reverseSearch(N, inAdj, goals, 2 * R + 4000);
-    const ownStarts = [];
-    for (let i = 0; i < N; i++) if (inRange(onRoute[i], c * 1000 - 50, c * 1000 + 1000)) ownStarts.push(i);
-    const own = reverseSearch(N, inAdj, ownStarts, R);
-    const opt = x => {
-      const out = [];
-      for (const e of outAdj[x]) if (F[e.v] + e.m <= F[x] + 0.01) out.push(e.v);
-      return out;
-    };
-    const seen = new Uint8Array(N);
-    const records = [];
-    for (let n0 = 0; n0 < N; n0++) {
-      if (!keep[n0] || own[n0] === Infinity || F[n0] === Infinity) continue;
-      let x = n0;
-      while (F[x] > 0 && F[x] < Infinity && !seen[x]) {
-        seen[x] = 1;
-        const o = opt(x);
-        if (!o.length) break;
-        const an = next[x];
-        const ok = an >= 0 && o.includes(an);
-        const nx = ok ? an : o[0];
-        if (!ok) {
-          if (!keep[x]) stats.skippedNotStored++;
-          else if (!keep[nx]) stats.droppedExceptions++;
-          else records.push({x, nx, dist: F[x]});
-        }
-        x = nx;
-      }
-    }
-    const cleaned = removeForwardCycles(records, next);
-    stats.cycleRecordsRemoved += cleaned.removed;
-    chunks.push(cleaned.records
-      .map(r => ({node: newIndex[r.x], next: newIndex[r.nx], dist: Math.round(r.dist)}))
-      .sort((p, q) => p.node - q.node));
-  }
-  return chunks;
-}
-
-export function buildWaybackModel(graph, route, {reach = 'line2k', exceptions = false} = {}) {
+export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
   if (!REACH[reach] && reach !== 'ride1500') throw new Error(`unknown reach ${reach}`);
   if (!Array.isArray(route) || route.length < 2) throw new Error('route needs two points');
   const R = REACH[reach] ? REACH[reach].ride : 1500, AIR = REACH[reach] ? REACH[reach].air : REACH.line2k.air;
@@ -315,14 +224,6 @@ export function buildWaybackModel(graph, route, {reach = 'line2k', exceptions = 
   const stats = {graphNodes, splitNodes: N - graphNodes, routeNodes, stored: kept.length, extras: extras.length, exitEnds, exitDropped, noWay: 0, noWayInside2km: 0};
   for (let i = 0; i < graphNodes; i++) if (dist[i] === Infinity) { stats.noWay++; if (withinAir(i)) stats.noWayInside2km++; }
 
-  const model = {nodes, extras, chunks: [], stats};
-  if (exceptions) {
-    const fstats = {skippedNotStored: 0, droppedExceptions: 0, cycleRecordsRemoved: 0};
-    model.chunks = forwardLists({N, outAdj, inAdj, onRoute, keep, next, newIndex, totalM: route.at(-1).progress / 100, R, stats: fstats});
-    stats.exceptionRecords = model.chunks.reduce((s, c) => s + c.length, 0);
-    stats.skippedNotStored = fstats.skippedNotStored;
-    stats.droppedExceptions = fstats.droppedExceptions;
-    stats.cycleRecordsRemoved = fstats.cycleRecordsRemoved;
-  }
+  const model = {nodes, extras, stats};
   return model;
 }

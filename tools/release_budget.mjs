@@ -36,7 +36,7 @@ export async function budgetOf(routeFile, {snapshot = null, reaches = ['line3k',
   const blockFailures = [...new Set(costs.flatMap(c => budgetFailures(c)))];
   const files = {};
   for (const reach of reaches) {
-    const made = snapshot ? waybackFromSnapshot(snapshot, route, id, {reach, format: 2, routeBytes: routeFile}) : null;
+    const made = snapshot ? waybackFromSnapshot(snapshot, route, id, {reach, routeBytes: routeFile}) : null;
     const sections = made ? [{type: SECTION.WAYBACK, bytes: made.bytes}] : [];
     const file = sections.length ? embedSections(routeFile, sections) : routeFile;
     files[reach] = {reachUsed: made ? made.reach : null, fileBytes: file.length, routeAndMapBytes: routeFile.length, mapBytes: routeFile.length - mapAt,

@@ -5,7 +5,7 @@ import {captureRoutingSnapshot} from './routing_snapshot.js';
 import {buildTransitionGraph} from './recovery_transitions.js';
 import {bikeWayPolicy} from './recovery_graph.js';
 import {buildWaybackModel, REACH} from './wayback_tree.js';
-import {encodeWayback, encodeWaybackV3, decodeWayback, makeFrame} from './wayback_format.js';
+import {encodeWaybackV3, makeFrame} from './wayback_format.js';
 import {greyFlags} from './wayback_grey.js';
 import {thinWayback} from './wayback_thin.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
@@ -44,22 +44,21 @@ export function corridorBoxes(route, reach = 'line2k', pieceM = 5000) {
   }
   return boxes;
 }
-// Pure step. Returns {bytes, reach, model}, or null when the way-back bytes exceed maxBytes in every reach. format 2
-// (cc27): way-back version 3 with the grey flags of routeBytes (the route file with its map). The caller puts the
-// section with embedSections.
-export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', exceptions = false, maxBytes = 0, format = 1, routeBytes = null} = {}, preparedGraph) {
-  if (format === 2 && !routeBytes) throw new Error('format 2 needs routeBytes: the grey flags come from the map (D0 item 4)');
+// Pure step. Returns {bytes, reach, model}, or null when the way-back bytes exceed maxBytes in every reach. The bytes:
+// way-back version 3 (cc27, thinned to 2 m) with the grey flags of routeBytes (the route file with its map). The caller
+// puts the section with embedSections.
+export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', maxBytes = 0, routeBytes = null} = {}, preparedGraph) {
+  if (!routeBytes) throw new Error('way-back data needs routeBytes: the grey flags come from the map (D0 item 4)');
   checkCover(snapshot, waybackBbox(route, reach), reach);   // snapshot.json too: no silent cut (20 Nov)
   const graph = preparedGraph ?? buildTransitionGraph(snapshot, {wayPolicy, unsupportedRestrictions: 'keep'})   // 25 Nov: the tree has no turn rules;
   const encode = model => {
-    if (format !== 2) return {bytes: encodeWayback(model, routeId)};
     const bytes = thinWayback(encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(model.nodes.map(n => n.point)))));   // 30 Nov: 2 m (js/wayback_thin.js)
     return {bytes};
   };
   const make = rch => {
-    const model = buildWaybackModel(graph, route, {reach: rch, exceptions});
+    const model = buildWaybackModel(graph, route, {reach: rch});
     try { return {...encode(model), reach: rch, model, graph}; }
-    catch (e) { if (format === 2 && /does not fit version 3/.test(e.message)) return null; throw e; }
+    catch (e) { if (/does not fit version 3/.test(e.message)) return null; throw e; }
   };
   // cc27: the chosen reach first, then the smaller ones (3 -> 2 -> 1 km) when the data does not fit
   const start = REACH_CHAIN.indexOf(reach);
@@ -128,15 +127,15 @@ export async function checkWayback(file) {
 
 // Route file bytes and the map cells of the page -> the way-back section bytes. The caller puts them with embedSections.
 // Throws when no data can be made; the caller keeps the plain file.
-export async function addWayback(routeBytes, {maxBytes = 0, format = 1, reach = 'line2k', cells = null} = {}) {
+export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null} = {}) {
   const route = readNativeRoute(routeBytes), r = reach;
   const snapshot = await loadWaybackSnapshot(route, r, cells);
-  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, format, routeBytes, reach: r});
+  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, routeBytes, reach: r});
   if (!made) throw new Error('way-back data exceeds ' + maxBytes + ' bytes');
   if (!made.model.stats.stored) throw new Error('no stored street');
   const q = cellRegion(route, r);
   return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats: made.model.stats,
-    snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {reach: r, maxBytes, format}};
+    snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {reach: r, maxBytes}};
 }
 
 // WP 6: the same way-back data for another file of the same route (the handover detail map). The section carries the id

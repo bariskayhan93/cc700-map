@@ -179,7 +179,7 @@ test('file work above 300 ms stops with code 5, no line, and the file is closed'
 // Ride 18 Nov: most detour frames showed wb10. A line of more than 32 points now draws its first 32 points (from the rider)
 // and the text has '+'. A chain of 91 nodes, 10 m apart, runs south to the route.
 const chainModel = {nodes: Array.from({length: 91}, (_, i) => ({point: p(0, i * 10), dist: i * 10, next: i > 0 ? i - 1 : -1})),
-  extras: [], chunks: []};
+  extras: []};
 const longFile = path.join(work, 'long.bin');
 fs.writeFileSync(longFile, embedWayback(routeBytes, encodeWaybackV3(chainModel, id, () => 1)));
 test('a line of more than 32 points draws its first 32 points from the rider and shows the full distance with +', () => {

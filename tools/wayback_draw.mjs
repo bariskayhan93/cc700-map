@@ -21,9 +21,9 @@ const x0 = mid[0] - W / 2, y0 = mid[1] - H / 2;
 const inWin = (X, Y, m = 1700) => X > x0 - m && X < x0 + W + m && Y > y0 - m && Y < y0 + H + m;
 // Nodes near the window, with a local index. Chains can leave the window, so keep a wide margin.
 const keep = new Map(); const nodes = [];
-w.nodes.forEach((n, i) => { if (inWin(n.X, n.Y, 9000)) { keep.set(i, nodes.length); nodes.push([n.X - x0, n.Y - y0, n.next, Math.round(n.distDm / 10)]); } });
+w.nodes.forEach((n, i) => { if (inWin(n.x, n.y, 9000)) { keep.set(i, nodes.length); nodes.push([n.x - x0, n.y - y0, n.next, n.distM]); } });
 for (const n of nodes) n[2] = n[2] >= 0 && keep.has(n[2]) ? keep.get(n[2]) : -1;
-const extras = w.extras.filter(e => keep.has(e.a) && keep.has(e.b) && inWin(w.nodes[e.a].X, w.nodes[e.a].Y)).map(e => [keep.get(e.a), keep.get(e.b)]);
+const extras = w.extras.filter(e => keep.has(e.a) && keep.has(e.b) && inWin(w.nodes[e.a].x, w.nodes[e.a].y)).map(e => [keep.get(e.a), keep.get(e.b)]);
 const byXY = new Map(nodes.map((n, i) => [n[0] + ',' + n[1], i]));
 // The real core gives the answer for each grid position.
 const lines = [], cols = W / G, rows = H / G;

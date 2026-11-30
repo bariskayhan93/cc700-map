@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import {hav} from '../js/geo.js';
 import {gridFixture} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
-import {encodeWayback, encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
+import {encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
 import {runCore, runSelfTest} from './wayback_core_host.mjs';
 import {compareLine} from './wayback_precision.mjs';
 const {graph, route, p} = gridFixture();
 const id = Uint8Array.from({length: 16}, (_, i) => i + 1);
 const model = buildWaybackModel(graph, route, {reach: 'line2k'});
-const file = encodeWaybackV3(model, id, () => 1), v1file = encodeWayback(model, id);   // every piece grey: the core reads states
+const file = encodeWaybackV3(model, id, () => 1), v1file = file.slice(); v1file[4] = 1;   // the version field of an old file   // every piece grey: the core reads states
 const e7 = (x, y) => { const q = p(x, y); return {latE7: Math.round(q[0] * 1e7), lonE7: Math.round(q[1] * 1e7)}; };
 const ll = pt => [pt[0] / 1e7, pt[1] / 1e7];
 const isAt = (pt, x, y, tol = 1.5) => assert(hav(ll(pt), p(x, y)) <= tol, `${ll(pt)} is not at ${x},${y}`);
@@ -129,8 +129,8 @@ test('mount refuses a sentinel cell record whose first extra index is wrong', ()
   assert.equal(runCore(bad, id, [{...e7(5, 120), flags: ON}])[0].mounted, 0);
 });
 
-// cc26 (D2): version 2 mounts; version 1 does not; the piece id.
-test('a version 1 file is refused: the core mounts version 2 only', () => {
+// cc27: version 3 mounts; version 1 does not; the piece id.
+test('a version 1 file is refused: the core mounts version 3 only', () => {
   const [r] = runCore(v1file, id, [{...e7(5, 120), flags: ON}]);
   assert.equal(r.mounted, 0);
 });
