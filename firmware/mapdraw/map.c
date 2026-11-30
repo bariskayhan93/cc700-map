@@ -103,6 +103,7 @@ typedef struct { int16_t x0,y0,x1,y1; } label_box_t;
 typedef struct { label_box_t boxes[24]; uint8_t count; } label_state_t;
 #ifdef HOST
 void host_text(int, int, const char *, uint16_t);
+void host_icon(void);                                          // renderer_host.c: counts the symbol letters
 unsigned host_name_adv(unsigned c);                            // renderer_host.c: widths in px of the name font
 #define NAME_FONT ((void *)3)                                  // host: FW_FONT_NUM is 1 and FW_FONT_UNIT is 2 (fw.h)
 #define NAME_ADV(c) (host_name_adv(c) * 16u)
@@ -128,9 +129,13 @@ static void paint_name(int x, int y, const char *t, uint16_t col) {
   void *font = FW_LABEL_FONT;                                 // the stock label font: set back after the name
   FW_LABEL_FONT = NAME_FONT;
 #ifdef HOST
-  host_text(x,y,t,col);
+  if (col == 0xffffu) host_icon(); else host_text(x,y,t,col);   // the host records names apart from the white symbol letters
 #else
-  tx_halo(FW_CANVAS, x, y, 400, col, t);   // wb_device.c: white halo (x -+ 1, y -+ 1), then col
+  if (col == 0xffffu) {                                        // the white symbol letter: no halo, colour restored
+    uint16_t old = FW_LABEL_COL; FW_LABEL_OPA = 255; FW_LABEL_COL = col;
+    fw_canvas_text(FW_CANVAS, x, y, 400, FW_LABEL_DSC, t); FW_LABEL_COL = old;
+  }
+  else tx_halo(FW_CANVAS, x, y, 400, col, t);   // wb_device.c: white halo (x -+ 1, y -+ 1), then col
 #endif
   FW_LABEL_FONT = font;
 }
@@ -146,12 +151,12 @@ static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, lab
   int iw=(int)w, x=p.x-iw/2, y=p.y-7;
   if (iw>FW_CANVAS_W || y<1 || y+14>FW_CANVAS_H-1) return;
   unsigned symbol=poi_symbol(e->style);
-  if (symbol) x=p.x+6;
+  if (symbol) x=p.x+10;                                       // its box starts at the right edge of the symbol box
   for (;;) {
     if (x<FW_CANVAS_W && x+iw>0 && !(x<90 && y+14>FW_CANVAS_H-100) &&
         label_add(state,(label_box_t){x-3,y-3,x+iw+3,y+17})) break;
-    if (!symbol || x!=p.x+6) return;
-    x=p.x-6-iw;
+    if (!symbol || x!=p.x+10) return;
+    x=p.x-10-iw;
   }
   paint_name(x,y,t,col);
 }
@@ -381,17 +386,21 @@ static __attribute__((noinline)) uint32_t name_rgb(uint32_t style) {
 // Pass 8: names of streets, water, green areas and POIs: anchor only, text from the entry, colour from its kind.
 static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
   label_state_t labels; labels.count = 0;
-  // Last paint wins. A neighbouring street name cannot erase a symbol.
-  for (int icons=0;icons<=1;icons++) for (uint32_t i=r->first;i<r->end;i++) {
+  // 30 Nov: the symbols first, each a disc of 13 px in its colour with a white letter and a 14 x 14 px box among the 24
+  // boxes; the names then avoid the symbols. A symbol whose box overlaps an earlier symbol is not painted.
+  for (int icons=1;icons>=0;icons--) for (uint32_t i=r->first;i<r->end;i++) {
     unsigned style=E[i].style, type=poi_symbol(style);
     if ((style&15)!=C_LABEL || !(icons ? type : E[i].cnt)) continue;
     pt_t q;
     if (!proj_pt(cb,P,E[i].lat,E[i].lon,&q)) continue;
     uint16_t col=fw_color_hex(name_rgb(icons && type==3 ? F_WATER : style));
     if (!icons) text(q,i,col,&labels);
-    else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7) {
-      char glyph[2]={(char)(type==1?'S':type==2?'+':'W'),0};
-      paint_name(q.x-3,q.y-7,glyph,col);
+    else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7 && labels.count<24 &&
+             label_add(&labels,(label_box_t){q.x-7,q.y-7,q.x+7,q.y+7})) {
+      unsigned g=type==1?'S':type==2?'+':'W';
+      char glyph[2]={(char)g,0};
+      rs_canvas c=canvas(); rs_disk(&c,q.x,q.y,13,col);
+      paint_name(q.x-(int)(((NAME_ADV(g)+8u)>>4)/2),q.y-7,glyph,0xffffu);
     }
   }
 }

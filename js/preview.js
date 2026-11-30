@@ -225,12 +225,14 @@ function drawLabels(g, labels, collision = false) {
     g.fillStyle = rgb565(colour);
     g.fillText(label, left, top);
   }
-  for (const { label, style, box: [left, top] } of placeLabels(labels, collision)) {
-    paint(label, left, top, NAME_COLOUR[nameKind(style)]);
-  }
-  for (const { style, points: [[x, y]] } of labels) {
-    const type = poiSymbol(style);
-    if (type) paint(['', 'S', '+', 'W'][type], x - 3, y - 7, type === 3 ? '#1f6fd0' : '#a52a2a');
+  // As the unit: a POI symbol is a disc of 13 px in its colour with a white letter (map.c draw_names), placed before the names.
+  for (const { label, style, icon, points: [[x, y]], box: [left, top] } of placeLabels(labels, collision)) {
+    if (!icon) { paint(label, left, top, NAME_COLOUR[nameKind(style)]); continue; }
+    const type = poiSymbol(style), letter = ['', 'S', '+', 'W'][type];
+    g.fillStyle = rgb565(type === 3 ? '#1f6fd0' : '#a52a2a');
+    g.beginPath(); g.arc(x + 0.5, y + 0.5, 6.5, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = rgb565('#ffffff');
+    g.fillText(letter, x - Math.trunc(g.measureText(letter).width / 2), y - 7);
   }
 }
 

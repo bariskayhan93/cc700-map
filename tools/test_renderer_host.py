@@ -110,9 +110,9 @@ class RendererHost(unittest.TestCase):
             with self.subTest(case=case):
                 self.assertEqual(self.run_case(case)["labels"],count)
 
-    def test_icon_only_block_exceeds_text_count_without_scratch(self):
-        data = self.run_case("labels_icons")
-        self.assertEqual(data["labels"], 30)
+    def test_icon_only_block_paints_one_symbol_per_box_without_scratch(self):
+        data = self.run_case("labels_icons")   # 30 symbols at one point: the first takes the box, the others overlap it
+        self.assertEqual([data["labels"], data["icons"]], [0, 1])
         self.assertEqual(data["allocations"], 0)
 
     def test_label_positions_and_anchor_calls_are_pinned(self):   # the name pass through probe() must keep them

@@ -209,13 +209,16 @@ test('an unnamed area, an unnamed water line and a line on the route get no name
   assert.deepEqual(c, []);
 });
 
-test('shop text tries both sides and leaves an unknown subtype centred',()=>{
+test('a POI symbol takes its box first; its text tries the right side, then the left, 10 px from the anchor',()=>{
  const shop={style:0x1402c,label:'PENNY',points:[[120,80]]};
- const blocker={label:'Road',points:[[140,80]]};
- const [,placed]=placeLabels([blocker,shop]);
- assert.equal(placed.box[2],114);
- assert.equal(placeLabels([shop])[0].box[0],126);
- assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));
+ const blocker={label:'Road',points:[[160,80]]};
+ const [icon,road,placed]=placeLabels([blocker,shop]);
+ assert.deepEqual([icon.icon,icon.box],[true,[113,73,127,87]]);   // 14 x 14 px around the anchor
+ assert.equal(road.label,'Road');
+ assert.equal(placed.box[2],110);                                 // left side: ends 10 px left of the anchor
+ assert.equal(placeLabels([shop])[1].box[0],130);                 // right side: starts 10 px right of the anchor
+ assert.equal(placeLabels([{label:'Road',points:[[125,80]]},shop]).map(l=>l.label).join(),'PENNY,PENNY');   // a name on the symbol yields
+ assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));   // unknown subtype: no symbol, centred
 });
 
 // ---- supermarkets (30 Nov): discounters only by default, neighbours within 60 m as one symbol ----

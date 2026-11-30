@@ -18,11 +18,13 @@ uint32_t host_cnt, host_selection_checks;
 ent_t *host_ents;
 static unsigned locks, unlocks, held, callbacks, draws, allocations, fail_alloc, projected_points;
 static unsigned live_bytes, peak_bytes;
-static unsigned failed_projection, labels, label_mode, probe_far;
+static unsigned failed_projection, labels, label_mode, probe_far, icons;
+void host_icon(void) { icons++; }
 int host_proj_zoom = 15, host_proj_rot = 1; float host_map_head = 30.0f;
 static pt_t input_anchors[256];
+static unsigned input_order[512];   /* labels_json: the entry of each projection, in the order of draw_names */
 static int32_t input_names[256][64];
-static unsigned input_kinds[256];   /* labels_json: style bits 12-14 of each name (the kind), 0 = street */
+static unsigned input_kinds[256];   /* labels_json: style bits 12-14 of each name (the kind, 0 = street), 16-17 (symbol) */
 static unsigned accepted[24];
 static int accepted_boxes[24][4];
 static unsigned long long label_trace = 1469598103934665603ULL;   /* placed labels: x, y and the entry */
@@ -121,7 +123,7 @@ static void project(const float *ll, uint32_t n) {
     if(label_mode==3) projected[0]=(pt_t){0,128};
     if(label_mode==4) projected[0]=(pt_t){30,200};
     if(label_mode==5) projected[0]=(pt_t){120+17*(i%2),128};
-    if(label_mode==6) projected[0]=input_anchors[callbacks];
+    if(label_mode==6) projected[0]=input_anchors[input_order[callbacks%512u]];   /* draw_names: the symbols, then the names */
   }
   if (failed_projection && n>1) projected[1].x=5000;
   if (probe_far && n==1) projected[0].x=5000;                 /* the stock probe of the own projection fails */
@@ -174,7 +176,7 @@ int main(int argc, char **argv) {
     for(unsigned i=0;i<n;i++) {
       int x,y,kind=0;char hex[511];
       require(fgets(row,sizeof row,stdin) && sscanf(row,"%d%d%510s%d",&x,&y,hex,&kind)>=3 && strlen(hex)%2==0,"label input");   /* "x y hex [kind]" */
-      input_kinds[i]=kind<0?0u:(unsigned)kind & 0x7000u;
+      input_kinds[i]=kind<0?0u:(unsigned)kind & 0x37000u;   /* the kind and the symbol type (bits 16-17) */
       input_anchors[i]=(pt_t){x,y};
       for(unsigned j=0;j<strlen(hex)/2;j++){unsigned b;require(sscanf(hex+2*j,"%2x",&b)==1,"hex input");((char *)input_names[i])[j]=b;}
     }
@@ -234,6 +236,7 @@ int main(int argc, char **argv) {
     }
     if(!strcmp(which,"labels_unterminated")) names[0]=names[1]=0x41414141;
     if(label_mode==6) for(unsigned i=0;i<n;i++) {host_ents[i].pts=input_names[i];host_ents[i].cnt=32;host_ents[i].style|=input_kinds[i];}
+    if(label_mode==6) {unsigned k=0;for(unsigned i=0;i<n;i++) if(input_kinds[i]>>16) input_order[k++]=i;for(unsigned i=0;i<n;i++) input_order[k++]=i;}
   }
   if (!strcmp(which,"geometry60")) {
     for (unsigned i=0;i<60;i++) {
@@ -310,9 +313,9 @@ int main(int argc, char **argv) {
   for (unsigned i=0;i<pixels;i++) painted += host_buf[i]!=0;
   printf("{\"locks\":%u,\"unlocks\":%u,\"callbacks\":%u,\"draws\":%u,"
          "\"allocations\":%u,\"peak_bytes\":%u,\"live_bytes\":%u,"
-         "\"selection_checks\":%u,\"labels\":%u,\"label_trace\":%llu,\"trace\":%llu,\"visible_trace\":%llu,\"visible_draws\":%u,\"first_frame_callbacks\":%u,\"guard_changed\":%u,\"painted\":%u,\"projected_points\":%u,\"font_errors\":%u,\"font_restored\":%u}\n",locks,unlocks,callbacks,draws,
+         "\"selection_checks\":%u,\"labels\":%u,\"label_trace\":%llu,\"trace\":%llu,\"visible_trace\":%llu,\"visible_draws\":%u,\"first_frame_callbacks\":%u,\"guard_changed\":%u,\"painted\":%u,\"projected_points\":%u,\"font_errors\":%u,\"font_restored\":%u,\"icons\":%u}\n",locks,unlocks,callbacks,draws,
          allocations,peak_bytes,live_bytes,host_selection_checks,labels,label_trace,(unsigned long long)trace,(unsigned long long)visible_trace,visible_draws,first_frame_callbacks,
-         guarded[0]!=0xbeef || guarded[pixels+1]!=0xbeef,painted,projected_points,font_errors,host_label_font==(void *)7);
+         guarded[0]!=0xbeef || guarded[pixels+1]!=0xbeef,painted,projected_points,font_errors,host_label_font==(void *)7,icons);
   free(host_ents); free(guarded);
   require(!held && !live_bytes,"leaked renderer state");
   return 0;

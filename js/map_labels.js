@@ -21,20 +21,28 @@ export function labelName(name) {
 }
 export function labelBox(label, x, y, width=240, height=256, side=0) {
   if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-  const w=nameWidth(label), left=side>0?x+6:side<0?x-6-w:x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
+  const w=nameWidth(label), left=side>0?x+10:side<0?x-10-w:x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
   if (w>width || left>=width || left+w<=0 || top<1 || top+14>height-1) return null;
   if (left<90 && top+14>height-100) return null;
   return [left,top,left+w,top+14];
 }
+// As draw_names() in map.c: the POI symbols first (a 14 x 14 px box each, icon: true), then the names; 24 boxes in all.
 export function placeLabels(labels, collision=true) {
   const accepted=[], rectangles=[];
+  for (const label of labels) {
+    const type=poiSymbol(label.style), [x,y]=label.points?.[0] ?? [];
+    if (!type || !(x>=-5 && x<245 && y>=-7 && y<263)) continue;
+    const rect=[x-7,y-7,x+7,y+7];
+    if (collision && (rectangles.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
+    accepted.push({...label,icon:true,box:rect}); rectangles.push(rect);
+  }
   for (const label of labels) {
     if (!label.label || !label.points?.length) continue;
     for (const side of poiSymbol(label.style) ? [1,-1] : [0]) {
       const box=labelBox(label.label,...label.points[0],240,256,side);
       if (!box) continue;
       const rect=[box[0]-3,box[1]-3,box[2]+3,box[3]+3];
-      if (collision && (accepted.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
+      if (collision && (rectangles.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
       accepted.push({...label,box}); rectangles.push(rect); break;
     }
   }
