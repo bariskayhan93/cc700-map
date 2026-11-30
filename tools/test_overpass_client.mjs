@@ -1,7 +1,7 @@
 // node tools/test_overpass_client.mjs: the page's Overpass client (js/overpass_client.js), with a fake fetch and no wait.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {overpassJSON, resetOverpassClient, SERVERS, SLOT_WAIT_MS, MAX_OPEN} from '../js/overpass_client.js';
+import {overpassJSON, resetOverpassClient, SERVERS, SLOT_WAIT_MS, BUSY_WAIT_MS, MAX_OPEN} from '../js/overpass_client.js';
 const reply = (url, status, body = {elements: []}) => ({url, status, ok: status === 200, json: async () => body});
 function fake(plan) {   // plan: host -> list of statuses, one used per call (the last one repeats)
   const calls = [];
@@ -33,7 +33,7 @@ test('all servers refuse: the last error, no endless loop', async () => {
   resetOverpassClient();
   const f = fake({[host(0)]: [500], [host(1)]: [500], [host(2)]: [503]});
   await assert.rejects(overpassJSON('q', opts(f)), /Overpass 503/);
-  assert.equal(f.calls.length, 3);
+  assert.equal(f.calls.length, 4);   // 500, 500, then 503 twice (one busy retry)
 });
 test(`at most ${MAX_OPEN} requests are open at a time`, async () => {
   resetOverpassClient();
@@ -41,4 +41,17 @@ test(`at most ${MAX_OPEN} requests are open at a time`, async () => {
   const fetchImpl = async url => { peak = Math.max(peak, ++now); await new Promise(r => setTimeout(r, 5)); now--; return reply(url, 200); };
   await Promise.all(Array.from({length: 6}, () => overpassJSON('q', {fetchImpl})));
   assert.equal(peak, MAX_OPEN);
+});
+test('a 504 waits 10 s once on that server and sends again; a second 504 goes to the next server', async () => {
+  resetOverpassClient();
+  const f = fake({[host(0)]: [504, 200]}), waits = [], notes = [];
+  assert.equal((await overpassJSON('q', opts(f, waits, notes))).server, host(0));
+  assert.deepEqual(f.calls, [host(0), host(0)]);
+  assert.deepEqual(waits, [BUSY_WAIT_MS]);
+  assert.match(notes[0], /Fehler 504, warte 10 s/);
+  resetOverpassClient();
+  const g = fake({[host(0)]: [504, 502], [host(1)]: [200]}), w2 = [];
+  assert.equal((await overpassJSON('q', opts(g, w2))).server, host(1));
+  assert.deepEqual(g.calls, [host(0), host(0), host(1)]);
+  assert.deepEqual(w2, [BUSY_WAIT_MS]);
 });
