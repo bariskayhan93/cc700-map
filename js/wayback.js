@@ -15,7 +15,8 @@ import {readNativeRoute} from './native_route.js';
 import {hav} from './geo.js';
 import {overpassJSON} from './overpass_client.js';
 
-export const WAYBACK_MAX_BYTES = 1536 * 1024;   // test limit for the way-back bytes of one route file
+// 30 Nov (owner): no separate way-back limit. The 1,536 KB cap of 17 Nov had no device reason (the unit reads the section
+// in 192 B blocks near the rider); the page file guard (FILE_LIMIT, js/cc27_file.js) is the only size limit. maxBytes stays for tests.
 const MARGIN_M = 200;                           // margin over the reach: the longest piece (cc27: reach 1, 2 or 3 km)
 export const REACH_CHAIN = ['line3k', 'line2k', 'line1k'];   // the page steps down when the data does not fit
 
@@ -175,7 +176,7 @@ export async function checkWayback(file) {
 
 // Route file bytes -> the way-back section bytes and the grey section bytes (null: no grey section). The caller puts them
 // with embedSections. Throws when no data can be made; the caller keeps the plain file. layer (default true): the grey section.
-export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = WAYBACK_MAX_BYTES, format = 1, layer = true, reach = 'line2k', caps = GREY_CAPS, cells = null} = {}) {
+export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = 0, format = 1, layer = true, reach = 'line2k', caps = GREY_CAPS, cells = null} = {}) {
   const route = readNativeRoute(routeBytes), r = fetchReach(route, reach, cells);
   const snapshot = await loadWaybackSnapshot(route, fetchImpl, r, cells);
   const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, format, routeBytes, layer, reach: r, caps});

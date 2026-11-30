@@ -33,7 +33,7 @@ Forward mode is removed from the core (cc26, R-D2). The installed test image (cc
 The page has the option "Rückweg-Linie (Test)" in the patch settings. The default is off, and the route file is then unchanged.
 With the option on, the page loads the streets in the box of the route plus 2.2 km from Overpass (node ids, way tags, turn restrictions), builds the tree and appends the data after the checked route file.
 
-- The page writes no way-back data when the street data is not complete, when the box exceeds 600 km², or when the data exceeds 1,536 KB at both reaches (2 km, then 1.5 km), or when the file with the data exceeds the 4,000,000 B limit of the page. The plain route file stays, and the summary line gives the cause.
+- The page writes no way-back data when the street data is not complete, when the box exceeds 600 km², or when the file with the data exceeds the 4,000,000 B limit of the page at every reach (3, 2, 1 km). Since 30 Nov there is no separate way-back cap. The plain route file stays, and the summary line gives the cause.
 - One short route was compared: the page data from Overpass and the host data from the PBF snapshot are byte-identical (210,916 B, 15,982 stored nodes). This is one route on one day.
 - Not measured: a long route. A 70 km loop can exceed the 600 km² box. The load time and memory on a phone are not measured.
 - Only the way-back test firmware reads the data. The effect of the longer file on other firmware is not tested, except that the test unit opened and followed such a route.

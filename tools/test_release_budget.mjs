@@ -30,8 +30,8 @@ test('the gate fails for a file over 4,000,000 B and passes for the fixture', as
   assert.equal(r.flags.every(x => x === 7), true);
   const big = structuredClone(r); big.files.line3k.fileBytes = 4000001;
   assert.match(gate(big).join(), /line3k: file 4000001 B over 4,000,000 B/);
-  const wide = structuredClone(r); wide.files.line1k.waybackBytes = 1536 * 1024 + 1;
-  assert.match(gate(wide).join(), /line1k: way-back section .* over 1,572,864 B/);
+  const wide = structuredClone(r); wide.files.line1k.waybackBytes = 1536 * 1024 + 1;   // 30 Nov: no separate way-back cap
+  assert.deepEqual(gate(wide), []);
   const block = structuredClone(r); block.blockFailures = ['decodedBytes'];
   assert.match(gate(block).join(), /block limits: decodedBytes/);
   const grey = structuredClone(r); grey.files.line3k.grey.over = 2;

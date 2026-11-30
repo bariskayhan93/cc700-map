@@ -5,13 +5,13 @@
 //        [--ride <track.json>] [--reach line3k|line2k|line1k|all] [--receipt <manifest.json>]
 // --cells: map cells as .local/study/m90/cells (<r,c>.json Overpass elements; n<r,c>.json the point features).
 // --ride: [[lat, lon, ...], ...] rider positions for the grey reads. Exit 1 when a gate fails.
-// Gate: file <= 4,000,000 B; way-back section <= 1,536 KB; every map block within its limits; no grey screen over a cap.
+// Gate: file <= 4,000,000 B (30 Nov: no separate way-back cap); every map block within its limits; no grey screen over a cap.
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {readNativeRoute} from '../js/native_route.js';
 import {auditMapSection, budgetFailures, MAP_BUDGET} from '../js/map_budget.js';
 import {cc27Flags, FILE_LIMIT} from '../js/cc27_file.js';
-import {routeIdentity, waybackFromSnapshot, WAYBACK_MAX_BYTES} from '../js/wayback.js';
+import {routeIdentity, waybackFromSnapshot} from '../js/wayback.js';
 import {SECTION, embedSections} from '../js/wayback_embed.js';
 import {readGreyLayer, GREY_CAPS} from '../js/wayback_grey_layer.js';
 import {greyCells} from '../js/screen_proof.js';
@@ -78,7 +78,6 @@ export function gate(report) {
   if (report.blockFailures.length) out.push('block limits: ' + report.blockFailures.join(', '));
   for (const [reach, f] of Object.entries(report.files)) {
     if (f.fileBytes > FILE_LIMIT) out.push(`${reach}: file ${f.fileBytes} B over 4,000,000 B`);
-    if (f.waybackBytes > WAYBACK_MAX_BYTES) out.push(`${reach}: way-back section ${f.waybackBytes} B over ${WAYBACK_MAX_BYTES.toLocaleString('en')} B`);
     if (f.grey && f.grey.over) out.push(`${reach}: ${f.grey.over} grey screens over a cap`);
   }
   return out;

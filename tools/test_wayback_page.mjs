@@ -245,7 +245,7 @@ test('a grey fit over its removal limit gives no grey section and keeps the way-
   assert.deepEqual(over.bytes, ok.bytes);
 });
 
-// Final review: the 1,536 KB cap is for the way-back section; the grey section has its own section (file guard 4 MB).
+// Final review: a size cap (maxBytes; none on the page since 30 Nov) is for the way-back section; the grey section has its own section (file guard 4 MB).
 test('the way-back size limit counts the way-back section only, not the grey section', async () => {
   const snapshot = await loadWaybackSnapshot(route, fetchOf([{body: response()}]), 'line3k');
   const id = new Uint8Array(16), none = new Uint8Array(0);
