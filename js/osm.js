@@ -3,11 +3,12 @@
 // the phone (Cache API). Rules: OSRM bicycle profile access, OpenMapTiles zoom-13 selection.
 import { frame, rdp, lineLen, hav } from './geo.js';
 import { captureNavigationSource, mergeNavigationSources } from './navsource.js';
+import { overpassJSON } from './overpass_client.js';
+let overpassWait = null;                             // loadOSM: the page's status line while the client waits for a server
 const DLAT = 0.05, DLON = 0.08, MARGIN = 0.004;     // cell size; context around a cell for generalization (~400 m)
 const REACH = 0.005;                                // cells within ~550 m of the route are loaded
 const CELL_V = 9, NAMES_V = 10;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov)
 const CACHE = 'cc700-osm-v3', MAX_AGE = 30 * 864e5; // a cell is loaded again after 30 days
-const API = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];   // fastest first; 28 Nov: the mail.ru instance also answers where the others refuse a network
 const HIGHWAY = 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|road|service|track|cycleway|path|footway|pedestrian|bridleway';
 const BUILT = 'residential|commercial|retail|industrial|garages|railway|construction';
 const GREEN_LU = 'forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield', GREEN_LEI = 'park|garden|playground|pitch|golf_course|nature_reserve', GREEN_NAT = 'wood|scrub|grassland|heath|wetland';
@@ -175,16 +176,7 @@ export function buildCell(els, r, c) {
 async function overpass(r, c) {
   const box = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN].map(v => v.toFixed(4)).join(',');
   const q = `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[waterway~"^(dock|riverbank|river|canal|stream)$"];way[railway~"^(rail|tram|light_rail)$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
-  let err;
-  for (let n = 0; n < 2 * API.length; n++) {         // server busy or down: the next server; after all of them one more round
-    try {
-      const res = await fetch(API[n % API.length], { method: 'POST', body: new URLSearchParams({ data: q }), signal: AbortSignal.timeout(100000) });
-      const j = res.ok ? await res.json() : {}; if (res.ok && !j.remark) return j.elements;
-      err = new Error('Overpass ' + (j.remark || res.status));
-    } catch (e) { err = e; }
-    if (n === API.length - 1) await new Promise(ok => setTimeout(ok, 5000));
-  }
-  throw err;
+  return (await overpassJSON(q, {timeoutMs: 100000, onWait: overpassWait})).json.elements;   // js/overpass_client.js: servers, 429 wait
 }
 // POIs of the node cells: [tag, value, type]. The type is a key of LANDMARK_TEXT (the three landmark types of cc27) or of
 // SUPPLY_TEXT (the conveniences of a ride, 28 Nov) in js/map_labels.js. Churches: christian, as cc27.
@@ -204,23 +196,15 @@ async function overpassNodes(r, c) {                  // traffic signals, tram s
   const box = [r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON].map(v => v.toFixed(4)).join(',');
   const q = `[out:json][timeout:60][bbox:${box}];(node[highway=traffic_signals];node[railway=tram_stop];node[public_transport=stop_position][tram=yes];` +
     `nwr[amenity=place_of_worship][religion=christian];${POIS.map(([k, v]) => `nwr[${k}=${v}]`).join(';')};);out center;`;
-  let err;
-  for (let n = 0; n < 2 * API.length; n++) {
-    try {
-      const res = await fetch(API[n % API.length], { method: 'POST', body: new URLSearchParams({ data: q }), signal: AbortSignal.timeout(70000) });
-      const j = res.ok ? await res.json() : {}; if (res.ok && !j.remark) return j.elements;
-      err = new Error('Overpass ' + (j.remark || res.status));
-    } catch (e) { err = e; }
-    if (n === API.length - 1) await new Promise(ok => setTimeout(ok, 5000));
-  }
-  throw err;
+  return (await overpassJSON(q, {timeoutMs: 70000, onWait: overpassWait})).json.elements;
 }
 const phone = {                                       // processed cells on the phone
   get: async k => (await (await caches.open(CACHE)).match('osm/' + k))?.json(),
   put: async (k, v) => (await caches.open(CACHE)).put('osm/' + k, new Response(JSON.stringify(v))),
 };
 // roads { kind, name, pts }, built-up areas and water [outer ring, ...holes], railways [points] around a track [[lat, lon]]
-export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0} = {}) {
+export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, onWait = null} = {}) {
+  overpassWait = onWait;
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
   const cells = new Set(), lines = new Map(), areas = new Map(), water = new Map(), rails = new Map(), green = new Map(), trams = new Map(), wlines = new Map(); let n = 0;
   const signals = new Map(), stops = new Map(), landmarks = new Map(), navigationCells = [], legacyLines = new Set(), navigationLines = new Map();

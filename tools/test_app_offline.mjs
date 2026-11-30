@@ -101,8 +101,10 @@ for (const styled of [false,true]) {
   assert.notEqual(flat.file.length, plain.length);
   assert.match(flat.report.waybackError, /offline/);
   // WP 6: the handover route file (no detail fills, near part only) goes in only together with a far map
-  const ho = buildRoute(gpx, [], {id: '11120000', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: all, handover: true}}).file;
-  assert.notDeepEqual(ho, plain);
+  // its own id: without streets the handover map equals the plain map, and the header time alone (1 s) does not tell them
+  // apart (30 Nov: the old Overpass loop waited 5 s offline, which hid this)
+  const ho = buildRoute(gpx, [], {id: '11120001', nameImage: () => new Uint8Array(42), speedKmh: 18, noF9: true, map: {styled: true, codec: 'd', blockFlags: all, handover: true}}).file;
+  assert.notDeepEqual(ho.subarray(4), plain.subarray(4));
   const paired = await cc27Sections(plain, {fetchImpl, reach: 'line3k', farRouteFile: ho});
   assert.deepEqual(paired.sections, [1, 4, 3]);
   assert.deepEqual(routePart(paired.file), ho, 'with a far map: the handover detail map');

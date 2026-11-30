@@ -13,11 +13,11 @@ import {GREY_CAPS} from './wayback_grey_layer.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
 import {readNativeRoute} from './native_route.js';
 import {hav} from './geo.js';
+import {overpassJSON} from './overpass_client.js';
 
 export const WAYBACK_MAX_BYTES = 1536 * 1024;   // test limit for the way-back bytes of one route file
 const MARGIN_M = 200;                           // margin over the reach: the longest piece (cc27: reach 1, 2 or 3 km)
 export const REACH_CHAIN = ['line3k', 'line2k', 'line1k'];   // the page steps down when the data does not fit
-const API = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 // The grey section (type 2, layer version 2) of a version 3 file, fitted to the caps by the screen proof (js/screen_proof.js).
 // {bytes: null, report: {reason}} when no piece is grey, a cell body is over 2 KB, the layer has over 16,384 cells or the fit
@@ -95,19 +95,8 @@ export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k',
   return null;
 }
 
-export async function overpass(query, fetchImpl) {
-  let err;
-  for (let n = 0; n < 2 * API.length; n++) {
-    try {
-      const res = await fetchImpl(API[n % API.length], {method: 'POST', body: new URLSearchParams({data: query}), signal: AbortSignal.timeout(110000)});
-      const j = res.ok ? await res.json() : {};
-      if (res.ok && !j.remark) return {json: j, live: API.includes(res.url)};   // not from a server URL: a replayed file
-      err = new Error('Overpass ' + (j.remark || res.status));
-    } catch (e) { err = e; }
-    if (n === API.length - 1) await new Promise(ok => setTimeout(ok, 5000));
-  }
-  throw err;
-}
+// The way-back and far-map requests go through the page's one Overpass client (js/overpass_client.js, 30 Nov).
+export async function overpass(query, fetchImpl, onWait = null) { return overpassJSON(query, {fetchImpl, onWait}); }
 
 // Loads the streets around the route and returns the routing snapshot. Throws when the data is not complete.
 // The last answer is kept for the page session: a rebuild of the same route (other speed or layer) asks Overpass once.
