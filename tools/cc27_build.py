@@ -40,6 +40,7 @@ run = c26.run
 TAIL = 0x421debac
 PAGE_END = 0x421e0000
 RESERVE = 1768               # free room kept in the code page (budget-plan-2026-11-16.md)
+LTO = ('-flto', '--param', 'large-stack-frame=64', '--param', 'large-stack-frame-growth=10')
 TAIL_SOURCES = ('elev.c', 'view.c')   # WP 1-3 (24 Nov): view.c moved to the tail for code room
 # The stock remaining-distance overlay call and its trampoline (design 2026-11-23 section 8).
 KM_CALL, KM_CALL_OLD, KM_TRAMP, KM_TRAMP_SIZE = 0x4204ca2e, bytes.fromhex('e54d0f'), 0x4205bdd0, 0x1c
@@ -106,10 +107,12 @@ def build(base, outdir, prefix=PREFIX, *, cc28g_line=None, diag=False):
                 (t / n).write_bytes((ROOT / 'firmware' / d / n).read_bytes())
         c26.check_map_tables(segs, t, prefix)
         elf = t / 'cc27.elf'
+        # LTO (30 Nov): one link-time unit for the area-2 sources; -372 B. The frame caps keep inlining from growing a frame
+        # over the 512 B rule (26 Nov: plain -flto gave a 896 B frame). The tail sources stay separate objects.
         # -ffunction-sections: gc-sections drops each function that the unit never calls, not only whole files
         for s in TAIL_SOURCES:
             run(prefix + 'gcc', *c26.CFLAGS, '-ffunction-sections', '-DCC26_AREA2', *dflags, '-c', '-o', t / s.replace('.c', '.o'), t / s, cwd=t)
-        run(prefix + 'gcc', *c26.CFLAGS, '-ffunction-sections', '-Wl,-T,' + str(t / 'wb_area2.ld'), '-Wl,--gc-sections', '-Wl,-e,wb_rt',
+        run(prefix + 'gcc', *c26.CFLAGS, *LTO, '-ffunction-sections', '-Wl,-T,' + str(t / 'wb_area2.ld'), '-Wl,--gc-sections', '-Wl,-e,wb_rt',
             '-DCC26_AREA2', *dflags, '-o', elf, *(t / s for s in SOURCES if s not in TAIL_SOURCES),
             *(t / s.replace('.c', '.o') for s in TAIL_SOURCES), '-lgcc', cwd=t)
         undefined = run(prefix + 'nm', '-u', elf).strip()
