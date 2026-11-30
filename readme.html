@@ -80,7 +80,7 @@
 <table><thead><tr><th>Change</th><th>Date</th><th>A route file made before</th></tr></thead><tbody><tr><td>Compact map data</td><td>18 Nov</td><td>Three times larger, same map</td></tr><tr><td>Way-back data</td><td>18 Nov</td><td>No way-back line</td></tr><tr><td>Block switches, first climb strip</td><td>19 Nov</td><td>Drawn with the older line drawer, no chart</td></tr><tr><td>Far map; detailed map to 300 m</td><td>23–24 Nov</td><td>No far map; detailed map out to 1 km with its own area fills</td></tr><tr><td>Zoom out off route, route-exit guard</td><td>24–26 Nov</td><td>Firmware only; no new file needed</td></tr><tr><td>24 names per frame, 40 per block, 12 px font</td><td>27–28 Nov</td><td>Fewer names in a larger font</td></tr><tr><td>Names of water, green and POI in colour; more POI types</td><td>28 Nov</td><td>Street and landmark names, all in black</td></tr><tr><td>POI symbols; lakes above green</td><td>29 Nov</td><td>Names only, no symbols</td></tr><tr><td>Magnifier keeps its width</td><td>29 Nov, evening</td><td>Runs; no new file needed</td></tr><tr><td>Far map fills the whole screen</td><td>29 Nov, late</td><td>Needs the new image, and the route made again so the far map is fitted to the larger screen</td></tr></tbody></table>
 <p>The dates are first commits; the firmware has to be on the unit for each line.</p>
 <h2 id="settings">Settings</h2>
-<p><strong>Firmware.</strong> The page has one target: the cc27 image for firmware V1.414. A route file from this page shows no usable map on the original firmware.</p>
+<p><strong>Firmware.</strong> The page has one target: the cc27 image on firmware V1.415 (the unit shows V1.415; the build text inside the image is <code>CC700_V1.414</code>). A route file from this page shows no usable map on the original firmware.</p>
 <p><strong>Map layers</strong>: names (streets, water, parks, POI), traffic signals, tram stops, tram lines, rough tracks, footways and paths, park paths and cycleways next to streets, separate carriageways.</p>
 <p><strong>Rückweg</strong>: the way-back line with a reach of 1, 2 or 3 km.</p>
 <p><strong>More switches</strong>: own lines, test text top left, the climb chart.</p>
@@ -131,8 +131,8 @@
 </ul>
 <p>track itself.</p>
 <ul>
-<li><strong>Format.</strong> nanopb 0.3 protobuf (firmware V1.414) with extra sections at the end of the file.</li>
-<li><strong>Firmware.</strong> The stock firmware V1.414 plus code in a free flash area. <code>tools/cc27_build.py</code> builds the image from</li>
+<li><strong>Format.</strong> nanopb 0.3 protobuf (firmware V1.415) with extra sections at the end of the file.</li>
+<li><strong>Firmware.</strong> The stock firmware V1.415 (build text <code>CC700_V1.414-dirty</code>) plus code in a free flash area. <code>tools/cc27_build.py</code> builds the image from</li>
 </ul>
 <p>the stock image; the stock partition is never written.</p>
 <h2 id="limits-and-known-gaps">Limits and known gaps</h2>

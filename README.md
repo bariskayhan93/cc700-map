@@ -159,7 +159,8 @@ The dates are first commits; the firmware has to be on the unit for each line.
 
 ## Settings
 
-**Firmware.** The page has one target: the cc27 image for firmware V1.414. A route file from this page shows no
+**Firmware.** The page has one target: the cc27 image on firmware V1.415 (the
+unit shows V1.415; the build text inside the image is `CC700_V1.414`). A route file from this page shows no
 usable map on the original firmware.
 
 **Map layers**: names (streets, water, parks, POI), traffic signals, tram stops, tram lines, rough tracks, footways and
@@ -261,8 +262,8 @@ The route files come from the real page, for the public tours D2 and D3.
 
 - **Privacy.** The GPX stays on the phone. The Overpass server sees grid cells and boxes around the route, never the
   track itself.
-- **Format.** nanopb 0.3 protobuf (firmware V1.414) with extra sections at the end of the file.
-- **Firmware.** The stock firmware V1.414 plus code in a free flash area. `tools/cc27_build.py` builds the image from
+- **Format.** nanopb 0.3 protobuf (firmware V1.415) with extra sections at the end of the file.
+- **Firmware.** The stock firmware V1.415 (build text `CC700_V1.414-dirty`) plus code in a free flash area. `tools/cc27_build.py` builds the image from
   the stock image; the stock partition is never written.
 
 ## Limits and known gaps
