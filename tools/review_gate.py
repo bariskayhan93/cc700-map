@@ -228,7 +228,8 @@ def g7_image(r):
     say(r, 'G7', not drift, f'sources changed since {commit}: ' + (', '.join(drift) or 'none'))
     wdb.source_mark = lambda: m['version'][-7:]   # the build mark (the commit before the 18 Nov time rewrite)
     with tempfile.TemporaryDirectory() as t:
-        image, _ = cc26_build.build((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes(), Path(t))
+        stock = (ROOT / '.local/re-20261120/flash/ota_0_stock.bin').read_bytes()
+        image, _ = cc26_build.build(cc26_build.apply(stock, cc26_build.LEGACY), Path(t))
     got = hashlib.sha256(image).hexdigest()
     say(r, 'G7', got == m['image_sha256'], f'rebuilt image {got[:16]}, pack {m["image_sha256"][:16]}')
 

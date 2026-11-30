@@ -208,3 +208,9 @@ Scripts and JSON (not in git): `/private/tmp/claude-501/-Users-baris-cc700-map/7
   build_render_candidate, build_replay_probe and their tests). Their output is the legacy folder. Older commits keep
   them: the file:line links above point to those commits.
 - Install and recovery: `tools/patch_device.py`, `docs/current/patch-install-recover.md`.
+- The 10 DROP functions of Table 3 (4,058 B) are now zero bytes in `tools/patch/legacy/irom_tail.bin` (zero is the
+  Xtensa `ill` opcode). Check before the change: no aligned word in the image points into them, and the only
+  branches into them start in literal data. The legacy image is now d64fee68 (was C4 ac48ba3d). The release from
+  source differs from the old one only in these ranges (4,039 B; 19 B were zero before). Not yet run on the unit.
+- The base SHA has one source: `patch_build.LEGACY_SHA` (the legacy manifest). cc26_build, cc27_build, review_gate
+  and the tests build the base from the stock image; they no longer read `.local/cc25/ota_1_cc25.bin`.

@@ -1,5 +1,5 @@
 """cc26 candidate builder (D5): the adapter in the second code area of the stock C4 image. Host only: no device.
-Real C4 base and the device toolchain. Run: python3 -I tools/test_cc26_build.py"""
+Legacy base from the real stock image and the device toolchain. Run: python3 -I tools/test_cc26_build.py"""
 import hashlib
 import re
 import sys
@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import cc26_build as cb  # noqa: E402
 
+import patch_build as pb  # noqa: E402
 from patch_build import ESPIMG  # noqa: E402
 
-C4 = ROOT / '.local/cc25/ota_1_cc25.bin'
+STOCK = ROOT / '.local/re-20261120/flash/ota_0_stock.bin'
 PREFIX = Path.home() / 'xtensa-esp-elf/bin/xtensa-esp32s3-elf-'
 
 
@@ -22,11 +23,11 @@ def segments(image):
     return {a: bytes(d) for a, d in segs}
 
 
-@unittest.skipUnless(C4.exists() and Path(str(PREFIX) + 'gcc').exists(), 'C4 image or Xtensa toolchain absent')
+@unittest.skipUnless(STOCK.exists() and Path(str(PREFIX) + 'gcc').exists(), 'stock image or Xtensa toolchain absent')
 class Cc26BuildTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.base = C4.read_bytes()
+        cls.base = pb.apply(STOCK.read_bytes(), pb.LEGACY)
         cls.tmp = tempfile.TemporaryDirectory()
         cls.image, cls.receipt = cb.build(cls.base, Path(cls.tmp.name))
 
@@ -35,7 +36,7 @@ class Cc26BuildTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_a_base_that_is_not_the_c4_image_is_refused(self):
-        with self.assertRaisesRegex(ValueError, 'expected exact C4 base'):
+        with self.assertRaisesRegex(ValueError, 'expected the legacy base'):
             cb.build(self.base[:-1], Path(self.tmp.name))
 
     def test_only_the_planned_bytes_change(self):

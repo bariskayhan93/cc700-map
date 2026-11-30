@@ -1,5 +1,5 @@
 """Second code area of the cc26 image (D4, E8): add_area2 keeps the stock segments and adds the code after the DROM
-constants, at 0x3c37b134 (executed at the IROM alias 0x4237b134). Real C4 base. Run: python3 -I tools/test_area2_image.py"""
+constants, at 0x3c37b134 (executed at the IROM alias 0x4237b134). Legacy base from the real stock image. Run: python3 -I tools/test_area2_image.py"""
 import hashlib
 import sys
 import unittest
@@ -8,23 +8,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import area2_image as a2  # noqa: E402
+import patch_build as pb  # noqa: E402
 from patch_build import ESPIMG  # noqa: E402
 
-C4 = ROOT / '.local/cc25/ota_1_cc25.bin'
+STOCK = ROOT / '.local/re-20261120/flash/ota_0_stock.bin'
 CODE = bytes((i * 7) & 255 for i in range(19980))   # 19,980 B of code: within the 20,172 B area
-C4_SHA = 'ac48ba3dfccd722b97676367f7f7f9b97c0b51871dcc71227b1ae3bd41676f96'
 
 
 def esp():
     return ESPIMG
 
 
-@unittest.skipUnless(C4.exists(), 'C4 image absent')
+@unittest.skipUnless(STOCK.exists(), 'stock image absent')
 class Area2Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.base = C4.read_bytes()
-        assert hashlib.sha256(cls.base).hexdigest() == C4_SHA
+        cls.base = pb.apply(STOCK.read_bytes(), pb.LEGACY)
         cls.out = a2.add_area2(cls.base, CODE)
         _, cls.segs, _ = esp().read(cls.out)
         _, cls.bsegs, _ = esp().read(cls.base)

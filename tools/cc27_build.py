@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the cc27 image (Task 13): the cc27 tree (firmware/common, raster, view, mapdraw, wayback) in the second
-code area of the C4 image, with the 3 hook literals (wb_rt, cc_iter, cc_line) and the version text. Base: only the C4
-image (ac48ba3d). The cc26 record (tools/cc26_build.py) stays; this builder imports its checks. Writes files only.
+code area of the legacy image, with the 3 hook literals (wb_rt, cc_iter, cc_line) and the version text. Base: only the
+legacy image (stock + tools/patch/legacy). The cc26 record (tools/cc26_build.py) stays; this builder imports its checks. Writes files only.
 Never flashes: the receipt says device_written false."""
 import argparse
 import hashlib
@@ -85,11 +85,11 @@ def apply_cc28g_line(irom, code):
 
 
 def build(base, outdir, prefix=PREFIX, *, cc28g_line=None, diag=False):
-    """Returns (image bytes, receipt). Refuses any base but the C4 image. diag: test image with the WB_DIAG rows
+    """Returns (image bytes, receipt). Refuses any base but the legacy image. diag: test image with the WB_DIAG rows
     (docs/superpowers/specs/2026-11-27-wb-diag-design.md); the default is the ride image."""
     dflags = ['-DWB_DIAG'] if diag else []
     if hashlib.sha256(base).hexdigest() != BASE_SHA:
-        raise ValueError('expected exact C4 base (ac48ba3d)')
+        raise ValueError('expected the legacy base (tools/patch/legacy)')
     esp = c26.esp_module()
     header, segs, _ = esp.read(base)
     if esp.build(header, segs) != base:
@@ -220,14 +220,14 @@ def build(base, outdir, prefix=PREFIX, *, cc28g_line=None, diag=False):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--base', type=Path, default=ROOT / '.local/cc25/ota_1_cc25.bin')
+    p.add_argument('--stock', type=Path, default=ROOT / '.local/re-20261120/flash/ota_0_stock.bin')
     p.add_argument('--output', type=Path, default=ROOT / '.local/cc27')
     p.add_argument('--prefix', default=PREFIX)
     p.add_argument('--cc28g-line', type=Path, help='pinned 88-byte cc28g cc_seg code input')
     p.add_argument('--diag', action='store_true', help='test image: all WB_DIAG test rows (default: ride image)')
     a = p.parse_args()
     line = a.cc28g_line.read_bytes() if a.cc28g_line else None
-    image, receipt = build(a.base.read_bytes(), a.output, a.prefix, cc28g_line=line, diag=a.diag)
+    image, receipt = build(c26.apply(a.stock.read_bytes(), c26.LEGACY), a.output, a.prefix, cc28g_line=line, diag=a.diag)
     a.output.mkdir(parents=True, exist_ok=True)
     (a.output / 'ota_1_cc27.bin').write_bytes(image)
     (a.output / 'manifest.json').write_text(json.dumps(receipt, indent=1) + '\n')

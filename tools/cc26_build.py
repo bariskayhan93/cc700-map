@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the cc26 way-back candidate (D5): the adapter and the way-back core in the second code area (D4, E8), with
-the hook literal 0x420496b8 set to wb_rt and the version text. Base: only the C4 image (ac48ba3d). Writes files only.
+the hook literal 0x420496b8 set to wb_rt and the version text. Base: only the legacy image (patch_build.LEGACY). Writes files only.
 Never flashes: the receipt says device_written false."""
 import argparse
 import hashlib
@@ -14,11 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import area2_image as a2  # noqa: E402
-from patch_build import ESPIMG  # noqa: E402
+from patch_build import ESPIMG, LEGACY, LEGACY_SHA, apply  # noqa: E402
 import incoming_refs as ir  # noqa: E402
 import wayback_device_build as wdb  # noqa: E402  (CALLED, is_entry_a1, source_mark)
 
-BASE_SHA = 'ac48ba3dfccd722b97676367f7f7f9b97c0b51871dcc71227b1ae3bd41676f96'
+BASE_SHA = LEGACY_SHA
 PREFIX = str(Path.home() / 'xtensa-esp-elf/bin/xtensa-esp32s3-elf-')
 IROM = 0x42000020
 DROM = 0x3c1e0020
@@ -103,9 +103,9 @@ def literal_outside(insts, address, size, spans):
 
 
 def build(base, outdir, prefix=PREFIX):
-    """Returns (image bytes, receipt). Refuses any base but the C4 image."""
+    """Returns (image bytes, receipt). Refuses any base but the legacy image."""
     if hashlib.sha256(base).hexdigest() != BASE_SHA:
-        raise ValueError('expected exact C4 base (ac48ba3d)')
+        raise ValueError('expected the legacy base (tools/patch/legacy)')
     esp = esp_module()
     header, segs, _ = esp.read(base)
     if esp.build(header, segs) != base:
@@ -192,11 +192,11 @@ def build(base, outdir, prefix=PREFIX):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--base', type=Path, default=ROOT / '.local/cc25/ota_1_cc25.bin')
+    p.add_argument('--stock', type=Path, default=ROOT / '.local/re-20261120/flash/ota_0_stock.bin')
     p.add_argument('--output', type=Path, default=ROOT / '.local/cc26')
     p.add_argument('--prefix', default=PREFIX)
     a = p.parse_args()
-    image, receipt = build(a.base.read_bytes(), a.output, a.prefix)
+    image, receipt = build(apply(a.stock.read_bytes(), LEGACY), a.output, a.prefix)
     a.output.mkdir(parents=True, exist_ok=True)
     (a.output / 'ota_1_cc26.bin').write_bytes(image)
     (a.output / 'manifest.json').write_text(json.dumps(receipt, indent=1) + '\n')

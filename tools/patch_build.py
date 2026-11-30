@@ -23,6 +23,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 DROM, IROM, PAGE = 0x3C000000, 0x42000000, 0x10000
+# The frozen v21-cc25 code (the C4 image without its dead v21 functions): the base of the cc27 build.
+LEGACY = Path(__file__).parent / 'patch/legacy'
+LEGACY_SHA = json.loads((LEGACY / 'manifest.json').read_text())['image_sha256']
 
 
 def kind(addr):
@@ -192,7 +195,7 @@ def source(stock_file, out_file):
     compiled from firmware/ (tools/cc27_build.py). Needs the Xtensa toolchain."""
     sys.path.insert(0, str(Path(__file__).parent))
     import cc27_build
-    base = apply(Path(stock_file).read_bytes(), Path(__file__).parent / 'patch/legacy')
+    base = apply(Path(stock_file).read_bytes(), LEGACY)
     image, receipt = cc27_build.build(base, Path(out_file).parent)
     Path(out_file).write_bytes(image)
     print(f'{out_file}: {len(image)} B, SHA-256 {sha(image)[:8]}, {receipt["version"]}, code {receipt["code_bytes"]} B')
