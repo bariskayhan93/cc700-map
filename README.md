@@ -187,9 +187,16 @@ python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/cc27 cc27.bin
 The builder checks the SHA-256 of the stock V1.415 app image, each replaced range, the page room and the SHA-256 of
 the result. The result is byte-identical to the image on the test unit (`68a34f22`).
 
-**Install: open.** A written procedure to read `ota_0` over USB, write `ota_1`, switch `otadata` and restore does not
-exist yet. Do not write an image to a unit before it exists. Next: remove dead code (10 old v21 functions, 4,058 B) and
-build area 2 and the IROM tail from `firmware/` in the same tool.
+**Install and recover: written, not yet run on a unit.** `tools/patch_device.py` (design and failure cases:
+`docs/current/patch-install-recover.md`). It prints the esptool calls; `--apply` runs them.
+
+```sh
+python3 -I -B tools/patch_device.py install tools/patch/cc27   # read ota_0, build, write and verify ota_1, then select it
+python3 -I -B tools/patch_device.py recover                    # select ota_0 (stock) again
+```
+
+`install` writes the boot selection (otadata) last, so a failure before it leaves the unit on stock. `ota_0`, nvs
+and storage are never written. The menu factory reset is not a recovery: it keeps the boot selection.
 
 ## For developers
 
