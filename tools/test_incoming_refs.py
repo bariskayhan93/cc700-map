@@ -14,7 +14,7 @@ PREFIX = os.path.expanduser('~/xtensa-esp-elf/bin/xtensa-esp32s3-elf-')
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE_BASE = ROOT / '.local/patch-v21/ota_1_v21.bin'
 LOOP_BASE = ROOT / '.local/navigation-phase/guidance/release-cc22/ota_1_v22.bin'
-STOCK = Path.home() / 'cc700-backup/parts/ota_0.bin'
+STOCK = Path(__file__).resolve().parents[1] / '.local/re-20261120/flash/ota_0_stock.bin'
 BASE = 0x42000000
 REAL = {'popup': (0x42049690, 0x20), 'card': (0x4205bdb0, 0x20), 'loop_l1': (0x420496d8, 0x40),
         'card_call_timer': (0x42081ee2, 3), 'card_call_initial': (0x420822cd, 3),
