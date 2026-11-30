@@ -1,0 +1,41 @@
+// js/ble.js sendOnce with a fake unit: every packet arrives in order, each ack window is waited for, and two windows
+// are in flight (WINDOW = 2); window 1 sends no packet past an unacked window; a missing ack fails the send.
+import assert from 'node:assert/strict';
+import {CC700, WINDOW} from '../js/ble.js';
+
+function fake({drop = -1} = {}) {
+  const d = new CC700(), got = [], CMD = 'c', DATA = 'd';
+  let unacked = 0, maxAhead = 0;
+  d.cmd = CMD; d.data = DATA; d.ch = {[CMD]: {}, [DATA]: {}};
+  d.write = async (u, b) => {
+    if (u === CMD) { setTimeout(() => d.onNote(CMD, new Uint8Array([0xb0, 0xf5, 1, b[3]])), 1); return; }
+    const s = b[4] | b[5] << 8; got.push(s); unacked++;
+    if (s % 10 === 0 || b[6] < 200) {
+      maxAhead = Math.max(maxAhead, unacked);
+      if (s !== drop) setTimeout(() => { unacked = Math.max(0, unacked - 10); d.onNote(DATA, new Uint8Array([0xb0, 0xf4, 1, 0x26, s & 255, s >> 8])); }, 3);
+    }
+  };
+  d.log = () => {};
+  return {d, got, ahead: () => maxAhead};
+}
+const file = new Uint8Array(200 * 95 + 17).map((_, i) => i);   // 96 packets, the last one short
+let pass = 0; const test = async (name, f) => { await f(); pass++; console.log('ok', name); };
+
+await test('two windows in flight, every packet once and in order', async () => {
+  const f = fake(), prog = [];
+  await f.d.sendOnce('route_1.bin', file, 1, (i, n) => prog.push(i));
+  assert.equal(WINDOW, 2);
+  assert.deepEqual(f.got, Array.from({length: 96}, (_, i) => i + 1));
+  assert.deepEqual(prog, [10, 20, 30, 40, 50, 60, 70, 80, 90, 96]);
+  assert.ok(f.ahead() > 10 && f.ahead() <= 20, String(f.ahead()));
+});
+await test('window 1 waits for each ack', async () => {
+  const f = fake();
+  await f.d.sendOnce('route_1.bin', file, 1, null, 1);
+  assert.ok(f.ahead() <= 10, String(f.ahead()));
+});
+await test('a missing ack fails the send', async () => {
+  const f = fake({drop: 30});
+  await assert.rejects(f.d.sendOnce('route_1.bin', file, 1, null), /no ack for packet 30/);
+});
+console.log(`${pass} pass`);
