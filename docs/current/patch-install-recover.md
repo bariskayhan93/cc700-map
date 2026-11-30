@@ -1,7 +1,7 @@
 # Patch install and recovery (1 Dec 2026)
 
 Goal (owner, 1 Dec): one stable release that patches a unit from stock V1.415 and recovers it to stock. Each
-failure case of both directions has a defined result. Document only: no device command was run for it.
+failure case of both directions has a defined result.
 
 ## Facts (offline, from the full flash backup `../cc700-backup/cc700_full_flash_16MB.bin`)
 
@@ -61,6 +61,19 @@ A full 16 MB backup restore is the last step only: it also writes nvs and storag
   patched unit runs ota_1, so the update writes ota_0 and selects it. The result is the vendor image with no patch.
   `patch_device.py install` then refuses (the ota_0 SHA is not stock V1.415) and writes nothing. A new patch for
   the new stock is necessary.
+
+## Device test (1 Dec, owner approved)
+
+Hypothesis: `patch_device.py` changes only the boot selection and ota_1, in both directions. Logs in
+`.local/patch-device-test/`.
+
+| Step | Command | Result |
+|---|---|---|
+| 0 | read otadata | copy 1: seq 1, state 2; copy 2: seq 2, state 0xffffffff (boots ota_1). Saved as `otadata_before.bin` |
+| 1 | `--apply recover` | boot log: "Loaded app from partition at offset 0x20000" (stock) |
+| 2 | `--apply install tools/patch/cc27` | read ota_0 485 s, stock SHA accepted, ota_1 written 28 s and verified, otadata written last. Boot log: "Loaded app from partition at offset 0x440000" (68a34f22) |
+
+The read of the full ota_0 slot (4,325,376 B at 71 kbit/s) is 95 % of the install time.
 
 ## Gaps (not proven)
 
