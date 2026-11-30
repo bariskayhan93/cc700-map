@@ -100,7 +100,7 @@ static void dash(const pt_t *p, uint32_t n, uint16_t col, int w, uint8_t opa, in
 }
 // Placement and collision rules execute identically in HOST and target builds.
 typedef struct { int16_t x0,y0,x1,y1; } label_box_t;
-typedef struct { label_box_t boxes[24]; uint8_t count; proj_cb_t cb; const proj_t *P; } label_state_t;   // cb, P: set by draw_names
+typedef struct { label_box_t boxes[24]; uint8_t count; } label_state_t;
 #ifdef HOST
 void host_text(int, int, const char *, uint16_t);
 unsigned host_name_adv(unsigned c);                            // renderer_host.c: widths in px of the name font
@@ -233,9 +233,9 @@ static int probe(proj_cb_t cb, int32_t lat, int32_t lon, int16_t *x, int16_t *y)
   return ok;
 }
 // The anchor of a name: cc28b F_PROJ, else the stock screen point through the label anchor path of cc_line.
-static int proj_pt(label_state_t *s, int32_t lat, int32_t lon, pt_t *q) {
-  if (s->P) { float x, y; proj_xy(s->P, lat, lon, &x, &y); q->x = rnd(x); q->y = rnd(y); return 1; }
-  return probe(s->cb, lat, lon, &q->x, &q->y);
+static int proj_pt(proj_cb_t cb, const proj_t *P, int32_t lat, int32_t lon, pt_t *q) {
+  if (P) { float x, y; proj_xy(P, lat, lon, &x, &y); q->x = rnd(x); q->y = rnd(y); return 1; }
+  return probe(cb, lat, lon, &q->x, &q->y);
 }
 // Reference: an entry the stock projection reaches; then the canvas centre from it; 9 probes around the centre at
 // irregular steps (other pixel fractions). 0 = no own projection in this frame (the stock path draws it).
@@ -380,13 +380,13 @@ static __attribute__((noinline)) uint32_t name_rgb(uint32_t style) {
 }
 // Pass 8: names of streets, water, green areas and POIs: anchor only, text from the entry, colour from its kind.
 static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
-  label_state_t labels; labels.count = 0; labels.cb = cb; labels.P = P;
+  label_state_t labels; labels.count = 0;
   // Last paint wins. A neighbouring street name cannot erase a symbol.
   for (int icons=0;icons<=1;icons++) for (uint32_t i=r->first;i<r->end;i++) {
     unsigned style=E[i].style, type=poi_symbol(style);
     if ((style&15)!=C_LABEL || !(icons ? type : E[i].cnt)) continue;
     pt_t q;
-    if (!proj_pt(&labels,E[i].lat,E[i].lon,&q)) continue;
+    if (!proj_pt(cb,P,E[i].lat,E[i].lon,&q)) continue;
     uint16_t col=fw_color_hex(name_rgb(icons && type==3 ? F_WATER : style));
     if (!icons) text(q,i,col,&labels);
     else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7) {
