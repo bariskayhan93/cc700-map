@@ -94,6 +94,7 @@ void host_text(int x, int y, const char *t, uint16_t col) {
   halo_text(F_NAME, x, y, 0, col, t);
   if (t[0] && !t[1]) stat_icons++; else stat_names++;
 }
+void host_icon(void) { stat_icons++; }                             /* map.c (fb81e92): the white symbol letter of a POI disc */
 
 /* ---------- the modelled stock projection ---------- */
 static int zoom, rot; static double head, mz, metres_per_pixel; static int32_t ox, oy;
@@ -214,6 +215,7 @@ static void draw_legend(rs_canvas *cv, int page) {
 
 /* ---------- input ---------- */
 #define MAX_ENT 6000
+#define MAX_TOK 100000
 #define MAX_I32 200000
 static int32_t pts[MAX_I32], *ent_pts[MAX_ENT], lat0[MAX_ENT], lon0[MAX_ENT], style[MAX_ENT], cnt[MAX_ENT]; static char *text[MAX_ENT]; static uint32_t nent;
 static float detour[64];
@@ -230,7 +232,7 @@ static int32_t *numbers(char **v, int n) {   /* n numbers from the tokens into p
   p = pts + used; for (int i = 0; i < n; i++) p[i] = num(v[i]); used += (uint32_t)n; return p;
 }
 static void read_input(void) {
-  char line[1 << 16], *v[MAX_ENT]; int nv;
+  static char line[1 << 20], *v[MAX_TOK]; int nv;   /* 30 Nov: a 70 km route is one 118 KB ROUTE line */
   while (fgets(line, sizeof line, stdin)) {
     if (!strncmp(line, "SCALE ", 6) || !strncmp(line, "ROW6 ", 5) || !strncmp(line, "ROW24 ", 6)) {   /* text commands with spaces: the rest of the line */
       line[strcspn(line, "\r\n")] = 0;
@@ -239,7 +241,7 @@ static void read_input(void) {
       else snprintf(row24, sizeof row24, "%s", line + 6);
       continue;
     }
-    nv = 0; for (char *s = strtok(line, " \t\r\n"); s && nv < MAX_ENT; s = strtok(0, " \t\r\n")) v[nv++] = s;
+    nv = 0; for (char *s = strtok(line, " \t\r\n"); s && nv < MAX_TOK; s = strtok(0, " \t\r\n")) v[nv++] = s;
     if (nv < 2) continue;
     if (!strcmp(v[0], "Z")) zoom = atoi(v[1]);
     else if (!strcmp(v[0], "MPP")) metres_per_pixel = atof(v[1]);
