@@ -10,9 +10,10 @@
 #define GL_XY_AT(l) (GL_BODY_AT(l) + GL_BODY)
 #define GL_CELL 4096                  /* cell side in units: 256 m */
 #define GL_ONE 4096                   /* scale of gl_sin */
-/* The screen at the stock level 15 (29 Nov): 2^15 x 256 px for 360 degrees is 2.99 m per px at 51 degrees and 3.1 m per
- * px at 55 degrees, not the 2.5 m per px assumed on 23 Nov. 240 x 256 px: 740 m wide; the rider at y 216: 663 m ahead,
- * 123 m behind. With the old box (600 x 620 m) the 20 cells covered 80 to 100 % of the screen by heading. */
+/* The screen at the stock level 15 (29 Nov): 2^15 x 256 px for 360 degrees is 4.777 cos(lat) m per px: 3.0 m at 51
+ * degrees, 2.74 m at 55 degrees (not the 2.5 m per px assumed on 23 Nov). The box below is for 3.08 m per px: 240 x 256 px
+ * is 740 m wide; the rider at y 216: 663 m ahead, 123 m behind. It covers the screen at 50 degrees north and more; south
+ * of 50 degrees the screen edge has a gap. With the old box (600 x 620 m) the 20 cells covered 80 to 100 % of the screen. */
 #define GL_HALF_W 5920                /* half the screen width: 370 m in units (1/16 m) */
 #define GL_HALF_L 6320                /* half the screen length: (663 m ahead + 123 m behind) / 2 */
 #define GL_MID 4352                   /* the screen centre is 272 m ahead of the rider */
