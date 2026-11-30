@@ -180,19 +180,63 @@ paths, park paths and cycleways next to streets, separate carriageways.
 ## Status
 
 Everything above is in one firmware image, built from `firmware/` with `tools/cc27_build.py`. The map code is
-17,432 bytes.
+17,320 of 18,404 bytes; the largest function frame is 496 B.
 
-| Item | State (29 Nov 2026) |
+| Item | State (30 Nov 2026) |
 |---|---|
 | Page with all layers | Deployed |
-| Image on the test unit | `3d4ab3c5`, since 29 Nov 22:55 CET: magnifier keeps its width; far map fills the screen; boot verified |
+| Image on the test unit | `68a34f22` (source `fb81e92`), since 30 Nov: POI symbols on discs; readback verified, boot clean |
 | Far map, way-back line | Stationary checks on 24–25 Nov |
 | Street names, names by kind, POI symbols | In the image; stationary check open |
-| Far map fills the whole screen | On the unit since 29 Nov 22:55 CET; stationary check open; routes made before 29 Nov are fitted to the smaller screen |
+| Bluetooth send, two ack windows | On the page since 30 Nov; measured from a Mac, not yet from a phone |
 | Ride test of this image | Not done |
 | Turns on noisy or sparse tracks | Some cases still fail |
 
 The record with dates and receipts is [docs/STATUS.md](docs/STATUS.md).
+
+## Measurements (30 Nov 2026)
+
+Measured on the test unit and on the PC. The tools are in `tools/`; each line names its source.
+
+**One 70 km route at 2 km reach** (R70-2m, `route_11301837.bin`, 2,719,744 B):
+
+| Part of the file | Size | Share |
+|---|---|---|
+| Route and detailed map | 537 KB | 20 % |
+| Far map | 1,079 KB | 40 % |
+| Way-back data | 1,068 KB | 39 % |
+
+The far map and the detailed map overlap by about 8 % of the far-map area, only near the route. A merge of the two
+maps would save little; the far map stays a separate section.
+
+**Bluetooth send** (`tools/ble_send_timing.py`, Mac to unit, 200 B packets, the unit acks every 10 packets):
+
+| Ack windows in flight | Speed | 2.72 MB route |
+|---|---|---|
+| 1 (page before 30 Nov) | 3.6 KB/s | 738 s, of which 735 s waiting for acks |
+| **2 (page now)** | **5.7 KB/s** | about 470 s |
+| 4 | 5.7 KB/s | no gain: the unit takes about 28 packets per second |
+
+- The unit kept each file: it checks the CRC before it moves the file into its route folder.
+- A retry after a failed send waits for each ack (window 1).
+- The unit refuses a file with the name of a route it already has.
+- Web Bluetooth in the browser gives no control of the packet size (MTU) or the connection interval. Packets over
+  200 B are not tested on the unit.
+- A USB write (`esptool`) of the same 3.57 MB route takes about 80 s. That is for development only.
+
+**OpenStreetMap download** (`js/osm.js`, one grid cell of about 5.5 km): 7.0 MB of JSON arrives as 1.49 MB gzip in
+12.8 s. Most of the time is the server work, so a smaller query saves little.
+
+**Cleanup of 30 Nov** (commits `12753c5`, `a151264`, `9ac7821`): 47 files, 1,918 lines removed, 360 added.
+
+| Removed | Replaced by |
+|---|---|
+| The grey layer (page code, unit draw code, 6 tools and tests) | The far map |
+| The separate Overpass street and far-source requests | The way-back data and the far map come from the map cells |
+| Way-back format versions 1 and 2, exception lists | Version 3 only; the unit reads only version 3 |
+
+Checks: the unit image stays byte-identical (map code 17,320 B), and the way-back section of route N2 at 3 km stays
+161,544 B with the same SHA-256. All host tests pass except three that failed before the cleanup.
 
 ## Pictures: what is real, what is modelled
 
