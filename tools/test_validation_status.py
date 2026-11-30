@@ -8,8 +8,10 @@ from validate_local import classify
 
 class ValidationStatus(unittest.TestCase):
     def test_historical_known_failures_remain_known_and_not_pass(self):
-        output="FAIL  GPS recording, 3 m noise          x\n      25 turns, outbound has 15\nFAIL  planner export, every 8th point     x\n      3 turns, outbound has 15\n2 failed\n"
-        self.assertEqual(classify("historical",1,output),"known_failures")
+        note="; known gap: noisy GPS / sparse export, see docs/reports/local-validation-audit.md"
+        output=f"gap  GPS recording, 3 m noise          25 turns, outbound has 15{note}\ngap  planner export, every 8th point     3 turns, outbound has 15{note}\n0 failed; 2 known gaps\n"
+        self.assertEqual(classify("historical",0,output),"known_failures")
+        self.assertEqual(classify("historical",0,output.replace("25 turns","999 turns")),"fail")
 
     def test_new_historical_failure_is_not_hidden_by_known_failures(self):
         self.assertEqual(classify("historical",1,"FAIL  return                x\n2 failed\n"),"fail")

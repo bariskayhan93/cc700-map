@@ -141,7 +141,7 @@ tools/test_route_decisions.mjs tools/test_route_historical.mjs`) exited 1:
 preview/offline tests passed, the synthetic side-street-noise case remains a
 known TODO, and historical `GPS recording, 3 m noise` and `planner export,
 every 8th point` failed their turn-count expectations. Those route-generator
-limitations are outside this extracted model. `tools/test_route.mjs` is a
+limitations are outside this extracted model. `tools/build_route.mjs` is a
 parameterized route-generation CLI, not a Node test-runner suite.
 
 ## Deliberate exclusions

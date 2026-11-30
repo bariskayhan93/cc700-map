@@ -1,14 +1,29 @@
 // Browser layout regression: the full display and every overlay must share one scale.
-// Run with CC700_BROWSER=/path/to/chrome-headless-shell node tools/test_preview_layout.mjs.
+// Run: node tools/test_preview_layout.mjs. CC700_BROWSER names the headless browser. When it is unset, the newest
+// Playwright chrome-headless-shell under ~/Library/Caches/ms-playwright is used.
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const browser = process.env.CC700_BROWSER;
-assert(browser, 'Set CC700_BROWSER to a Chromium-compatible headless browser executable');
+// The newest build: chromium_headless_shell-<build>/chrome-headless-shell-<platform>/chrome-headless-shell.
+const newestPlaywrightShell = () => {
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  if (!existsSync(cache)) return undefined;
+  const builds = readdirSync(cache).filter(n => /^chromium_headless_shell-\d+$/.test(n))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const build of builds) {
+    const dir = join(cache, build);
+    const found = readdirSync(dir).filter(n => n.startsWith('chrome-headless-shell-'))
+      .map(n => join(dir, n, 'chrome-headless-shell')).find(existsSync);
+    if (found) return found;
+  }
+  return undefined;
+};
+const browser = process.env.CC700_BROWSER || newestPlaywrightShell();
+assert(browser,'Set CC700_BROWSER to a Chromium-compatible headless browser executable');
 const temporary = mkdtempSync(join(tmpdir(), 'cc700-layout-'));
 const checks = () => {
   const results = [];

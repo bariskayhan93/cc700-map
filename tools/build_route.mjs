@@ -1,4 +1,4 @@
-// Node test: build a route file with the page code. usage: node tools/test_route.mjs gpx.json out.bin [speed]
+// Build a route file with the page code (not a test). usage: node tools/build_route.mjs gpx.json out.bin [speed]
 // gpx.json: { name, pts: [[lat, lon, ele]] }. Map cells come from the Overpass API and are kept in <tmp>/cc700-osm.
 import fs from 'node:fs';
 const f0 = globalThis.fetch; globalThis.fetch = (u, o = {}) => f0(u, { ...o, headers: { 'User-Agent': 'cc700-map-test/1.0', ...(o.headers || {}) } });   // Overpass refuses requests without a client name

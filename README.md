@@ -297,8 +297,9 @@ python3 -I -B tools/validate_local.py
 ```
 
 - The checks read the page code, the firmware modules on the PC and synthetic routes. No private ride file and no
-  device connection are needed. Three historical checks fail for known reasons
-  (test_preview_layout, test_route, test_route_historical).
+  device connection are needed. The status stays `incomplete` while two known input gaps remain in
+  test_route_historical (noisy GPS, sparse planner export; see docs/reports/local-validation-audit.md).
+  test_preview_layout is not part of this run. It uses CC700_BROWSER, or the newest Playwright headless shell.
 - Add `?debug` to the page address to see the Bluetooth log.
 - **Pictures:** `node tools/render_frames.mjs OUT --at '400:caption;1200:caption' --scale 2 --per-row 3`. With
   `--detour` the positions are metres from the route; `--candidates 18` shows 18 fixes around each distance. The tool

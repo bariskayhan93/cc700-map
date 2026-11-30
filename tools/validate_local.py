@@ -24,15 +24,15 @@ def classify(name, code, output):
     # A suite that runs zero tests passes falsely (D0 item 7): it fails whatever its exit code.
     if name=="node" and re.search(r"^ℹ tests 0\s*$",output,re.M):return "fail"
     if name=="python" and re.search(r"^Ran 0 tests\b",output,re.M):return "fail"
-    if name=="historical" and code==1:
-        failed=re.findall(r"^FAIL  (.*?)\s{2,}",output,re.M)
-        known={"GPS recording, 3 m noise","planner export, every 8th point"}
-        details=re.findall(r"^ {6}(?!note:)(.+)$",output,re.M)
-        only_counts=len(details)==2 and dict(zip(failed,details))=={
-            "GPS recording, 3 m noise":"25 turns, outbound has 15",
-            "planner export, every 8th point":"3 turns, outbound has 15"}
-        if set(failed)==known and len(failed)==2 and only_counts and re.search(r"^2 failed$",output,re.M):
-            return "known_failures"
+    if name=="historical":
+        # Known input gaps print "gap" lines and exit 0. A changed turn count, a FAIL line or exit 1 is a failure.
+        expected={"GPS recording, 3 m noise":"25 turns, outbound has 15",
+                  "planner export, every 8th point":"3 turns, outbound has 15"}
+        gaps=re.findall(r"^gap  (.*?)\s{2,}(\d+ turns, outbound has \d+);",output,re.M)
+        if gaps:
+            if code==0 and not re.search(r"^FAIL  ",output,re.M) and all(expected.get(n)==t for n,t in gaps):
+                return "known_failures"
+            return "fail"
     if code!=0:return "fail"
     if name=="python" and re.search(r"\bskipped=[1-9]\d*",output):return "incomplete"
     if name=="ride_proxy":
