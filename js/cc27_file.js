@@ -29,8 +29,8 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
     let w;
     onStatus?.(0, cells ? 'Rückweg-Daten aus den Kartenzellen' : 'Rückweg-Daten werden geladen');   // 30 Nov: the page shows each phase
     try { w = await addWayback(routeFile, {format: 2, reach: r, fetchImpl, layer: false, cells}); } catch (err) { report.waybackError = err.message; break; }
-    let src = null, farReason = null, hoWayback = null;   // far map (23-24 Nov): a failure keeps the way-back data
-    try { src = await loadFarSource(w.boxes, fetchImpl, (i, n) => onStatus?.(0.2 + 0.7 * i / n, `Fernkarte ${i + 1}/${n}`), onWait); } catch (err) { farReason = err.message; }
+    let src = null, farReason = null, hoWayback = null;   // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: from the cells when the page has them
+    try { src = cells?.far ? cells.far : await loadFarSource(w.boxes, fetchImpl, (i, n) => onStatus?.(0.2 + 0.7 * i / n, `Fernkarte ${i + 1}/${n}`), onWait); } catch (err) { farReason = err.message; }
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down
     const farAt = m => { try { return src ? farSection(w, src, undefined, m) : null; } catch (err) { farReason = err.message; return null; } };
     const reachM = {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach], tries = [reachM, ...(reachM > 2000 ? [2000] : []), 0];

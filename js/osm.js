@@ -105,6 +105,19 @@ function generalize(ways, F) {
 }
 const flat = pts => { const f = []; for (const [la, lo] of pts) { const a = Math.round(la * 1e5), o = Math.round(lo * 1e5); if (a !== f.at(-2) || o !== f.at(-1)) f.push(a, o); } return f; };
 const unflat = f => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i] / 1e5, f[i + 1] / 1e5]); return p; };
+// The far-map source from map cells (30 Nov), in the form of captureFarSource (js/far_source.js): outer rings only, with
+// the one tag that areaClassOf and farClassOf need. Built ground, water, green (forest with the cell's wood flag; a
+// cell from before 30 Nov has no flag, so its forest shows as green until the cell loads again) and river lines.
+export function cellFar(cellList) {
+  const areas = new Map(), lines = new Map();
+  const put = (list, tags) => { for (const [id, rings, , wood] of list || []) if (!areas.has(id)) areas.set(id, {id, tags: tags(wood), rings: [unflat(rings[0])]}); };
+  for (const cell of cellList) {
+    put(cell.areas, () => ({landuse: 'residential'})); put(cell.water, () => ({natural: 'water'}));
+    put(cell.green, w => w ? {landuse: 'forest'} : {leisure: 'park'});
+    for (const [id, f] of cell.wlines || []) if (!lines.has(id)) lines.set(id, {id, tags: {waterway: 'river'}, pts: unflat(f)});
+  }
+  return {areas: [...areas.values()], waterLines: [...lines.values()]};
+}
 // way pieces of a multipolygon -> closed rings
 function stitch(parts) {
   const same = (a, b) => a[0] === b[0] && a[1] === b[1], rings = [];
@@ -162,7 +175,8 @@ export function buildCell(els, r, c) {
       const part = inner => stitch(e.type === 'way' ? (inner ? [] : [ll(e.geometry)]) : e.members.filter(m => m.type === 'way' && m.geometry && (m.role === 'inner') === inner).map(m => ll(m.geometry)));
       const holes = part(true).map(h => ring(h, F, false)).filter(Boolean);
       const to = isBuilt(t) ? areas : isGreen(t) ? green : (t.natural === 'water' || t.waterway) ? water : null;
-      if (to) part(false).forEach((raw, n) => { const o = ring(raw, F, true); if (o) to.push([e.type[0] + e.id + '.' + n, [o, ...holes.filter(h => inside(h[0], raw))].map(flat), t.name || '']); });   // the name of the area (28 Nov)
+      const wood = to === green && (t.landuse === 'forest' || t.natural === 'wood') ? [1] : [];   // 30 Nov: the far map draws forest apart from green
+      if (to) part(false).forEach((raw, n) => { const o = ring(raw, F, true); if (o) to.push([e.type[0] + e.id + '.' + n, [o, ...holes.filter(h => inside(h[0], raw))].map(flat), t.name || '', ...wood]); });   // the name of the area (28 Nov)
     }
   }
   for (const g of generalize(ways, F)) {
@@ -227,7 +241,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
   if (!Number.isFinite(waybackMeters) || waybackMeters < 0 || waybackMeters > 3500) throw new RangeError('Invalid way-back coverage');
   const cells = new Set(), lines = new Map(), areas = new Map(), water = new Map(), rails = new Map(), green = new Map(), trams = new Map(), wlines = new Map(); let n = 0;
-  const access = new Map(), steps = new Map(), wayback = {oldNodes: 0, missing: 0, t: Infinity, nav: []}, wbOnly = new Set();
+  const farCells = [], access = new Map(), steps = new Map(), wayback = {oldNodes: 0, missing: 0, t: Infinity, nav: []}, wbOnly = new Set();
   const signals = new Map(), stops = new Map(), landmarks = new Map(), navigationCells = [], legacyLines = new Set(), navigationLines = new Map();
   const timing = { serverMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
   // Preserve the baseline mandatory cells (and their native-navigation input).
@@ -264,6 +278,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     let waysErr = null;
     if (waysP) try { cell = { t: Date.now(), v: NAMES_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
     if (waysErr && !cell) { await nodesP?.catch(() => {}); if(extra){wayback.missing++;continue;} if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
+    farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)
     if (extra) {                                                            // a way-back cell: street data only
       wayback.nav.push({ key, source: cell.navigationSource });
       if (nodesP) try { nc = nodeCell(await nodesP); await timed('cacheMs', store.put('n' + key, nc)); } catch {}
@@ -315,7 +330,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     landmarks: [...landmarks.values()],
     // the street data of the way-back tree: every street way of the loaded cells, the steps and the access-tagged nodes;
     // complete only when no cell is missing and every node cell is of version 4
-    waybackCells: {ways: [...mergeNavigationSources([...navigationCells, ...wayback.nav]).ways, ...steps.values()], access, t: wayback.t,
+    waybackCells: {far: cellFar(farCells), ways: [...mergeNavigationSources([...navigationCells, ...wayback.nav]).ways, ...steps.values()], access, t: wayback.t,
       complete: !coverage.missingCells && !wayback.missing && !wayback.oldNodes, missingCells: coverage.missingCells + wayback.missing,
       oldNodeCells: wayback.oldNodes, meters: Math.max(coverageMeters, waybackMeters), cells: total} };
 }

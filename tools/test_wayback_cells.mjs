@@ -35,3 +35,14 @@ test('incomplete cells are refused with the reason', () => {
   assert.deepEqual(a.elements.map(e => e.type + e.id + (e.tags?.barrier ?? '')), ['way1', 'node10', 'node11gate']);
   assert.equal(a.osm3s.timestamp_osm_base, '2026-11-30T10:00:00Z');
 });
+test('the far map source from the cells keeps forest apart from green, and the river lines', async () => {
+  const {buildCell, cellFar} = await import('../js/osm.js');
+  const sq = (la, lo, d) => [[la, lo], [la + d, lo], [la + d, lo + d], [la, lo + d], [la, lo]].map(([lat, lon]) => ({lat, lon}));
+  const els = [{type: 'way', id: 1, tags: {landuse: 'forest'}, geometry: sq(51.02, 7.04, 0.002)}, {type: 'way', id: 2, tags: {leisure: 'park'}, geometry: sq(51.025, 7.05, 0.002)},
+    {type: 'way', id: 3, tags: {landuse: 'residential'}, geometry: sq(51.03, 7.06, 0.002)}, {type: 'way', id: 4, tags: {natural: 'water'}, geometry: sq(51.035, 7.07, 0.002)},
+    {type: 'way', id: 5, tags: {waterway: 'river'}, geometry: [{lat: 51.01, lon: 7.05}, {lat: 51.02, lon: 7.06}]}];
+  const cell = buildCell(els, 1020, 88), far = cellFar([cell, cell]);   // the same cell twice: each area once
+  assert.deepEqual(far.areas.map(a => a.id + ':' + Object.values(a.tags)[0]).sort(), ['w1.0:forest', 'w2.0:park', 'w3.0:residential', 'w4.0:water']);
+  assert.ok(far.areas.every(a => a.rings.length === 1 && a.rings[0].length >= 4));
+  assert.deepEqual(far.waterLines.map(l => l.id + ':' + l.tags.waterway), ['5:river']);
+});
