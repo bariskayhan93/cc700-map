@@ -12,6 +12,16 @@ function say(id, text) {
   const node = $(id);
   if (node.textContent !== text) node.textContent = text;
 }
+// 30 Nov: the build shows its phase and an overall percent (bar and status line), also while a server is busy.
+// Weights: map cells 0-60 %, route 60-75 %, handover map 75-80 %, way-back and far map 80-99 %.
+let barPct = 0, barText = '';
+function progress(pct, text) {
+  barPct = Math.max(0, Math.min(100, Math.round(pct))); barText = text;
+  const bar = $('buildBar'); bar.hidden = false; bar.value = barPct;
+  say('sum', `${text} · ${barPct} %`);
+}
+const busy = text => say('sum', `${barText} · ${barPct} % · ${text}`);   // the Overpass client waits or changes server
+const barDone = () => { $('buildBar').hidden = true; };
 const Q = new URLSearchParams(location.search), DEBUG = Q.has('debug');   // ?debug: Bluetooth log + remote DevTools access
 const LIMIT = DEBUG && +Q.get('cap') || 1200;                          // ?debug&cap=1500: device limit test
 const log = s => { if (DEBUG) say('log', (new Date().toLocaleTimeString() + ' ' + s + '\n' + $('log').textContent).slice(0, 20000)); };
@@ -100,11 +110,14 @@ async function build() {
     const gpx = parseGPX(await file.text(), file.name);
     if (needsBuild) return;
     if (gpx.pts.length < 2) throw new Error('GPX ohne Trackpunkte');
-    const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, timing: osmTiming } =
-      await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) say('sum', `Kartendaten ${i + 1}/${n} …`); }, undefined, {coverageMeters:styled?1000:0});
+    // way-back from the map cells (30 Nov): the cells out to the reach + 200 m, no separate street request
+    const wbMeters = cc27 && $('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] + 200 : 0;
+    const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, waybackCells, timing: osmTiming } =
+      await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) progress(60 * i / n, `Kartendaten ${i + 1}/${n}`); }, undefined,
+        {coverageMeters: styled ? 1000 : 0, waybackMeters: wbMeters, onWait: busy});
     if (needsBuild) return;
     const tOsm = performance.now();
-    say('sum', 'Route wird berechnet …');
+    progress(60, 'Route wird berechnet');
     await new Promise(resolve => setTimeout(resolve, 30));
     if (needsBuild) return;
 
@@ -126,6 +139,8 @@ async function build() {
     // when the file gets a far map
     let ho = null;
     if (cc27 && styled && $('wayback').checked) {
+      progress(75, 'Übergabe-Karte wird berechnet');
+      await new Promise(resolve => setTimeout(resolve, 0));
       ho = buildRoute(gpx, lines, routeOpt({ handover: true }));
       const hoModel = readFile(ho.file), hoCheck = verify(ho, hoModel, styled);
       if (hoCheck) throw new Error('Prüfung fehlgeschlagen (Übergabe): ' + hoCheck);
@@ -136,9 +151,10 @@ async function build() {
     // verified one. Any failure keeps the plain route file.
     let wayback = '';
     if (cc27 && ($('wayback').checked || sw.elevation)) {
-      say('sum', 'Rückweg-Daten werden geladen …');
+      progress(80, 'Rückweg-Daten aus den Kartenzellen');
       try {
-        const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file });
+        const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
+          cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text), onWait: busy });
         if (needsBuild) return;
         if (c.report.handover) { model = ho.model; r = ho; }
         r.file = c.file;
@@ -181,6 +197,7 @@ async function build() {
     if (!needsBuild) say('sum', e.message);
     log(e.stack || e.message);
   } finally {
+    barDone();
     building = false;
     if (needsBuild) void build();
     upd();

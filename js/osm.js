@@ -186,7 +186,12 @@ const POIS = [['amenity', 'drinking_water', 'water'], ['shop', 'supermarket', 's
   ['amenity', 'fuel', 'fuel'], ['amenity', 'hospital', 'hospital']];
 // cc27: node cells of version 2 have the landmarks; 28 Nov: version 3 has the conveniences too. An older cell is loaded
 // again when the phone is online.
-const NODES_V = 3;
+// 30 Nov: version 4 also has what the way-back tree needs besides the map cells (js/wayback.js cellAnswer): the nodes with
+// an access tag that the block rule reads (js/recovery_transitions.js nodeBlock; only those tags are kept) and the steps
+// ways (the map cells do not ask for steps). With them the way-back bytes equal those of the large street request
+// (N2 3 km, 30 Nov: 300,384 B, the same SHA-256).
+const NODES_V = 4;
+export const ACCESS_KEY = k => /^(barrier|access|vehicle|bicycle)$/.test(k) || /^(access|vehicle|bicycle):/.test(k) || k.includes('conditional') || /^(day|hour|date)_(on|off)$/.test(k);
 const landmarkType = t => {
   if (t?.amenity === 'place_of_worship' && t?.religion === 'christian') return 'church';
   for (const [k, v, type] of POIS) if (t?.[k] === v) return type;
@@ -195,18 +200,34 @@ const landmarkType = t => {
 async function overpassNodes(r, c) {                  // traffic signals, tram stops and POIs of a cell
   const box = [r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON].map(v => v.toFixed(4)).join(',');
   const q = `[out:json][timeout:60][bbox:${box}];(node[highway=traffic_signals];node[railway=tram_stop];node[public_transport=stop_position][tram=yes];` +
-    `nwr[amenity=place_of_worship][religion=christian];${POIS.map(([k, v]) => `nwr[${k}=${v}]`).join(';')};);out center;`;
+    `nwr[amenity=place_of_worship][religion=christian];${POIS.map(([k, v]) => `nwr[${k}=${v}]`).join(';')};` +
+    `node[~"^(barrier|access|vehicle|bicycle)$|^(access|vehicle|bicycle):|conditional|^(day|hour|date)_(on|off)$"~"."];);out center;` +
+    `way[highway=steps];out geom;`;
   return (await overpassJSON(q, {timeoutMs: 70000, onWait: overpassWait})).json.elements;
+}
+function nodeCell(els) {                             // a node cell from the answer of overpassNodes
+  const node = e => e.type === undefined || e.type === 'node';
+  return { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
+        stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
+        lm: els.map(e => [e, landmarkType(e.tags)]).filter(([e, k]) => k && Number.isFinite(e.lat ?? e.center?.lat))
+          .map(([e, k]) => [(e.type || 'node')[0] + e.id, e.lat ?? e.center.lat, e.lon ?? e.center.lon, k, e.tags.name || '']),
+        acc: els.filter(e => node(e) && e.tags && Object.keys(e.tags).some(ACCESS_KEY)).map(e => [e.id, Object.fromEntries(Object.entries(e.tags).filter(([k]) => ACCESS_KEY(k)))]),
+        steps: els.filter(e => e.type === 'way' && e.tags?.highway === 'steps' && Array.isArray(e.nodes) && Array.isArray(e.geometry))
+          .map(e => ({id: e.id, nodes: e.nodes, pts: e.geometry.map(p => [p.lat, p.lon]), tags: e.tags})) };
 }
 const phone = {                                       // processed cells on the phone
   get: async k => (await (await caches.open(CACHE)).match('osm/' + k))?.json(),
   put: async (k, v) => (await caches.open(CACHE)).put('osm/' + k, new Response(JSON.stringify(v))),
 };
 // roads { kind, name, pts }, built-up areas and water [outer ring, ...holes], railways [points] around a track [[lat, lon]]
-export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, onWait = null} = {}) {
+// waybackMeters (30 Nov): the cells out to this distance are loaded too, but only for the street data of the way-back tree
+// (waybackCells); they add nothing to the map, so the map part of the file does not change.
+export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, waybackMeters = 0, onWait = null} = {}) {
   overpassWait = onWait;
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
+  if (!Number.isFinite(waybackMeters) || waybackMeters < 0 || waybackMeters > 3500) throw new RangeError('Invalid way-back coverage');
   const cells = new Set(), lines = new Map(), areas = new Map(), water = new Map(), rails = new Map(), green = new Map(), trams = new Map(), wlines = new Map(); let n = 0;
+  const access = new Map(), steps = new Map(), wayback = {oldNodes: 0, missing: 0, t: Infinity, nav: []}, wbOnly = new Set();
   const signals = new Map(), stops = new Map(), landmarks = new Map(), navigationCells = [], legacyLines = new Set(), navigationLines = new Map();
   const timing = { serverMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
   // Preserve the baseline mandatory cells (and their native-navigation input).
@@ -219,14 +240,19 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     const a=track[i],b=track[Math.min(i+1,track.length-1)],steps=Math.max(1,Math.ceil(hav(a,b)/500));
     for(let k=0;k<steps;k++)samples.push([a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps]);
   }
-  if(coverageMeters) for(const [la,lo] of samples) {
-    const dy=coverageMeters/111195,dx=dy/Math.max(.01,Math.cos(la*Math.PI/180));
+  const around=(meters,set)=>{ if(meters) for(const [la,lo] of samples) {
+    const dy=meters/111195,dx=dy/Math.max(.01,Math.cos(la*Math.PI/180));
     for(let r=Math.floor((la-dy)/DLAT);r<=Math.floor((la+dy)/DLAT);r++)
-      for(let c=Math.floor((lo-dx)/DLON);c<=Math.floor((lo+dx)/DLON);c++)cells.add(r+','+c);
-  }
-  for (const key of cells) {
-    onProgress?.(n++, cells.size);
+      for(let c=Math.floor((lo-dx)/DLON);c<=Math.floor((lo+dx)/DLON);c++)set.add(r+','+c);
+  } };
+  around(coverageMeters,cells);
+  if(waybackMeters>coverageMeters){around(waybackMeters,wbOnly);for(const k of cells)wbOnly.delete(k);}
+  const total=cells.size+wbOnly.size;
+  for (const key of [...cells, ...wbOnly]) {
+    const extra = wbOnly.has(key);
+    onProgress?.(n++, total);
     let cell = await timed('cacheMs', store.get(key));
+    if(!cell && extra && navigator.onLine === false){wayback.missing++;continue;}
     if(!cell && !required.has(key) && navigator.onLine === false){coverage.missingCells++;continue;}
     let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
     const [r, c] = key.split(',').map(Number);
@@ -237,7 +263,14 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     nodesP?.catch(() => {});                                              // a failed nodes request is ignored below
     let waysErr = null;
     if (waysP) try { cell = { t: Date.now(), v: NAMES_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
-    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
+    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(extra){wayback.missing++;continue;} if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
+    if (extra) {                                                            // a way-back cell: street data only
+      wayback.nav.push({ key, source: cell.navigationSource });
+      if (nodesP) try { nc = nodeCell(await nodesP); await timed('cacheMs', store.put('n' + key, nc)); } catch {}
+      if (nc?.v >= 4) { for (const [id, t] of nc.acc) access.set(id, t); for (const w of nc.steps) steps.set(w.id, w); } else wayback.oldNodes++;
+      wayback.t = Math.min(wayback.t, cell.t);
+      continue;
+    }
     navigationCells.push({ key, source: cell.navigationSource });
     for (const [id, kind, name, f, fl] of cell.lines) if (!lines.has(id)) {
       const line={ kind, name, pts: unflat(f), fl: fl || 0 };
@@ -252,13 +285,12 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     for (const [id, f, fl] of cell.trams || []) if (!trams.has(id)) trams.set(id, Object.assign(unflat(f), { fl: fl || 0 }));
     for (const [id, f, name] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, named(unflat(f), name));
     if (nodesP) try {
-      const els = await nodesP, node = e => e.type === undefined || e.type === 'node';
-      nc = { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
-        stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
-        lm: els.map(e => [e, landmarkType(e.tags)]).filter(([e, k]) => k && Number.isFinite(e.lat ?? e.center?.lat))
-          .map(([e, k]) => [(e.type || 'node')[0] + e.id, e.lat ?? e.center.lat, e.lon ?? e.center.lon, k, e.tags.name || '']) };
+      nc = nodeCell(await nodesP);
       await timed('cacheMs', store.put('n' + key, nc));
     } catch {}
+    // way-back from the cells (30 Nov): a cell counts only with its node cell of version 4 (access nodes and steps)
+    if (nc?.v >= 4) { for (const [id, t] of nc.acc) access.set(id, t); for (const w of nc.steps) steps.set(w.id, w); } else wayback.oldNodes++;
+    wayback.t = Math.min(wayback.t, cell.t);
     for (const [id, la, lo] of nc?.sig || []) signals.set(id, [la, lo]);
     for (const [id, la, lo] of nc?.stop || []) stops.set(id, [la, lo]);
     for (const [id, la, lo, type, name] of nc?.lm || []) landmarks.set(id, { q: [la, lo], type, name });
@@ -280,5 +312,10 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   timing.cells = cells.size;
   return { coverage, timing, navigationSource, navigationLines:[...navigationLines.values()], lines: [...lines.values()], areas: [...areas.values()], water: [...water.values()], rails: [...rails.values()],
     green: [...green.values()], trams: [...trams.values()], wlines: [...wlines.values()], signals: [...signals.values()], stops: [...stops.values()],
-    landmarks: [...landmarks.values()] };
+    landmarks: [...landmarks.values()],
+    // the street data of the way-back tree: every street way of the loaded cells, the steps and the access-tagged nodes;
+    // complete only when no cell is missing and every node cell is of version 4
+    waybackCells: {ways: [...mergeNavigationSources([...navigationCells, ...wayback.nav]).ways, ...steps.values()], access, t: wayback.t,
+      complete: !coverage.missingCells && !wayback.missing && !wayback.oldNodes, missingCells: coverage.missingCells + wayback.missing,
+      oldNodeCells: wayback.oldNodes, meters: Math.max(coverageMeters, waybackMeters), cells: total} };
 }

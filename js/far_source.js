@@ -47,8 +47,8 @@ export function captureFarSource(json) {
 
 // The far source of the boxes of a way-back fetch: one request per box (overpass() retries on all servers), so one slow
 // box does not cost the whole far map; the answers are joined (a way in two boxes once).
-export async function loadFarSource(boxes, fetchImpl) {
+export async function loadFarSource(boxes, fetchImpl, onBox = null, onWait = null) {
   const elements = [];
-  for (const b of boxes) elements.push(...((await overpass(farQuery([b]), fetchImpl)).json.elements || []));
+  for (const [i, b] of boxes.entries()) { onBox?.(i, boxes.length); elements.push(...((await overpass(farQuery([b]), fetchImpl, onWait)).json.elements || [])); }
   return captureFarSource({elements});
 }

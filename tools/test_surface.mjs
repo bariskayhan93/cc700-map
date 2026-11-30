@@ -64,11 +64,11 @@ test('online legacy cells refresh to the name version (10) using original tags',
  let requests=0;const writes=[];
  globalThis.fetch=async()=>{requests++;return {ok:true,json:async()=>({elements:[way({surface:'gravel'})]})}};
  try{
-  const result=await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:3,sig:[],stop:[],lm:[]}:old,put:async(k,v)=>writes.push([k,v])});   // node cell of the current version
+  const result=await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:4,sig:[],stop:[],lm:[],acc:[],steps:[]}:old,put:async(k,v)=>writes.push([k,v])});   // node cell of the current version
   assert.equal(requests,1);assert.equal(writes.length,1);assert.equal(writes[0][1].v,10);
   assert.equal(result.lines[0].fl&64,64);assert.equal(hasRouteRough(entries(result.lines)),true);
   writes.length=0;
-  await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:3,sig:[],stop:[],lm:[]}:old9,put:async(k,v)=>writes.push([k,v])});
+  await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:4,sig:[],stop:[],lm:[],acc:[],steps:[]}:old9,put:async(k,v)=>writes.push([k,v])});
   assert.equal(writes.length,1);assert.equal(writes[0][1].v,10,'a cell of version 9 refreshes for the area names');
  }finally{globalThis.fetch=fetch;if(nav)Object.defineProperty(globalThis,'navigator',nav);else delete globalThis.navigator;}
 });
@@ -105,7 +105,9 @@ test('a node cell without the POI version is loaded again online and gives the l
   assert(queries.some(q=>/drinking_water/.test(decodeURIComponent(q))&&/out\+center/.test(q)),'one node query with the landmarks');
   assert(queries.some(q=>/pharmacy/.test(decodeURIComponent(q))&&/toilets/.test(decodeURIComponent(q))),'the conveniences are in the query');
   const node=writes.find(([k])=>k.startsWith('n'))[1];
-  assert.equal(node.v,3);
+  assert.equal(node.v,4);   // 30 Nov: version 4 adds the access nodes and the steps of the way-back tree
+  assert(queries.some(q=>/barrier/.test(decodeURIComponent(q))&&/highway=steps/.test(decodeURIComponent(q))),'access nodes and steps in the node query');
+  assert.deepEqual([node.acc,node.steps],[[],[]]);
   assert.deepEqual(node.lm.map(x=>[x[0],x[3],x[4]]),[['n1','water',''],['w2','church','St. Paul'],['n3','supermarket',''],['n6','pharmacy','Markt'],['n7','wc',''],['n8','view','']]);
   assert.equal(result.landmarks.length,6);assert.deepEqual(result.landmarks[1],{q:[.022,.022],type:'church',name:'St. Paul'});
   assert.equal(result.signals.length,1);

@@ -116,9 +116,37 @@ function checkCover(answer, bbox, reach) {
   const gaps = coverGaps(c, bbox);
   if (gaps.length) throw new Error(`street data does not cover ${reach} + ${MARGIN_M} m: ` + gaps.map(g => `${g.side} short by ${g.m} m`).join(', '));
 }
-export async function loadWaybackSnapshot(route, fetchImpl = fetch, reach = 'line2k') {
-  const {bbox, boxes, query} = waybackQuery(route, reach);   // throws when even the corridor exceeds the bounded region
+// The street answer from the map cells of the page (30 Nov): the street ways of the cells (nodes, points, tags), each way
+// node as a node with only its access tags, no turn restrictions. Measured on N2 at 3 km: the same way-back bytes as the
+// answer of the large street request (the tree reads no turn rule; the block rule reads only the access tags). Throws when
+// the cells are not complete: a missing cell or a node cell older than version 4 (no access nodes, no steps).
+export function cellAnswer(cells) {
+  if (!cells?.complete) throw new Error(cells?.missingCells ? `${cells.missingCells} Kartenzellen fehlen` : `${cells?.oldNodeCells ?? '?'} Knotenzellen ohne Zugangsdaten (einmal mit Internet laden)`);
+  const nodes = new Map(), elements = [];
+  for (const w of cells.ways) {
+    w.nodes.forEach((id, i) => { if (!nodes.has(id)) nodes.set(id, w.pts[i]); });
+    elements.push({type: 'way', id: w.id, nodes: w.nodes, tags: w.tags});
+  }
+  for (const [id, [lat, lon]] of nodes) elements.push({type: 'node', id, lat, lon, ...(cells.access.has(id) ? {tags: cells.access.get(id)} : {})});
+  return {osm3s: {timestamp_osm_base: new Date(cells.t).toISOString().replace(/\.\d+Z$/, 'Z')}, elements};
+}
+
+// The region of a way-back built from cells: the box and the corridor boxes; the query text is the identity only.
+const cellRegion = (route, reach) => {
+  const bbox = waybackBbox(route, reach), boxes = corridorBoxes(route, reach);
+  return {bbox, boxes, query: 'cells ' + reach + ' ' + JSON.stringify(boxes)};
+};
+export async function loadWaybackSnapshot(route, fetchImpl = fetch, reach = 'line2k', cells = null) {
+  // cells: no street request, so no 700 km² request bound; the region is the corridor of 5 km pieces (far map boxes)
+  const {bbox, boxes, query} = cells ? cellRegion(route, reach) : waybackQuery(route, reach);   // throws when even the corridor exceeds the bounded region
   const querySha256 = hex(await sha256(new TextEncoder().encode(query)));
+  if (cells) {                                                // the map cells of the page: no street request
+    const need = {line1k: 1000, line2k: 2000, line3k: 3000}[reach] + MARGIN_M;   // the cells must reach the box of the reach
+    if (!(cells.meters >= need)) throw new Error(`Kartenzellen reichen ${cells.meters} m, nötig ${need} m`);
+    const snapshot = captureRoutingSnapshot(cellAnswer(cells), {bbox, boxes, querySha256, fromCells: true});
+    if (snapshot.integrity !== 'pass') throw new Error('street data is not complete: ' + (snapshot.issues[0]?.code ?? 'unknown'));
+    return snapshot;
+  }
   const got = lastAnswer?.query === query && lastAnswer.fetchImpl === fetchImpl ? lastAnswer.got : await overpass(query, fetchImpl);
   lastAnswer = {query, fetchImpl, got};
   if (!got.live) checkCover(got.json, bbox, reach);
@@ -130,7 +158,8 @@ export async function loadWaybackSnapshot(route, fetchImpl = fetch, reach = 'lin
 
 // The reach of the fetch: the chosen reach, or the next smaller one when its box is over the bounded query area (owner,
 // 19 Nov). The last reach of the chain stays as it is: its fetch then refuses the area.
-function fetchReach(route, reach) {
+function fetchReach(route, reach, cells = null) {
+  if (cells) return reach;                                    // no request: no area step
   const start = REACH_CHAIN.indexOf(reach), chain = start < 0 ? [reach] : REACH_CHAIN.slice(start);
   return chain.find(r => { try { waybackQuery(route, r); return true; } catch { return false; } }) ?? chain.at(-1);
 }
@@ -146,13 +175,13 @@ export async function checkWayback(file) {
 
 // Route file bytes -> the way-back section bytes and the grey section bytes (null: no grey section). The caller puts them
 // with embedSections. Throws when no data can be made; the caller keeps the plain file. layer (default true): the grey section.
-export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = WAYBACK_MAX_BYTES, format = 1, layer = true, reach = 'line2k', caps = GREY_CAPS} = {}) {
-  const route = readNativeRoute(routeBytes), r = fetchReach(route, reach);
-  const snapshot = await loadWaybackSnapshot(route, fetchImpl, r);
+export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = WAYBACK_MAX_BYTES, format = 1, layer = true, reach = 'line2k', caps = GREY_CAPS, cells = null} = {}) {
+  const route = readNativeRoute(routeBytes), r = fetchReach(route, reach, cells);
+  const snapshot = await loadWaybackSnapshot(route, fetchImpl, r, cells);
   const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, format, routeBytes, layer, reach: r, caps});
   if (!made) throw new Error('way-back data exceeds ' + maxBytes + ' bytes');
   if (!made.model.stats.stored) throw new Error('no stored street');
-  const q = waybackQuery(route, r);
+  const q = cells ? cellRegion(route, r) : waybackQuery(route, r);
   return {wayback: made.bytes, grey: made.grey, greyReport: made.greyReport, bytes: made.bytes.length + (made.grey ? made.grey.length : 0), reach: made.reach, stats: made.model.stats,
     snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {fetchReach: r, maxBytes, format, layer, caps}};
 }

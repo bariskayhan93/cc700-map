@@ -33,7 +33,9 @@ export function routingQuery(bbox,boxes){
  return `[out:json][timeout:90][maxsize:134217728];\n${roads}\nrel(bw.roads)[type=restriction]->.restrictions;\nway(r.restrictions)->.members;\n(.roads;.members;)->.allways;\n(node(w.allways);node(r.restrictions);)->.nodes;\n(.allways;.nodes;.restrictions;);out body qt;\n`;
 }
 export function captureRoutingSnapshot(response,metadata){
- routingQuery(metadata?.bbox,metadata?.boxes);
+ // fromCells (30 Nov): built from the map cells of the page, not a request; the boxes must be valid, the area is not bounded
+ if(metadata?.fromCells){checkBox(metadata.bbox,'Invalid bbox');for(const b of metadata.boxes??[])checkBox(b,'Invalid box');}
+ else routingQuery(metadata?.bbox,metadata?.boxes);
  if(!/^[a-f0-9]{64}$/.test(metadata.querySha256??''))throw Error('Invalid query identity');
  const issues=[],maps={node:new Map(),way:new Map(),relation:new Map()},bad={node:new Set(),way:new Set(),relation:new Set()};
  if(!response||typeof response!=='object'||!Array.isArray(response.elements))throw Error('Invalid Overpass response');
