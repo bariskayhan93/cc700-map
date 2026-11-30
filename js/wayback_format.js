@@ -92,7 +92,7 @@ function layout(model) {
   return {N, frame, newOf, nUnits, nKey, dists, nNext, extras, cells};
 }
 
-// Version 3 (cc27; cc26 version 2 with 2 m distance steps): 8-byte node, one little-endian u64. Bits 0-18:
+// Version 3 (cc27, the only version): 8-byte node, one little-endian u64. Bits 0-18:
 // x/2, bits 19-37: y/2 (1/16 m units, halved), bits 38-50: next - index as a signed 13-bit delta (0 = no next), bits
 // 51-62: distance in 2 m steps (at most 8,190 m), bit 63: grey flag of the piece to next. An extra record: lenflags bits 0-12 length in 0.1 m
 // (at most 8,191), bit 13 grey flag, bits 14-15 toA and toB. No exception lists. A value that does not fit gives an
