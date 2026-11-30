@@ -17,171 +17,119 @@
 </style></head>
 <body><main>
 <h1 id="cc700-map">CC700 Map</h1>
-<nav class="toc"><p>Contents</p><ul><li class="toc-h2"><a href="#start-in-five-steps">Start in five steps</a></li><li class="toc-h2"><a href="#what-the-unit-shows">What the unit shows</a></li><li class="toc-h2"><a href="#map-legend">Map legend</a></li><li class="toc-h2"><a href="#missed-a-turn-the-way-back">Missed a turn: the way back</a></li><li class="toc-h2"><a href="#the-climb-chart">The climb chart</a></li><li class="toc-h2"><a href="#how-far-the-map-reaches">How far the map reaches</a></li><li class="toc-h2"><a href="#versions-and-route-files">Versions and route files</a></li><li class="toc-h2"><a href="#settings">Settings</a></li><li class="toc-h2"><a href="#status">Status</a></li><li class="toc-h2"><a href="#measurements-30-nov-2026">Measurements (30 Nov 2026)</a></li><li class="toc-h2"><a href="#pictures-what-is-real-what-is-modelled">Pictures: what is real, what is modelled</a></li><li class="toc-h2"><a href="#how-it-works">How it works</a></li><li class="toc-h2"><a href="#limits-and-known-gaps">Limits and known gaps</a></li><li class="toc-h2"><a href="#documents">Documents</a></li><li class="toc-h2"><a href="#development-checks">Development checks</a></li><li class="toc-h2"><a href="#appendix-earlier-artwork">Appendix: earlier artwork</a></li><li class="toc-h2"><a href="#legal-and-license">Legal and license</a></li></ul></nav>
-<p>This web page turns a GPX track into a street map for the GEOID / Magene <strong>CC700</strong> bike computer and sends it from the phone over Bluetooth. The CC700 has no map of its own. With the cc27 firmware from this repository, a route file carries the streets around the track, the names on them, a way back after a missed turn and a climb chart.</p>
-<table><tbody><tr><td><strong>Use the page</strong></td><td>https://bariskayhan93.github.io/cc700-map/ (Chrome on Android)</td></tr><tr><td><strong>Read as one page</strong></td><td><a href="https://bariskayhan93.github.io/cc700-map/readme.html">readme.html</a>: this README with all pictures</td></tr><tr><td><strong>Full record</strong></td><td><a href="docs/STATUS.md">docs/STATUS.md</a>: what is installed, what is verified, what is open</td></tr></tbody></table>
+<nav class="toc"><p>Contents</p><ul><li class="toc-h2"><a href="#stock-unit-and-patched-unit">Stock unit and patched unit</a></li><li class="toc-h2"><a href="#what-you-need">What you need</a></li><li class="toc-h2"><a href="#start-in-five-steps">Start in five steps</a></li><li class="toc-h2"><a href="#what-the-unit-shows">What the unit shows</a></li><li class="toc-h2"><a href="#map-legend">Map legend</a></li><li class="toc-h2"><a href="#missed-a-turn-the-way-back">Missed a turn: the way back</a></li><li class="toc-h2"><a href="#the-climb-chart">The climb chart</a></li><li class="toc-h2"><a href="#map-reach-and-file-size">Map reach and file size</a></li><li class="toc-h2"><a href="#limits-and-known-gaps">Limits and known gaps</a></li><li class="toc-h2"><a href="#the-patch">The patch</a></li><li class="toc-h2"><a href="#for-developers">For developers</a></li><li class="toc-h2"><a href="#legal-and-license">Legal and license</a></li></ul></nav>
+<p>A street map for the GEOID / Magene <strong>CC700</strong> bike computer. The CC700 shows only a route line. This project adds a map around the route, names, a way back after a missed turn and a climb chart. It has two parts:</p>
+<ol>
+<li><strong>The page</strong> (this repository, <code>index.html</code> and <code>js/</code>): it turns a GPX track into a route file with the map in it</li>
+</ol>
+<p>and sends the file from an Android phone over Bluetooth.</p>
+<ol>
+<li><strong>The patch</strong> (<code>firmware/</code>): code in a free flash area of the stock firmware V1.415 that draws the map. Without the</li>
+</ol>
+<p>patch the unit cannot show the map.</p>
+<table><tbody><tr><td><strong>Use the page</strong></td><td>https://bariskayhan93.github.io/cc700-map/ (Chrome on Android)</td></tr><tr><td><strong>Try the way back</strong></td><td><a href="https://bariskayhan93.github.io/cc700-map/docs/way-back-demo.html">Interactive detour</a></td></tr><tr><td><strong>Read as one page</strong></td><td><a href="https://bariskayhan93.github.io/cc700-map/readme.html">readme.html</a>, with all pictures</td></tr><tr><td><strong>Full record</strong></td><td><a href="docs/STATUS.md">docs/STATUS.md</a>: what is on the test unit, what is verified, what is open</td></tr></tbody></table>
 <figure><img src="docs/comparison/readme/frames-hero.png" alt="Three frames of the unit on the public Düsseldorf Tour D3: a turn in the city centre, the bridge over the Rhine, and forest tracks with the climb chart" loading="lazy"></figure>
-<p><em>On the public Tour D3, drawn by the unit's own drawing code: a turn in the city centre, the bridge over the Rhine, and forest tracks with the climb chart.</em></p>
+<p><em>The public Tour D3, drawn by the unit's own drawing code: a turn in the city centre, the bridge over the Rhine, and forest tracks with the climb chart.</em></p>
+<h2 id="stock-unit-and-patched-unit">Stock unit and patched unit</h2>
+<table><thead><tr><th></th><th>Stock firmware V1.415</th><th>With the cc27 patch and a route from this page</th></tr></thead><tbody><tr><td>Map</td><td>none: the route line on a blank screen</td><td>roads by class, areas, water, rail, tram, cycleways, paths</td></tr><tr><td>Context off the route</td><td>none</td><td>the far map, out to the way-back reach (1, 2 or 3 km)</td></tr><tr><td>Names</td><td>turn card only</td><td>street, water, park and POI names on the map, in four colours</td></tr><tr><td>Points of interest</td><td>none</td><td><strong>S</strong> shop, <strong>+</strong> church, <strong>W</strong> drinking water</td></tr><tr><td>Missed a turn</td><td>a straight red line to the route</td><td>a purple line along the streets back to the route</td></tr><tr><td>Elevation</td><td>none</td><td>a climb chart: whole route, next 3 km enlarged, climb ahead</td></tr><tr><td>Route file, 70 km</td><td>route only</td><td>2.72 MB at 3 km reach; the page keeps every file under 4 MB</td></tr></tbody></table>
+<figure><img src="docs/comparison/onelapfit-user-reference.png" alt="Stock firmware on the CC700: turn card, blue route with chevrons, compass, scale and the remaining distance" loading="lazy"></figure>
+<p><em>The stock unit (owner's photo). The patch keeps the stock route line, turn card, compass and bottom panel.</em></p>
+<h2 id="what-you-need">What you need</h2>
+<table><thead><tr><th>Item</th><th>State</th></tr></thead><tbody><tr><td>A CC700 with firmware <strong>V1.415</strong></td><td>Other versions: not tested. The patch addresses fixed code positions of V1.415.</td></tr><tr><td>An Android phone with Chrome</td><td>Web Bluetooth. iOS Safari has no Web Bluetooth.</td></tr><tr><td>The cc27 patch on the unit</td><td><strong>No public install yet.</strong> See <a href="#the-patch">The patch</a>. A route file from this page shows no usable map on the stock firmware.</td></tr><tr><td>Internet for a new region</td><td>The page loads OpenStreetMap data once per grid cell and keeps it 30 days.</td></tr></tbody></table>
 <h2 id="start-in-five-steps">Start in five steps</h2>
 <ol>
 <li>Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.</li>
-<li>Under <strong>Einstellungen</strong>, pick the map layers and the way-back reach. The page makes files for the cc27 image of</li>
+<li>Under <strong>Einstellungen</strong> (settings), pick the map layers and the <strong>Rückweg</strong> (way-back) reach: 1, 2 or 3 km.</li>
+<li>Select a GPX file, or share it to the page from another app. The page makes the route at once.</li>
+<li><strong>Abspielen</strong> (play) shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.</li>
+<li>Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push <strong>An CC700 senden</strong></li>
 </ol>
-<p>this repository only.</p>
-<ol>
-<li>Select a GPX file, or share it to the page from another app. The page makes the route at once; for a new region it</li>
-</ol>
-<p>needs internet for the map data.</p>
-<ol>
-<li><strong>Abspielen</strong> shows the ride on the phone at 1×, 4× or 8×; the slider jumps to any point.</li>
-<li>Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push <strong>An CC700 senden</strong>.</li>
-</ol>
-<p>The route menu of the CC700 shows the GPX name.</p>
+<p>(send). The route menu of the CC700 shows the GPX name. The unit lists 5 routes.</p>
+<p>The unit draws what the file holds. After a page update, make the route again to get the new map parts.</p>
 <h2 id="what-the-unit-shows">What the unit shows</h2>
 <figure><img src="docs/comparison/readme/frames-features.png" alt="Eight frames on the public Tour D3: names in four colours, POI symbols, the far map, traffic signals and tram stops, paths and cycleways, the river bank, green areas and the climb chart" loading="lazy"></figure>
-<p>The frames are made with the drawing code the unit runs, on the public Tour D3. Top row, left to right: names in four colours and two POI symbols; the far map around a junction; traffic signals, tram stops and a turn; paths, tracks, a cycleway and rail. Bottom row: the river bank with six names; river and green; the bridge; forest with the climb chart.</p>
-<table><thead><tr><th>Feature</th><th>What you get</th><th>Since</th></tr></thead><tbody><tr><td><strong>Coloured map</strong></td><td>Roads by class with edge and core, built-up areas, green, water, rail, tram, cycleways, paths, bridges and tunnels.</td><td>14 Nov; own line drawer 19 Nov</td></tr><tr><td><strong>Far map</strong></td><td>Areas and streets under the detailed map, out to the way-back reach.</td><td>23–24 Nov</td></tr><tr><td><strong>Street names</strong></td><td>Upright, in the small stock font, 40 per map block and 24 per frame, never on top of each other.</td><td>27–28 Nov</td></tr><tr><td><strong>Names by kind</strong></td><td>Streets black, water blue, parks and forest green, points of interest dark red.</td><td>28 Nov</td></tr><tr><td><strong>POI symbols</strong></td><td><strong>S</strong> for a shop, <strong>+</strong> for a church, <strong>W</strong> for drinking water; a symbol stays even when its name has no room.</td><td>29 Nov</td></tr><tr><td><strong>Signals and tram stops</strong></td><td>Amber dots for traffic signals, violet dots for tram stops, tram lines in violet.</td><td>14 Nov</td></tr><tr><td><strong>Rough tracks</strong></td><td>Unpaved ways, marked only where OpenStreetMap has surface or track evidence.</td><td>14 Nov</td></tr><tr><td><strong>Way-back line</strong></td><td>Off the route, a purple line along the streets back to the route, within 1, 2 or 3 km.</td><td>18 Nov; 3 km reach 19 Nov</td></tr><tr><td><strong>Climb chart</strong></td><td>The elevation of the whole route, the next 3 km enlarged, the climb ahead and the distance left.</td><td>19 Nov; lens 23 Nov; fixed width 29 Nov</td></tr><tr><td><strong>Zoom out off route</strong></td><td>Off the route the map returns from the turn zoom, so the way-back line stays in view.</td><td>26 Nov</td></tr><tr><td><strong>Turn prompts</strong></td><td>Turns from the track and from OpenStreetMap junctions, with a <code>then left · Street</code> hint for a second turn within 50 m.</td><td>14 Nov</td></tr><tr><td><strong>Small files</strong></td><td>The map is stored three times more compactly (a 70 km route went from 4.1 MB to 1.5 MB).</td><td>18 Nov</td></tr></tbody></table>
+<p><em>Top row: names in four colours and two POI symbols; the far map around a junction; traffic signals, tram stops and a turn; paths, tracks, a cycleway and rail. Bottom row: the river bank with six names; river and green; the bridge; forest with the climb chart.</em></p>
+<table><thead><tr><th>Feature</th><th>What you get</th></tr></thead><tbody><tr><td><strong>Coloured map</strong></td><td>Roads by class with edge and core, built-up areas, green, water, rail, tram, cycleways, paths, bridges and tunnels.</td></tr><tr><td><strong>Far map</strong></td><td>Areas and streets beyond the detailed map, out to the way-back reach.</td></tr><tr><td><strong>Names</strong></td><td>Upright, in the stock font, at most 24 for each frame, never on top of each other. Streets black, water blue, parks and forest green, POI dark red.</td></tr><tr><td><strong>POI symbols</strong></td><td><strong>S</strong>, <strong>+</strong>, <strong>W</strong>. A symbol stays when its name has no room.</td></tr><tr><td><strong>Signals and tram stops</strong></td><td>Amber dots for traffic signals, violet dots for tram stops.</td></tr><tr><td><strong>Rough tracks</strong></td><td>Unpaved ways, only where OpenStreetMap has surface or track data.</td></tr><tr><td><strong>Way-back line</strong></td><td>Off the route, a purple line along the streets back to the route.</td></tr><tr><td><strong>Climb chart</strong></td><td>Whole route, the next 3 km enlarged, the climb ahead and the distance left.</td></tr><tr><td><strong>Turn prompts</strong></td><td>From the track and from OpenStreetMap junctions, with a <code>then left · Street</code> hint for a second turn within 50 m.</td></tr></tbody></table>
 <h2 id="map-legend">Map legend</h2>
-<figure><img src="docs/comparison/readme/legend.png" alt="Legend of the map elements, each swatch drawn by the unit's code: roads; ways and areas; route, names, symbols and the far map" loading="lazy"></figure>
-<p><em>Every swatch is drawn by the unit's drawing code with its own fonts, at twice the screen size. The columns are three pages of the same canvas: roads; ways and areas; route, names and the far map.</em></p>
-<table><thead><tr><th>Element</th><th>What it means</th></tr></thead><tbody><tr><td>Amber core, near-black edge</td><td>Main road (motorway to primary).</td></tr><tr><td>White core, dark grey edge</td><td>Minor road (secondary to residential).</td></tr><tr><td>Thin white core</td><td>Service road.</td></tr><tr><td>Dashed edge, faded core</td><td>Tunnel: the road runs under something.</td></tr><tr><td>Pale core, grey edge, thinner</td><td>Minor and service roads far from the route. Only in files without the far map.</td></tr><tr><td>Grey dashes</td><td>Path or footway.</td></tr><tr><td>Brown dashes</td><td>Rough track: unpaved, mapped as such in OpenStreetMap.</td></tr><tr><td>Violet line</td><td>Cycleway.</td></tr><tr><td>Black long dashes</td><td>Rail.</td></tr><tr><td>Dark violet with white core</td><td>Tram.</td></tr><tr><td>Black with white core</td><td>Bridge base under paths, cycleways and rail.</td></tr><tr><td>Grey fill</td><td>Built-up area.</td></tr><tr><td>Dark green fill, darker outline</td><td>Green areas on the detailed map: forest, wood, park, meadow — one green for all of them.</td></tr><tr><td>Light green fill</td><td>The far map's other green areas: parks, meadows, grass, gardens, cemeteries. Its forest is the dark green, without an outline.</td></tr><tr><td>Blue fill, darker outline</td><td>Water body; the thin blue line is a stream or river.</td></tr><tr><td>Red core, dark edge</td><td>The route, with white chevrons ahead.</td></tr><tr><td>White on black, thick</td><td>The turn arrow 150 m before a turn (optional layer).</td></tr><tr><td>Amber dot</td><td>Traffic signal. Violet dot: tram stop.</td></tr><tr><td>Brown dots</td><td>A rough, unpaved part of the route itself.</td></tr><tr><td>Dark violet, white edge</td><td>The way-back line, off the route.</td></tr><tr><td>Paler streets and fills</td><td>The far map beyond 300 m; its main road is plain yellow.</td></tr><tr><td>Bahnstr., Rhein, Hofgarten, Dom</td><td>Names: streets black, water blue, green areas green, points of interest dark red.</td></tr><tr><td>S, +, W</td><td>Shop, church, drinking water.</td></tr></tbody></table>
+<figure><img src="docs/comparison/readme/legend.png" alt="Legend of the map elements, each swatch drawn by the unit's code" loading="lazy"></figure>
+<table><thead><tr><th>Element</th><th>Meaning</th></tr></thead><tbody><tr><td>Amber core, near-black edge</td><td>Main road (motorway to primary).</td></tr><tr><td>White core, dark grey edge</td><td>Minor road (secondary to residential). Thin white core: service road.</td></tr><tr><td>Dashed edge, faded core</td><td>Tunnel.</td></tr><tr><td>Grey dashes / brown dashes</td><td>Path or footway / rough, unpaved track.</td></tr><tr><td>Violet line</td><td>Cycleway. Dark violet with white core: tram.</td></tr><tr><td>Black long dashes</td><td>Rail.</td></tr><tr><td>Grey, dark green, blue fill</td><td>Built-up area, green area (forest, park, meadow), water.</td></tr><tr><td>Red core, dark edge</td><td>The route, with white chevrons ahead. Brown dots on it: a rough part of the route.</td></tr><tr><td>Amber dot / violet dot</td><td>Traffic signal / tram stop.</td></tr><tr><td>Dark violet, white edge</td><td>The way-back line, off the route.</td></tr><tr><td>Paler streets and fills</td><td>The far map beyond 300 m. Its main road is plain yellow, its other green is light green.</td></tr></tbody></table>
 <h2 id="missed-a-turn-the-way-back">Missed a turn: the way back</h2>
-<figure><img src="docs/comparison/readme/frames-detour.png" alt="Three frames off the route on the public Tour D2, 405 m, 912 m and 2.2 km away: the stock red line to the route, the purple way-back line along streets, the test rows and the (m) overlay" loading="lazy"></figure>
-<p><em>Off the route on the public Tour D2: 405 m, 912 m and 2.2 km away. Red: the stock's straight line to the route. Purple: the way-back line along the streets. Top left: the test rows. The turn card is hidden; the stock shows <code>(m)</code> instead.</em></p>
-<table><thead><tr><th>Frame</th><th>Straight from the route</th><th>Back by street</th><th>On the screen</th></tr></thead><tbody><tr><td>Left</td><td>405 m</td><td>496 m</td><td>The route is in view. The purple line takes two streets; the red line goes straight. The route is gray up to the rejoin point and red beyond it: the device counts the rider as being at the rejoin point.</td></tr><tr><td>Middle</td><td>912 m</td><td>992 m, <code>+</code></td><td>The route is beyond the screen; the line follows one street north.</td></tr><tr><td>Right</td><td>2.2 km</td><td>2.5 km, <code>+</code></td><td>Both lines cross the whole screen: the purple line from the top left corner, the red line from the top edge. The purple line shows its first 32 points; the <code>+</code> says the way continues.</td></tr></tbody></table>
-<p>How the unit finds the line:</p>
+<figure><img src="docs/comparison/readme/frames-detour.png" alt="Three frames off the route on the public Tour D2, 405 m, 912 m and 2.2 km away: the stock red line to the route and the purple way-back line along streets" loading="lazy"></figure>
+<p><em>Off the route on the public Tour D2. Red: the stock's straight line. Purple: the way back along the streets.</em></p>
+<table><thead><tr><th>Off the route</th><th>Straight line</th><th>Back by street</th></tr></thead><tbody><tr><td>Left frame</td><td>405 m</td><td>496 m</td></tr><tr><td>Middle frame</td><td>912 m</td><td>992 m <code>+</code></td></tr><tr><td>Right frame</td><td>2.2 km</td><td>2.5 km <code>+</code></td></tr></tbody></table>
 <ol>
-<li>Off the route, it looks for a stored street piece within <strong>15 m</strong> of the position.</li>
-<li>From there it follows the stored links street by street to the nearest route point. This can be behind the rider.</li>
-<li>It draws the first <strong>32 points</strong> and makes the line again on every frame. A <code>+</code> after the distance means the way</li>
+<li>The unit finds a stored street piece within <strong>15 m</strong> of the rider.</li>
+<li>It follows the stored links to the nearest route point. That point can be behind the rider.</li>
+<li>It draws the first <strong>32 points</strong> again in each frame. A <code>+</code> after the distance means that the way continues.</li>
+<li>No street within 15 m, or no permitted way: no purple line. The stock red line stays.</li>
 </ol>
-<p>continues beyond them.</p>
-<ol>
-<li>No street within 15 m, or no permitted way back: no line, and the stock's red line stays alone.</li>
-</ol>
-<p>The page stores these links when it makes the route, for the streets in boxes around the route out to the chosen reach. It refuses the data when the street data is incomplete. Try it yourself in the <a href="https://bariskayhan93.github.io/cc700-map/docs/way-back-demo.html">interactive detour</a>.</p>
+<p>The page stores the links when it makes the route. When the street data for an area is incomplete, the page stores no way back for it.</p>
 <h2 id="the-climb-chart">The climb chart</h2>
-<figure><img src="docs/comparison/readme/frames-climb.png" alt="Three frames of the last 3 km of the Tour D3 with 1.4 km, 1.0 km and 0.4 km left: the enlarged window keeps its width and the blue rider mark moves through it" loading="lazy"></figure>
-<p><em>The last 3 km of the Tour D3 with 1.4 km, 1.0 km and 0.4 km left. The enlarged window keeps its width; the blue mark moves through it.</em></p>
+<figure><img src="docs/comparison/readme/frames-climb.png" alt="Three frames of the last 3 km of the Tour D3: the enlarged window keeps its width and the blue rider mark moves through it" loading="lazy"></figure>
 <ul>
-<li>The strip shows the whole route. <strong>96 of its 240 pixels</strong> enlarge the next <strong>3 km</strong> (31 m per pixel).</li>
-<li>The window follows the rider. In the last 3 km it stops on the final 3 km and the <strong>blue mark</strong> travels through it.</li>
-<li>Colours mark the gradient: red for steep climbs, orange and yellow for easier ones, two blues for descents.</li>
+<li>The strip shows the whole route. <strong>96 of its 240 pixels</strong> enlarge the next <strong>3 km</strong>.</li>
+<li>Colours show the gradient: red for steep climbs, orange and yellow for easier climbs, two blues for descents.</li>
 <li>Right of the strip: the climb ahead (<code>+27 m</code>) and the distance left.</li>
-<li>A route of 3 km or less is one chart without a magnifier.</li>
 </ul>
-<h2 id="how-far-the-map-reaches">How far the map reaches</h2>
-<p>These are the rules in the page code, not estimates.</p>
-<table><thead><tr><th>Part</th><th>Reach</th><th>Rule</th></tr></thead><tbody><tr><td><strong>Detailed map</strong></td><td>300 m</td><td>Every line class ends 300 m from the route; main roads, rails and trams at 450 m. Everything within 300 m is protected: when a block is too full, only distant context is reduced.</td></tr><tr><td><strong>Far map</strong></td><td>To the way-back reach</td><td>Built-up, forest, green and water areas, and main and minor roads, cycleways, tracks, paths and rivers, from where the detailed map ends.</td></tr><tr><td><strong>Names</strong></td><td>Along the route</td><td>40 per map block, 24 per frame, placed on straight stretches and away from junctions.</td></tr><tr><td><strong>Way-back data</strong></td><td>The chosen reach</td><td>Streets in boxes around the route. Over 700 km² the reach steps down; incomplete street data gives no way-back.</td></tr><tr><td><strong>File budget</strong></td><td>4,000,000 B</td><td>Then: far map at 2 km, no far map, reach 3 → 2 → 1 km. The climb chart stays in every case.</td></tr></tbody></table>
-<p>Without a far map the detailed map uses the older, wider ranges: main roads 1,000 m, minor roads 550 m, service roads and cycleways 350 m, paths 300 m, rail and tram 450 m, rivers and area fills 600 m.</p>
-<p><strong>Map scale.</strong> The stock level 15 is 2.99 m per pixel at the latitude of Düsseldorf; the scale bar reads <code>100 m</code>. Within 100 m of the next turn the unit zooms to level 16 (50 m) and returns at 110 m. Off the route it never zooms in.</p>
-<h2 id="versions-and-route-files">Versions and route files</h2>
-<p>The unit draws what the file holds. A file made before a change does not get it later: make the route again.</p>
-<table><thead><tr><th>Change</th><th>Date</th><th>A route file made before</th></tr></thead><tbody><tr><td>Compact map data</td><td>18 Nov</td><td>Three times larger, same map</td></tr><tr><td>Way-back data</td><td>18 Nov</td><td>No way-back line</td></tr><tr><td>Block switches, first climb strip</td><td>19 Nov</td><td>Drawn with the older line drawer, no chart</td></tr><tr><td>Far map; detailed map to 300 m</td><td>23–24 Nov</td><td>No far map; detailed map out to 1 km with its own area fills</td></tr><tr><td>Zoom out off route, route-exit guard</td><td>24–26 Nov</td><td>Firmware only; no new file needed</td></tr><tr><td>24 names per frame, 40 per block, 12 px font</td><td>27–28 Nov</td><td>Fewer names in a larger font</td></tr><tr><td>Names of water, green and POI in colour; more POI types</td><td>28 Nov</td><td>Street and landmark names, all in black</td></tr><tr><td>POI symbols; lakes above green</td><td>29 Nov</td><td>Names only, no symbols</td></tr><tr><td>Magnifier keeps its width</td><td>29 Nov, evening</td><td>Runs; no new file needed</td></tr><tr><td>Far map fills the whole screen</td><td>29 Nov, late</td><td>Needs the new image, and the route made again so the far map is fitted to the larger screen</td></tr></tbody></table>
-<p>The dates are first commits; the firmware has to be on the unit for each line.</p>
-<h2 id="settings">Settings</h2>
-<p><strong>Firmware.</strong> The page has one target: the cc27 image on firmware V1.415 (the unit shows V1.415; the build text inside the image is <code>CC700_V1.414</code>). A route file from this page shows no usable map on the original firmware.</p>
-<p><strong>Map layers</strong>: names (streets, water, parks, POI), traffic signals, tram stops, tram lines, rough tracks, footways and paths, park paths and cycleways next to streets, separate carriageways.</p>
-<p><strong>Rückweg</strong>: the way-back line with a reach of 1, 2 or 3 km.</p>
-<p><strong>More switches</strong>: own lines, test text top left, the climb chart.</p>
-<h2 id="status">Status</h2>
-<p>Everything above is in one firmware image, built from <code>firmware/</code> with <code>tools/cc27_build.py</code>. The map code is 17,320 of 18,404 bytes; the largest function frame is 496 B.</p>
-<table><thead><tr><th>Item</th><th>State (30 Nov 2026)</th></tr></thead><tbody><tr><td>Page with all layers</td><td>Deployed</td></tr><tr><td>Image on the test unit</td><td><code>68a34f22</code> (source <code>fb81e92</code>), since 30 Nov: POI symbols on discs; readback verified, boot clean</td></tr><tr><td>Far map, way-back line</td><td>Stationary checks on 24–25 Nov</td></tr><tr><td>Street names, names by kind, POI symbols</td><td>In the image; stationary check open</td></tr><tr><td>Bluetooth send, two ack windows</td><td>On the page since 30 Nov; measured from a Mac, not yet from a phone</td></tr><tr><td>Ride test of this image</td><td>Not done</td></tr><tr><td>Turns on noisy or sparse tracks</td><td>Some cases still fail</td></tr></tbody></table>
-<p>The record with dates and receipts is <a href="docs/STATUS.md">docs/STATUS.md</a>.</p>
-<h2 id="measurements-30-nov-2026">Measurements (30 Nov 2026)</h2>
-<p>Measured on the test unit and on the PC. The tools are in <code>tools/</code>; each line names its source.</p>
-<p><strong>One 70 km route at 2 km reach</strong> (R70-2m, <code>route_11301837.bin</code>, 2,719,744 B):</p>
-<table><thead><tr><th>Part of the file</th><th>Size</th><th>Share</th></tr></thead><tbody><tr><td>Route and detailed map</td><td>537 KB</td><td>20 %</td></tr><tr><td>Far map</td><td>1,079 KB</td><td>40 %</td></tr><tr><td>Way-back data</td><td>1,068 KB</td><td>39 %</td></tr></tbody></table>
-<p>The far map and the detailed map overlap by about 8 % of the far-map area, only near the route. A merge of the two maps would save little; the far map stays a separate section.</p>
-<p><strong>Bluetooth send</strong> (<code>tools/ble_send_timing.py</code>, Mac to unit, 200 B packets, the unit acks every 10 packets):</p>
-<table><thead><tr><th>Ack windows in flight</th><th>Speed</th><th>2.72 MB route</th></tr></thead><tbody><tr><td>1 (page before 30 Nov)</td><td>3.6 KB/s</td><td>738 s, of which 735 s waiting for acks</td></tr><tr><td><strong>2 (page now)</strong></td><td><strong>5.7 KB/s</strong></td><td>about 470 s</td></tr><tr><td>4</td><td>5.7 KB/s</td><td>no gain: the unit takes about 28 packets per second</td></tr></tbody></table>
+<h2 id="map-reach-and-file-size">Map reach and file size</h2>
+<table><thead><tr><th>Part</th><th>Reach</th><th>Rule (page code)</th></tr></thead><tbody><tr><td><strong>Detailed map</strong></td><td>300 m</td><td>Main roads, rail and tram to 450 m. When a block is too full, only distant context is reduced.</td></tr><tr><td><strong>Far map</strong></td><td>to the way-back reach</td><td>Areas and main and minor roads, cycleways, tracks, paths and rivers.</td></tr><tr><td><strong>Way-back data</strong></td><td>1, 2 or 3 km</td><td>Streets in boxes around the route. Above 700 km² the reach steps down.</td></tr><tr><td><strong>File limit</strong></td><td>4,000,000 B</td><td>Over it: far map at 2 km, then no far map, then reach 3 → 2 → 1 km. The climb chart stays.</td></tr></tbody></table>
+<p><strong>One 70 km route, host builds with the page code.</strong> Same route in each row, so the rows compare:</p>
+<table><thead><tr><th>Date</th><th>Reach</th><th>File</th><th>Change since the row above</th></tr></thead><tbody><tr><td>17 Nov</td><td>2 km</td><td>5.39 MB, refused</td><td>way-back v1 (12 B nodes), protobuf map blocks</td></tr><tr><td>19 Nov</td><td>2 km</td><td>2.75 MB</td><td>own map coding: map blocks 3.82 → 1.29 MB; 8 B way-back nodes</td></tr><tr><td>24 Nov</td><td>2 km</td><td>3.45 MB</td><td>far map (+0.59 MB) in place of the grey layer</td></tr><tr><td>30 Nov</td><td>2 km</td><td>2.56 MB</td><td>way-back data and far map made from the map cells</td></tr><tr><td>30 Nov</td><td>3 km</td><td>3.57 MB</td><td>3 km reach</td></tr><tr><td>30 Nov</td><td>3 km</td><td><strong>2.72 MB</strong></td><td>way-back points thinned at 2 m: way-back data 1.92 → 1.07 MB (−44 %)</td></tr></tbody></table>
+<p>At 3 km reach the 2.72 MB file is: route and detailed map 537 KB (20 %), far map 1,079 KB (40 %), way-back data 1,068 KB (39 %). A 100 km route at 3 km reach is about 3.90 MB (estimate from the 70 km parts, not built).</p>
+<p><strong>Send time.</strong> Bluetooth from the page: 5.7 KB/s, so a 2.72 MB route takes about 8 minutes. The unit checks the CRC before it keeps a file. Measured from a Mac, not yet from a phone.</p>
+<h2 id="limits-and-known-gaps">Limits and known gaps</h2>
 <ul>
-<li>The unit kept each file: it checks the CRC before it moves the file into its route folder.</li>
-<li>A retry after a failed send waits for each ack (window 1).</li>
-<li>The unit refuses a file with the name of a route it already has.</li>
-<li>Web Bluetooth in the browser gives no control of the packet size (MTU) or the connection interval. Packets over</li>
+<li><strong>No public patch install.</strong> See <a href="#the-patch">The patch</a>.</li>
+<li><strong>No ride test of the current image.</strong> Boot and stationary checks are not a ride.</li>
+<li><strong>Turns on noisy or sparse tracks</strong> can give a missed or a false prompt (noisy GPS recordings, planner exports with</li>
 </ul>
-<p>200 B are not tested on the unit.</p>
+<p>few points).</p>
 <ul>
-<li>A USB write (<code>esptool</code>) of the same 3.57 MB route takes about 80 s. That is for development only.</li>
+<li><strong>The way-back line</strong> needs a street within 15 m and complete street data for the area. Forest tracks without a</li>
 </ul>
-<p><strong>OpenStreetMap download</strong> (<code>js/osm.js</code>, one grid cell of about 5.5 km): 7.0 MB of JSON arrives as 1.49 MB gzip in 12.8 s. Most of the time is the server work, so a smaller query saves little.</p>
-<p><strong>Cleanup of 30 Nov</strong> (commits <code>12753c5</code>, <code>a151264</code>, <code>9ac7821</code>): 47 files, 1,918 lines removed, 360 added.</p>
-<table><thead><tr><th>Removed</th><th>Replaced by</th></tr></thead><tbody><tr><td>The grey layer (page code, unit draw code, 6 tools and tests)</td><td>The far map</td></tr><tr><td>The separate Overpass street and far-source requests</td><td>The way-back data and the far map come from the map cells</td></tr><tr><td>Way-back format versions 1 and 2, exception lists</td><td>Version 3 only; the unit reads only version 3</td></tr></tbody></table>
-<p>Checks: the unit image stays byte-identical (map code 17,320 B), and the way-back section of route N2 at 3 km stays 161,544 B with the same SHA-256. All host tests pass except three that failed before the cleanup.</p>
-<h2 id="pictures-what-is-real-what-is-modelled">Pictures: what is real, what is modelled</h2>
-<p><code>tools/render_frames.mjs</code> runs the drawing code of the unit on a PC and puts the canvas into the page's device frame. The route files come from the real page, for the public tours D2 and D3.</p>
+<p>bicycle tag are not in the way-back data.</p>
 <ul>
-<li><strong>Real:</strong> the detailed map, the far map, names and symbols, the climb chart, the way-back line (the real lookup and</li>
+<li><strong>The phone preview</strong> is near the unit, not the same: it uses the phone's fonts and smooth lines.</li>
 </ul>
-<p>the real raster operations), line widths, colours, the fonts and the test rows.</p>
-<ul>
-<li><strong>Modelled:</strong> the stock projection, the route line (the driven part in the stock gray, the dark-edged red with its</li>
-</ul>
-<p>chevrons ahead; the unit photos of 21 Nov show both), the rider mark, the compass and the scale bar. Off route the colours change at the rejoin point, not at the nearest route point: the device treats the rider as being there, and the remaining distance and the progress bar count from there too. The stock's straight red line is drawn to the route point where the way-back line ends; the heading faces the route.</p>
-<ul>
-<li><strong>From the page:</strong> the turn card, the bottom panel and the <code>(m)</code> overlay.</li>
-<li>The photos of the unit of 21 Nov in the project records show the same off-route elements: the straight red line, the</li>
-</ul>
-<p>line along the streets, two test rows, no turn card and the <code>(m)</code> overlay. That was an earlier image.</p>
-<h2 id="how-it-works">How it works</h2>
-<table><thead><tr><th>Step</th><th>Where</th><th>What happens</th></tr></thead><tbody><tr><td>1</td><td><code>js/route.js</code></td><td>GPX to route file: sections, turns, name images, geohash index</td></tr><tr><td>2</td><td><code>js/osm.js</code></td><td>OpenStreetMap data from Overpass, one query per grid cell of about 5.5 km; the phone keeps the cells for 30 days</td></tr><tr><td>3</td><td><code>js/mapsec.js</code>, <code>js/map_codec.js</code></td><td>The detailed map in the compact form</td></tr><tr><td>4</td><td><code>js/map_labels.js</code></td><td>Names and POI symbols: which, where, in what order</td></tr><tr><td>5</td><td><code>js/far_map.js</code>, <code>js/wayback.js</code>, <code>js/elevation_section.js</code></td><td>Far map, way-back data and climb chart as extra sections of the file</td></tr><tr><td>6</td><td><code>js/preview.js</code></td><td>The preview on the phone, read back from the finished file</td></tr><tr><td>7</td><td><code>js/ble.js</code></td><td>Bluetooth file transfer, CRC-16/XMODEM</td></tr><tr><td>8</td><td><code>firmware/</code></td><td>The image that draws it all on the unit</td></tr></tbody></table>
+<h2 id="the-patch">The patch</h2>
+<p><strong>What it changes.</strong> The stock image V1.415 keeps all its code. The patch writes the map code into a free flash area (area 2, 18,404 B) and changes 3 hook addresses and the version text. The stock partition <code>ota_0</code> is never written.</p>
+<table><thead><tr><th>Hook</th><th>Hook literal</th><th>Patch function</th><th>Job</th></tr></thead><tbody><tr><td>map block</td><td><code>0x42049678</code></td><td><code>cc_iter</code> (<code>firmware/mapdraw/map.c</code>)</td><td>draws one map block: lines, areas, names, symbols</td></tr><tr><td>map line</td><td><code>0x4205bd98</code></td><td><code>cc_line</code> (<code>firmware/mapdraw/map.c</code>)</td><td>own line drawer for the map entries</td></tr><tr><td>route</td><td><code>0x420496b8</code></td><td><code>wb_rt</code> (<code>firmware/wayback/wb_device.c</code>)</td><td>way-back line, then the stock route line</td></tr></tbody></table>
+<table><thead><tr><th>Item</th><th>Value (30 Nov 2026)</th></tr></thead><tbody><tr><td>Image on the test unit</td><td><code>68a34f22</code>, from source <code>fb81e92</code>, in <code>ota_1</code> (flash <code>0x440000</code>)</td></tr><tr><td>Map code</td><td>17,320 of 18,404 B; largest stack frame 496 B</td></tr><tr><td>Version text in the image</td><td><code>CC700_V1.414-cc27-…</code> (the unit menu shows V1.415)</td></tr><tr><td>Builder</td><td><code>tools/cc27_build.py</code>. It writes files only and never writes to a unit.</td></tr></tbody></table>
+<p><strong>Install: open.</strong> <code>tools/cc27_build.py</code> needs a base image with SHA-256 <code>ac48ba3d…</code>. That base comes from a chain of earlier patch images (v18 → v21 → cc22 → cc23 → cc25), each built from the one before. The intermediate images are private build outputs and are not in git, because they contain the manufacturer's code. A one-step builder from your own stock V1.415 image (read from your unit over USB) and a written install and restore procedure do not exist yet. Do not write an image to a unit before that procedure exists.</p>
+<h2 id="for-developers">For developers</h2>
+<table><thead><tr><th>Step</th><th>Code</th><th>What happens</th></tr></thead><tbody><tr><td>1</td><td><code>js/route.js</code></td><td>GPX to route file: sections, turns, name images, geohash index</td></tr><tr><td>2</td><td><code>js/osm.js</code></td><td>OpenStreetMap data from Overpass, one query for each grid cell of about 5.5 km</td></tr><tr><td>3</td><td><code>js/mapsec.js</code>, <code>js/map_codec.js</code></td><td>Detailed map in the compact block coding</td></tr><tr><td>4</td><td><code>js/map_labels.js</code></td><td>Names and POI symbols: which, where, in which order</td></tr><tr><td>5</td><td><code>js/far_map.js</code>, <code>js/wayback.js</code>, <code>js/elevation_section.js</code></td><td>Far map, way-back data and climb chart as extra sections at the end of the file</td></tr><tr><td>6</td><td><code>js/preview.js</code></td><td>The phone preview, read back from the finished file</td></tr><tr><td>7</td><td><code>js/ble.js</code></td><td>Bluetooth file transfer, CRC-16/XMODEM</td></tr><tr><td>8</td><td><code>firmware/</code></td><td>The patch code that draws it all on the unit</td></tr></tbody></table>
 <ul>
 <li><strong>Privacy.</strong> The GPX stays on the phone. The Overpass server sees grid cells and boxes around the route, never the</li>
 </ul>
-<p>track itself.</p>
+<p>track.</p>
 <ul>
-<li><strong>Format.</strong> nanopb 0.3 protobuf (firmware V1.415) with extra sections at the end of the file.</li>
-<li><strong>Firmware.</strong> The stock firmware V1.415 (build text <code>CC700_V1.414-dirty</code>) plus code in a free flash area. <code>tools/cc27_build.py</code> builds the image from</li>
+<li><strong>File format.</strong> nanopb 0.3 protobuf (as the stock app writes it) with extra sections at the end.</li>
+<li><strong>Checks.</strong> <code>python3 -I -B tools/validate_local.py</code> runs the Python and Node tests, the offline page and a ride</li>
 </ul>
-<p>the stock image; the stock partition is never written.</p>
-<h2 id="limits-and-known-gaps">Limits and known gaps</h2>
+<p>replay, and writes a report to <code>.local/validation/</code>. It needs no ride file and no unit. The result stays <code>incomplete</code> while the two known turn gaps remain (see <code>docs/reports/local-validation-audit.md</code>).</p>
 <ul>
-<li><strong>No ride result</strong> of the current image is documented. Boot and stationary checks are not a ride.</li>
-<li><strong>Turns on noisy or sparse tracks</strong> can give a missed or a false prompt.</li>
-<li><strong>Large routes:</strong> a 70 km route at 3 km reach can pass the 4 MB limit. The page then drops the far map first and</li>
+<li><strong>Unit pictures.</strong> <code>node tools/render_frames.mjs OUT --gpx FILE --at '400:;1200:'</code> runs the unit's drawing code</li>
 </ul>
-<p>steps the reach down.</p>
+<p>(<code>tools/frame_host.c</code>) on the PC for a route file that the real page made. Real: map, far map, names, symbols, climb chart, way-back line, fonts. Modelled: the stock projection, route line, rider mark, compass and scale bar. From the page: the turn card and the bottom panel. Needs Chromium, the stock image for the fonts and Overpass access.</p>
 <ul>
-<li><strong>The way-back line</strong> needs a street within 15 m of the position and complete street data for the area.</li>
-<li><strong>The preview on the phone</strong> approximates the unit: it uses the phone's fonts and smooth lines.</li>
+<li><strong>Debug.</strong> Add <code>?debug</code> to the page address to see the Bluetooth log.</li>
+<li><strong>This page.</strong> <code>node tools/build_readme_html.mjs</code> makes <code>readme.html</code> from <code>README.md</code>.</li>
+<li><strong>Rules and records.</strong> <a href="AGENTS.md">AGENTS.md</a> (implementation rules), <a href="docs/README.md">docs/README.md</a> (every</li>
 </ul>
-<h2 id="documents">Documents</h2>
-<p>Start with <a href="docs/README.md">docs/README.md</a>, which lists every document with one line.</p>
-<table><thead><tr><th>Topic</th><th>Read this</th></tr></thead><tbody><tr><td><strong>Rules</strong></td><td><a href="AGENTS.md">Implementation rules</a> · <a href="docs/current/research-focus-2026-11-15.md">research focus</a> · <a href="docs/current/map-reliability-contract.md">map reliability contract</a></td></tr><tr><td><strong>What is on the unit</strong></td><td><a href="docs/STATUS.md">Status</a> · <a href="docs/handoff/2026-11-28-next-steps.md">handoff of 28 Nov</a></td></tr><tr><td><strong>The image</strong></td><td><a href="docs/current/cc27-system-reference-2026-11-19.md">cc27 system reference</a> · <a href="docs/releases/cc27-2026-11-19.md">cc27 release</a> · <a href="docs/releases/far-map-merged-2026-11-24.md">far map</a></td></tr><tr><td><strong>Map and scale</strong></td><td><a href="docs/research/adaptive-map-budget-2026-11-14.md">Adaptive map budget</a> · <a href="docs/current/map-limits.md">map limits</a> · <a href="docs/research/label-font-layout-2026-11-28.md">label font layout</a> · <a href="docs/research/stock-zoom-2026-11-26.md">stock zoom</a></td></tr><tr><td><strong>Way-back and recovery</strong></td><td><a href="firmware/wayback/README.md">Way-back core</a> · <a href="docs/research/way-back-tree-2026-11-16.md">design study</a> · <a href="docs/research/recovery-study-2026-11-15.md">recovery study</a></td></tr><tr><td><strong>Earlier releases</strong></td><td><a href="docs/releases/cc22-release-2026-11-15.md">cc22</a> · <a href="docs/releases/loop-and-turn-fixes-2026-11-15.md">cc23 loop and turn fixes</a> · <a href="docs/releases/rendering-release-2026-11-14.md">v18–v21</a></td></tr></tbody></table>
-<h2 id="development-checks">Development checks</h2>
-<p>The full check set (Python and Node tests, the offline page, a ride replay) writes a report to <code>.local/validation/</code>:</p>
-<pre><code class="language-sh">python3 -I -B tools/validate_local.py</code></pre>
-<ul>
-<li>The checks read the page code, the firmware modules on the PC and synthetic routes. No private ride file and no</li>
-</ul>
-<p>device connection are needed. The status stays <code>incomplete</code> while two known input gaps remain in test_route_historical (noisy GPS, sparse planner export; see docs/reports/local-validation-audit.md). test_preview_layout is not part of this run. It uses CC700_BROWSER, or the newest Playwright headless shell.</p>
-<ul>
-<li>Add <code>?debug</code> to the page address to see the Bluetooth log.</li>
-<li><strong>Pictures:</strong> <code>node tools/render_frames.mjs OUT --at '400:caption;1200:caption' --scale 2 --per-row 3</code>. With</li>
-</ul>
-<p><code>--detour</code> the positions are metres from the route; <code>--candidates 18</code> shows 18 fixes around each distance. The tool needs the public tour under <code>.local/</code>, the stock base image for the fonts, Chromium and network access to Overpass.</p>
-<ul>
-<li><strong>This page:</strong> <code>node tools/build_readme_html.mjs</code> makes <code>readme.html</code> from <code>README.md</code>.</li>
-<li><strong>Image:</strong> <code>python3 -I -B tools/cc27_build.py --base &lt;stock image&gt; --output DIR</code>, from a clean tree. The manifest</li>
-</ul>
-<p>reports the size of the map code against its limit.</p>
-<h2 id="appendix-earlier-artwork">Appendix: earlier artwork</h2>
-<p>The <a href="docs/comparison/historical-tour-d3.md">historical tour comparison</a> has the browser previews of 14 Nov and the layer studies. The supplied device photo of the original software is kept as a reference:</p>
-<figure><img src="docs/comparison/onelapfit-user-reference.png" alt="Original firmware on the CC700: turn card, blue route with chevrons, compass, scale and the remaining distance" loading="lazy"></figure>
+<p>document in one line), <a href="docs/current/cc27-system-reference-2026-11-19.md">cc27 system reference</a>, <a href="firmware/wayback/README.md">way-back core</a>.</p>
 <h2 id="legal-and-license">Legal and license</h2>
 <ul>
 <li>This is an unofficial and independent project, for interoperability with a device that you own. Magene, GEOID and</li>
 </ul>
 <p>Onelap do not support or approve it. Product names only identify the device.</p>
 <ul>
-<li>The page contains no firmware, app code, icons, fonts or map data from the manufacturer. The file format and the</li>
+<li>The repository contains no firmware, app code, icons, fonts or map data from the manufacturer. The file format and</li>
 </ul>
-<p>Bluetooth protocol come from the owner's own device and its traffic. The only copied bytes are format constants in the route header template (<code>js/route.js</code>).</p>
+<p>the Bluetooth protocol come from the owner's own device and its traffic. The only copied bytes are format constants in the route header template (<code>js/route.js</code>).</p>
 <ul>
 <li>Use it at your own risk. A bad route file can stop the navigation. Then delete the route or send a new one.</li>
 <li><strong>Code:</strong> MIT, see <code>LICENSE</code>.</li>
 <li><strong>Map data:</strong> © OpenStreetMap contributors, Open Database License 1.0</li>
 </ul>
-<p>(https://www.openstreetmap.org/copyright). A route file from this page contains OpenStreetMap data. Keep the attribution &quot;© OpenStreetMap contributors&quot; when you share it. The pictures in <code>docs/</code> also contain OpenStreetMap data.</p>
+<p>(https://www.openstreetmap.org/copyright). Route files and the pictures in <code>docs/</code> contain OpenStreetMap data. Keep the attribution &quot;© OpenStreetMap contributors&quot; when you share them.</p>
 </main></body></html>
