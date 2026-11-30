@@ -214,3 +214,11 @@ Scripts and JSON (not in git): `/private/tmp/claude-501/-Users-baris-cc700-map/7
   source differs from the old one only in these ranges (4,039 B; 19 B were zero before). Not yet run on the unit.
 - The base SHA has one source: `patch_build.LEGACY_SHA` (the legacy manifest). cc26_build, cc27_build, review_gate
   and the tests build the base from the stock image; they no longer read `.local/cc25/ota_1_cc25.bin`.
+- Decision on U-1 to U-5 and the open questions of section 8: KEEP all five groups, in place, no relink.
+  - All five groups run in the installed image 68a34f22, and that image rides correctly.
+  - Removing them changes what the rider sees (loop departure, cue hiding, route colour, map block) and makes
+    no room that is needed: the IROM tail uses 13,004 of 14,908 B.
+  - The version text (U-5) is the image identity.
+  - A relink gives new addresses to `cc_rt`, `cc_gate`, `cc_seg` and `cc_entries` for 6 KB of flash that is not
+    needed. That is a stability risk with no gain.
+  - Open again only if a group causes a ride failure.
