@@ -172,15 +172,24 @@ before it keeps a file. Measured from a Mac, not yet from a phone.
 | Item | Value (30 Nov 2026) |
 |---|---|
 | Image on the test unit | `68a34f22`, from source `fb81e92`, in `ota_1` (flash `0x440000`) |
-| Map code | 17,320 of 18,404 B; largest stack frame 496 B |
+| Code room (real limit) | area 2: 17,320 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
 | Version text in the image | `CC700_V1.414-cc27-…` (the unit menu shows V1.415) |
-| Builder | `tools/cc27_build.py`. It writes files only and never writes to a unit. |
+| Builder | `tools/patch_build.py` with the patch in `tools/patch/cc27/`. It writes files only and never writes to a unit. |
 
-**Install: open.** `tools/cc27_build.py` needs a base image with SHA-256 `ac48ba3d…`. That base comes from a chain of
-earlier patch images (v18 → v21 → cc22 → cc23 → cc25), each built from the one before. The intermediate images are
-private build outputs and are not in git, because they contain the manufacturer's code. A one-step builder from your
-own stock V1.415 image (read from your unit over USB) and a written install and restore procedure do not exist yet.
-Do not write an image to a unit before that procedure exists.
+**Build from your own stock image.** `tools/patch/cc27/` holds only our bytes: 23 small edits (325 B, each with a
+hash of the stock bytes it replaces), area 2 and the IROM tail (our compiled code), and the segment order. No stock
+bytes are in it; the builder refuses a block with a run of 64 B or more that also occurs in stock.
+
+```sh
+python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/cc27 cc27.bin
+```
+
+The builder checks the SHA-256 of the stock V1.415 app image, each replaced range, the page room and the SHA-256 of
+the result. The result is byte-identical to the image on the test unit (`68a34f22`).
+
+**Install: open.** A written procedure to read `ota_0` over USB, write `ota_1`, switch `otadata` and restore does not
+exist yet. Do not write an image to a unit before it exists. Next: remove dead code (10 old v21 functions, 4,058 B) and
+build area 2 and the IROM tail from `firmware/` in the same tool.
 
 ## For developers
 

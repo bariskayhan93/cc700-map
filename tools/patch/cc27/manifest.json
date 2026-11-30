@@ -1,0 +1,161 @@
+{
+ "stock_sha256": "91993080e83ed8d0c0b262bc5806779a55c62548d8edd5fc768f858e0ca36ce4",
+ "image_sha256": "68a34f225e5b314e2949c61dd78f9a1d7605fc1017943c54625b64f6ef1b486a",
+ "header": "e906024ff84f3740ee000000090000000063000000000001",
+ "order": [
+  "0x3c1e0020",
+  "0x0",
+  "0x42000020",
+  "0x3fc9d0dc",
+  "0x40374000",
+  "0x3fc98200"
+ ],
+ "area2": {
+  "file": "area2.bin",
+  "sha256": "7de15290984e838132f124f4adc6230da85a9b2113dc129dfb662082ecfef518"
+ },
+ "irom_tail": {
+  "file": "irom_tail.bin",
+  "sha256": "2a6b52a8826c4dc37f64b8ab4b31376a6b4e4e4a32b7e743495d7f41e9c2a3b3"
+ },
+ "edits": [
+  {
+   "segment": "drom",
+   "addr": "0x3c1e003d",
+   "old_sha256": "6f25e52c709b35c9",
+   "new": "636332372d37633865396538"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4203e3ec",
+   "old_sha256": "20494d2537939e48",
+   "new": "40e81d"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x42049671",
+   "old_sha256": "d28c6868c19d9aa3",
+   "new": "41004601000000d0ed374281ffffad02bd03cd04dd05e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x42049690",
+   "old_sha256": "0ceaafff748f4f3c",
+   "new": "3641004601000000f4e01d4281ffffad02bd03cd04e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x420496b0",
+   "old_sha256": "d2a4c899742cef72",
+   "new": "364100460100000078ea374281ffffad02bd03cd04dd05e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x420496d0",
+   "old_sha256": "7f825e9363703a1a",
+   "new": "2828d6001cdc1d4236610046010000003ce71d4298c1990181feffad02bd03cd04dd05ed06fd07e008002d0a1df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x42049718",
+   "old_sha256": "2bd8d6c28e077b6d",
+   "new": "364100460200000034fcc93f8446054281feffa808b62a0581fdffe008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4204c9bb",
+   "old_sha256": "a917d7b04460a7b7",
+   "new": "4601000000dcd41d4281ffffe008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4204ca2e",
+   "old_sha256": "8a009bad53df771c",
+   "new": "253a"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4204da5a",
+   "old_sha256": "c90873b0d889818e",
+   "new": "65c5fb"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4204da6b",
+   "old_sha256": "26c12a5ec26936fd",
+   "new": "65c4fb"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4204dad5",
+   "old_sha256": "1379bf40dd9d5a94",
+   "new": "25c4fb"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x42050153",
+   "old_sha256": "266eda02d67b49d9",
+   "new": "460100000064d41d4281ffffad02bd03cd04dd05e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x420547dd",
+   "old_sha256": "5ba4d3d1287b4757",
+   "new": "a5eff4"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4205bd93",
+   "old_sha256": "8133355bec81bd79",
+   "new": "4601000000f4ea374281ffffad02bd03cd04dd05e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4205bdb0",
+   "old_sha256": "ba3702f75e62a0e1",
+   "new": "3641004601000000c8e01d4281ffffad02bd03cd04e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4205bdd0",
+   "old_sha256": "c2f44eb2bb7efa68",
+   "new": "364100460100000068e7374281ffffad02bd03cd04dd05e008001df0"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4205becd",
+   "old_sha256": "1a7f2590e829d8bc",
+   "new": "01b6"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4205befb",
+   "old_sha256": "93015b3ca2f1be25",
+   "new": "f6b5"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x42081ee2",
+   "old_sha256": "0bcd2b4ff6459ec4",
+   "new": "e5ecd9"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x420822cd",
+   "old_sha256": "012e1fb3be91d8bb",
+   "new": "25aed9"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x420870ca",
+   "old_sha256": "baac5bd2fd697cc5",
+   "new": "655cc2"
+  },
+  {
+   "segment": "irom",
+   "addr": "0x4208758d",
+   "old_sha256": "937ba2060874a3c3",
+   "new": "2510c2"
+  }
+ ]
+}
