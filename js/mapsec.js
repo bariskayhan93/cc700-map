@@ -3,7 +3,7 @@
 import { fu, fs, fb, u32le, sc, Bytes } from './pb.js';
 import { hav, frame, rdp, sub, offset, lineLen } from './geo.js';
 import { prepareDisplayLines, clipDisplayLine, chainRuns } from './map_geometry.js';
-import { labelName, prepareLabelCandidates, labelsForBlock, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
+import { labelName, prepareLabelCandidates, labelsForBlock, mergeShops, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
 import { canonicalEntries } from './map_order.js';
 import {estimateBlock,budgetFailures,transitionPeak,MAP_BUDGET,TRANSITION_BUDGET,BUDGET_VERSION} from './map_budget.js';
 import { encodeBlockD, entryOf } from './map_codec.js';
@@ -441,7 +441,8 @@ export function buildStyledSection(sections, data, F) {
   // Areas in metres. Green and water keep their OSM name (28 Nov): one label candidate inside the area, with its kind bits.
   const toM = (rs, cls, kind = 0) => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F), name: rs.name || '', cls, kind });
   const P = preparedDisplay(data, F);
-  const D = { ...data, poiLabels:new WeakMap(), lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
+  // Supermarkets: the discounters only unless the page option allShops is on; neighbours within 60 m become one symbol.
+  const D = { ...data, landmarks:mergeShops(data.landmarks || [], F, !!data.opt?.allShops), poiLabels:new WeakMap(), lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
     areas: (data.areas || []).map(a => toM(a, S.BUILT)), green: (data.green || []).map(a => toM(a, S.GREEN, NAME_KIND.green)), water: (data.water || []).map(a => toM(a, S.WATER, NAME_KIND.water)) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
@@ -449,7 +450,7 @@ export function buildStyledSection(sections, data, F) {
   const namedLines = [...D.lines.map(L => ({...L, cls: lineClass(L)})), ...(data.wlines || []).filter(w => w.name).map(w => ({ name: w.name, cls: S.WLINE, pts: w }))];
   const namedAreas = [...D.green, ...D.water].filter(a => a.name);
   D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(),
-    { landmarks: data.landmarks || [], areas: namedAreas, rbox: routeCor.box });
+    { landmarks: D.landmarks, areas: namedAreas, rbox: routeCor.box });
   if (data.opt?.poiSymbols!==false) D.labelCandidates=D.labelCandidates.filter(({landmark:p})=>
     !POI_TYPE[p?.type] || (labelName(p.name) && labelName(p.name)!==LANDMARK_TEXT[p.type]));
   const win = (i, j) => { const a = sections[i][0][2] - BEHIND * 100, b = sections[j].at(-1)[2] + AHEAD * 100; return all.filter(p => p[2] >= a && p[2] <= b); };
@@ -511,7 +512,7 @@ export function buildStyledSection(sections, data, F) {
     }
   }
   // Fit optional symbols after block boundaries and road coverage are settled.
-  const symbols=(data.opt?.poiSymbols===false ? [] : data.landmarks || []).filter(p=>POI_TYPE[p.type]).map(p=>({p,m:F.m(...p.q)}))
+  const symbols=(data.opt?.poiSymbols===false ? [] : D.landmarks).filter(p=>POI_TYPE[p.type]).map(p=>({p,m:F.m(...p.q)}))
     .sort((a,b)=>a.m[0]-b.m[0] || a.m[1]-b.m[1] || POI_TYPE[a.p.type]-POI_TYPE[b.p.type]);
   for (const [at,g] of groups.entries()) {
     if (!symbols.length) break;

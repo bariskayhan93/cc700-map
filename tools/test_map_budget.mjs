@@ -80,13 +80,13 @@ test('a block with the flags entry costs 28 B more decoded and the same calls', 
   assert.equal(f.serializedBytes, a.serializedBytes + fb(2, [...fu(1, 2), ...flagsEntry(7)]).length);
 });
 
-test('neighbouring shop symbols and unnamed water survive a disabled or full text budget',()=>{
+test('neighbouring shops become one symbol; it and unnamed water survive a disabled or full text budget',()=>{
  const F=frame(51), sections=[[[...F.g(0,0),0],[...F.g(100,0),10000]]];
  const landmarks=['PENNY','Netto',''].map((name,i)=>({q:F.g(30+i,5),type:i===2?'water':'supermarket',name}));
- for (const [opt,textBytes,calls] of [[{},16,5],[{names:false},0,3],[{mapBudget:{labelBytes:0}},0,3]]) {
+ for (const [opt,textBytes,calls] of [[{},16,3],[{names:false},0,2],[{mapBudget:{labelBytes:0}},0,2]]) {
    const r=buildStyledSection(sections,{landmarks,opt},F);
    const [cost]=auditMapSection(r.bytes);
-   assert.equal(r.stat.blocks[0].poiSymbols,3);
-   assert.deepEqual([cost.labelBytes,cost.projectionCalls,cost.entries],[textBytes,calls,3]);
+   assert.equal(r.stat.blocks[0].poiSymbols,2);                       // 'Penny/Netto' (1 m apart) and the water
+   assert.deepEqual([cost.labelBytes,cost.projectionCalls,cost.entries],[textBytes,calls,2]);
  }
 });
