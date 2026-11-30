@@ -159,7 +159,7 @@ test('the self test: wb_out equals the old near test for 100,000 random pairs an
   assert.equal(t.scanCoverErrors, 0, 'every piece that wb_tick chooses is visited by the 5 x 6 window');
 });
 
-// ---- cc27: the grey layer is its own section (type 2); its reader is tested in tools/test_grey_reader.mjs ----
+// ---- cc27: the way-back section only (the grey layer section is retired, 30 Nov) ----
 test('a node or extra count that ends past the file refuses the mount (the size equality alone)', () => {
   for (const at of [48, 56]) {                           // header node count, extra count
     const bad = file.slice(), dv = new DataView(bad.buffer);

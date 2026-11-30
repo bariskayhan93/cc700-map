@@ -92,7 +92,7 @@ class Cc27BuildTests(unittest.TestCase):
         cb.check_called(self.base)
 
     def test_the_cc27_tree_is_built_from_the_working_tree(self):
-        for n in ('raster.c', 'view.c', 'wb_grey_draw.c', 'map.c', 'wb_device.c', 'elev.c'):
+        for n in ('raster.c', 'view.c', 'map.c', 'wb_device.c', 'elev.c'):
             self.assertIn(n, self.receipt['sources'])
         self.assertIn('rs_line', self.receipt['symbols'])
         for n in ('wb_km', 'el_draw', 'el_plain'):                 # the lens chart

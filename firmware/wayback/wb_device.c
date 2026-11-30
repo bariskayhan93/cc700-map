@@ -3,7 +3,6 @@
  * No writable globals: each off-route frame opens the route file again, mounts the way-back data
  * from its end, draws and closes. Contract and addresses: firmware/wayback/README.md. */
 #include "wayback.h"
-#include "wb_grey_draw.h"
 #include "wb_far.h"
 #include "wb_cache.h"
 #include "elev.h"
@@ -15,8 +14,9 @@
 #define WBD_REC 132u                /* open-file table record: handle, then the name */
 enum { WBD_LOCK = 6, WBD_NODATA = 7, WBD_STACK_LOW = 8, WBD_OPEN = 9, WBD_HEAP = 11 };   /* after the core reasons 1 to 5 (10 retired) */
 
-/* One frame: file reads, the grey section, its PSRAM buffer and its draw result. */
-typedef struct { void *fp; uint32_t nk, base, t0, late, reads, io, gat, gsize, glines, gcut, nomem; uint8_t *buf; wc_cache *wc; } wbd_ctx;
+/* One frame: file reads and the PSRAM buffer of the far map or the chart. spare: the 5 words of the retired grey layer
+ * (30 Nov); they keep the layout and the code of the installed image (17,320 B). Remove them with the next image change. */
+typedef struct { void *fp; uint32_t nk, base, t0, late, reads, io, spare[5]; uint8_t *buf; wc_cache *wc; } wbd_ctx;
 
 #include "fw.h"
 #include "text.h"
@@ -115,7 +115,7 @@ static uint32_t wbd_flags(void) { uint32_t f; fw_blk_lock(); f = blk_flags(FW_BL
 static void wbd_text(const char *s) { tx_row(6, s); }
 
 /* All file reads of a frame: one time limit, one read count. wbd_read: offsets in the way-back section (the engine);
- * wbd_file: offsets in the file (the grey layer). */
+ * wbd_file: offsets in the file (far map, chart). */
 static int wbd_raw(void *vctx, uint32_t off, void *dst, uint32_t n) {   /* one file read: r and i of the text */
   wbd_ctx *c = (wbd_ctx *)vctx; uint32_t t = tx_clock(); int ok = fw_fseek(c->fp, (int32_t)off, 0) == 0 && fw_fread(dst, 1u, n, c->fp) == n;
 #ifdef WB_DIAG
@@ -141,7 +141,7 @@ static uint32_t wbd_core(wbd_ctx *, uint32_t, uint8_t *, const float *, float *,
 /* Trailer v2 (cc27), the last 64 bytes: "CCWS", count 1..4, 4 x {type, offset, size}, file length, 0. One read. The
  * file length must be the file size; each section must lie before the trailer; a type occurs once; types above 4 are
  * ignored. Overlap is not checked (24 Nov, code room): each read stays inside its own section, and the app writes none. */
-typedef struct { uint32_t at[5], size[5]; } wbd_secs;            /* index = type: 1 way-back, 2 grey, 3 elevation (the chart), 4 far map */
+typedef struct { uint32_t at[5], size[5]; } wbd_secs;            /* index = type: 1 way-back, 2 retired (grey), 3 elevation (the chart), 4 far map */
 /* The file size comes from a seek to the end (no read); the trailer read then goes through the page cache. With a kept
  * cache of the same path the size comes from the cache and there is no seek (24 Nov photos: the first stdio seek after
  * an open costs 33-35 ms; reads from the cache cost nothing). c->nk: wbd_hash of the path. Gap: a file replaced under
@@ -167,53 +167,15 @@ static int wbd_secs_read(wbd_ctx *c, wbd_secs *s) {
   }
   return 1;
 }
-/* Mount the sections. The buffer is shared only by the grey reads and draw. */
+/* Mount the way-back section. */
 static __attribute__((noinline)) uint32_t wbd_run(wbd_ctx *c, const float *pos, float *line, uint32_t *n, uint32_t *dm) {
   uint8_t t[16]; wbd_secs sec; uint32_t code;
   if (wb_size() > 128u + 8u * (sizeof(void *) - 4)) return WBD_NODATA;
   if (!wbd_secs_read(c, &sec) || !sec.size[1]) return WBD_NODATA;
   c->base = sec.at[1];
-#ifdef WBD_GREY
-  c->gat = sec.at[2]; c->gsize = sec.size[2];
-  if (sec.size[2] && !sec.size[4]) {                         /* far map (23 Nov): it draws the far streets in cc_iter */
-    c->buf = (uint8_t *)fw_malloc(GL_BUF, CAPS_PSRAM);
-    c->nomem = !c->buf;
-  }
-#endif
   code = wbd_core(c, sec.size[1], t, pos, line, n, dm);
-  return code;                                                 /* wbd_done frees the grey buffer */
+  return code;
 }
-#ifdef WBD_GREY
-/* Grey streets (cc27, design 8.5). Retired 24 Nov (owner): only files without a far map used it; WBD_GREY builds it. The view comes from 4 anchors: op 23 through the stock projection, cc_line gives the
- * screen point back in color and width and sets dash_gap = 1 (map.c). Then every line of the screen cells is drawn
- * with the raster, under the way-back line. A failed anchor, a bad heading, a bad layer or a read error: no more grey in
- * this frame; the way-back line stays. */
-static int wbd_anchor(const wb_grid *g, uint32_t ux, uint32_t uy, pt_t *s) {
-  line_dsc_t *d = FW_LINE_DSC; uint16_t col = d->color; int16_t w = d->width; int32_t e[2]; float p[2]; int ok;
-  wb_point(g, ux, uy, e);
-  p[0] = (float)e[0] * 1e-7f; p[1] = (float)e[1] * 1e-7f;
-  d->dash_gap = 0; FW_DASH = (int16_t)(OP_PATCH | OP_ANCHOR);
-  fw_proj(p, 1u);
-  ok = d->dash_gap == 1; s->x = (int16_t)d->color; s->y = d->width;
-  d->color = col; d->width = w; d->dash_gap = 0; FW_DASH = 0;
-  return ok;
-}
-static int wbd_view(const wb_grid *g, uint32_t x, uint32_t y, vw_t *v) {
-  pt_t s[4]; uint32_t i;
-  for (i = 0; i < 4u; i++) if (!wbd_anchor(g, x + (i & 1u) * (uint32_t)VW_REF, y + (i >> 1) * (uint32_t)VW_REF, &s[i])) return 0;
-  return vw_fit(v, (int32_t)x, (int32_t)y, s);
-}
-static void wbd_grey(wbd_ctx *c, const wb_engine *e, int32_t lat, int32_t lon) {
-  wb_grid g; vw_t v; gl_layer l; gd_stat st; rs_canvas cv; uint32_t x, y; float head = FW_MAP_HEAD;
-  if (!c->buf || !(head >= -360.0f && head <= 720.0f)) return;   /* no grey section, or NaN or a bad heading */
-  wb_grid_get(e, &g);
-  tx_cv(&cv);
-  if (!cv.buf || !wb_units(&g, lat, lon, &x, &y) || !wbd_view(&g, x, y, &v)) return;
-  if (!gl_open(&l, wbd_file, c, c->gat, c->gsize, c->buf)) return;
-  c->gcut = !grey_draw(&l, &cv, &v, x, y, (uint32_t)(int32_t)(810.5f - head) % 360u, &st);   /* course + 360, rounded */
-  c->glines = st.lines;
-}
-#endif
 static uint32_t wbd_core(wbd_ctx *cp, uint32_t i, uint8_t *t, const float *pos, float *line, uint32_t *n, uint32_t *dm) {
   uint32_t store[32 + 2 * (sizeof(void *) - 4)]; wb_engine *e = (wb_engine *)store;   /* 128 B on the device */
   wb_input in; wb_output out; int32_t p[2]; uint32_t k;
@@ -237,9 +199,6 @@ static uint32_t wbd_core(wbd_ctx *cp, uint32_t i, uint8_t *t, const float *pos, 
   if (i < 2u) return WB_READ;                                  /* a failed read: draw nothing */
   *n = i; *dm = out.distance_dm;
   if (i == WBD_POINTS && wb_read_point(e, WBD_POINTS, p)) *n |= 0x80000000u;   /* more points: the first 32 from the rider, text '+' */
-#ifdef WBD_GREY
-  wbd_grey(cp, e, in.lat_e7, in.lon_e7);                       /* after the line points: a slow grey never costs the line */
-#endif
   return 0;
 }
 
@@ -313,7 +272,7 @@ static __attribute__((noinline)) void wbd_frame(void) {
   if (code) { *o++ = 'w'; *o++ = 'b'; o = tx_num(o, code); }
   else {
     int own = flags & F_OWN ? OP_OWN : 0;
-    wbd_line(u.line, n & 0xffu, own | 17);                     /* white 7 px, then dark purple 4 px, over the grey */
+    wbd_line(u.line, n & 0xffu, own | 17);                     /* white 7 px, then dark purple 4 px, over the far map */
     wbd_line(u.line, n & 0xffu, own | 14);                     /* the text below overwrites the points after this */
     if (dm == WB_DIST_UNKNOWN) *o++ = '?'; else o = tx_num(o, dm / 10u);   /* metres */
     *o++ = 'm';
@@ -325,11 +284,6 @@ static __attribute__((noinline)) void wbd_frame(void) {
     o = tx_num(o, (tx_clock() - c.t0) / 1000u);               /* file and core time of this frame, ms */
     *o++ = ' '; *o++ = 'r';
     o = tx_num(o, c.reads);                                 /* file reads of this frame */
-#endif
-#ifdef WBD_GREY
-    *o++ = ' ';
-    if (c.nomem) { *o++ = 'w'; *o++ = 'b'; o = tx_num(o, WBD_HEAP); }   /* no heap buffer: no grey */
-    else { *o++ = 'g'; o = tx_num(o, c.glines); if (c.gcut) *o++ = '+'; }   /* grey lines; '+': not all lines */
 #endif
     *o++ = ' '; *o++ = 'u'; o = tx_num(o, FW_ROUTE_LEFT);    /* T1: the stock remaining distance while off route, m */
     *o++ = ' '; *o++ = 'z'; o = tx_num(o, (uint32_t)FW_PROJ_ZOOM);   /* the stock map level (16 = 50 m scale), read only */

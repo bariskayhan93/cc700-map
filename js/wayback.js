@@ -9,8 +9,6 @@ import {buildWaybackModel, REACH} from './wayback_tree.js';
 import {encodeWayback, encodeWaybackV3, decodeWayback, makeFrame} from './wayback_format.js';
 import {greyFlags} from './wayback_grey.js';
 import {thinWayback} from './wayback_thin.js';
-import {fitGreyLayer} from './screen_proof.js';
-import {GREY_CAPS} from './wayback_grey_layer.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
 import {readNativeRoute} from './native_route.js';
 import {hav} from './geo.js';
@@ -20,20 +18,6 @@ import {overpassJSON} from './overpass_client.js';
 // in 192 B blocks near the rider); the page file guard (FILE_LIMIT, js/cc27_file.js) is the only size limit. maxBytes stays for tests.
 const MARGIN_M = 200;                           // margin over the reach: the longest piece (cc27: reach 1, 2 or 3 km)
 export const REACH_CHAIN = ['line3k', 'line2k', 'line1k'];   // the page steps down when the data does not fit
-
-// The grey section (type 2, layer version 2) of a version 3 file, fitted to the caps by the screen proof (js/screen_proof.js).
-// {bytes: null, report: {reason}} when no piece is grey, a cell body is over 2 KB, the layer has over 16,384 cells or the fit
-// needs more than its removal limit: the route file then has no grey section, and the way-back data stays.
-function greyOf(bare, caps) {
-  try {
-    const fit = fitGreyLayer(decodeWayback(bare), caps);   // caps: pixCap, ptCap (header) and maxRemovals
-    return {bytes: fit.bytes, report: fit.bytes ? {removedKm: Number(fit.removedKm.toFixed(3)), removedLines: fit.removedLines, screens: fit.proof.screens, over: fit.proof.over.length,
-      worstWork: fit.proof.worstWork, worstPoints: fit.proof.worstPoints, pixCap: caps.pixCap, ptCap: caps.ptCap} : {reason: 'no grey piece'}};
-  } catch (e) {
-    if (/grey cell over 2048 B|grey layer over 16,384 cells|grey fit: more than \d+ removals/.test(e.message)) return {bytes: null, report: {reason: e.message}};
-    throw e;
-  }
-}
 
 const sha256 = async bytes => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -69,19 +53,17 @@ export function waybackQuery(route, reach) {
   catch (e) { if (!/exceeds/.test(e.message)) throw e; const boxes = corridorBoxes(route, reach); return {bbox, boxes, query: routingQuery(bbox, boxes)}; }
 }
 
-// Pure step. Returns {bytes, grey, greyReport, reach, model}, or null when the way-back bytes exceed maxBytes in every
-// reach (the grey section is not counted: it is a section of its own, under the 4,000,000 B file guard). format 2 (cc27): way-back version 3 with the grey flags of routeBytes (the route file with its map); layer:
-// true also gives the fitted grey section (grey: bytes or null). The caller puts the sections with embedSections.
-export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', exceptions = false, maxBytes = 0, format = 1, routeBytes = null, layer = false, caps = GREY_CAPS} = {}, preparedGraph) {
+// Pure step. Returns {bytes, reach, model}, or null when the way-back bytes exceed maxBytes in every reach. format 2
+// (cc27): way-back version 3 with the grey flags of routeBytes (the route file with its map). The caller puts the
+// section with embedSections.
+export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', exceptions = false, maxBytes = 0, format = 1, routeBytes = null} = {}, preparedGraph) {
   if (format === 2 && !routeBytes) throw new Error('format 2 needs routeBytes: the grey flags come from the map (D0 item 4)');
   checkCover(snapshot, waybackBbox(route, reach), reach);   // snapshot.json too: no silent cut (20 Nov)
   const graph = preparedGraph ?? buildTransitionGraph(snapshot, {wayPolicy, unsupportedRestrictions: 'keep'})   // 25 Nov: the tree has no turn rules;
   const encode = model => {
-    if (format !== 2) return {bytes: encodeWayback(model, routeId), grey: null, greyReport: null};
+    if (format !== 2) return {bytes: encodeWayback(model, routeId)};
     const bytes = thinWayback(encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(model.nodes.map(n => n.point)))));   // 30 Nov: 2 m (js/wayback_thin.js)
-    if (maxBytes && bytes.length > maxBytes) return {bytes, grey: null, greyReport: null};   // this reach steps down: no fit
-    const g = layer ? greyOf(bytes, caps) : {bytes: null, report: null};
-    return {bytes, grey: g.bytes, greyReport: g.report};
+    return {bytes};
   };
   const make = rch => {
     const model = buildWaybackModel(graph, route, {reach: rch, exceptions});
@@ -101,7 +83,7 @@ export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k',
 export async function overpass(query, fetchImpl, onWait = null) { return overpassJSON(query, {fetchImpl, onWait}); }
 
 // Loads the streets around the route and returns the routing snapshot. Throws when the data is not complete.
-// The last answer is kept for the page session: a rebuild of the same route (other speed or layer) asks Overpass once.
+// The last answer is kept for the page session: a rebuild of the same route (other speed) asks Overpass once.
 // Replay (20 Nov, owner): an answer that does not come from a server URL is a saved file. It must hold its covered box
 // [S, W, N, E] under COVER_KEY (written at save time, tools/routing_snapshot.mjs), and that box must hold the box of the
 // reach (reach + 200 m) on every side. Otherwise the build fails with each short side in metres: no silent cut. Live: no box.
@@ -175,17 +157,17 @@ export async function checkWayback(file) {
   return hex(await routeIdentity(plain)) === hex(wb.subarray(8, 24)) ? {file, status: 'ok'} : {file: plain, status: 'dropped'};
 }
 
-// Route file bytes -> the way-back section bytes and the grey section bytes (null: no grey section). The caller puts them
-// with embedSections. Throws when no data can be made; the caller keeps the plain file. layer (default true): the grey section.
-export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = 0, format = 1, layer = true, reach = 'line2k', caps = GREY_CAPS, cells = null} = {}) {
+// Route file bytes -> the way-back section bytes. The caller puts them with embedSections. Throws when no data can be
+// made; the caller keeps the plain file.
+export async function addWayback(routeBytes, {fetchImpl = fetch, maxBytes = 0, format = 1, reach = 'line2k', cells = null} = {}) {
   const route = readNativeRoute(routeBytes), r = fetchReach(route, reach, cells);
   const snapshot = await loadWaybackSnapshot(route, fetchImpl, r, cells);
-  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, format, routeBytes, layer, reach: r, caps});
+  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, format, routeBytes, reach: r});
   if (!made) throw new Error('way-back data exceeds ' + maxBytes + ' bytes');
   if (!made.model.stats.stored) throw new Error('no stored street');
   const q = cells ? cellRegion(route, r) : waybackQuery(route, r);
-  return {wayback: made.bytes, grey: made.grey, greyReport: made.greyReport, bytes: made.bytes.length + (made.grey ? made.grey.length : 0), reach: made.reach, stats: made.model.stats,
-    snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {fetchReach: r, maxBytes, format, layer, caps}};
+  return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats: made.model.stats,
+    snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {fetchReach: r, maxBytes, format}};
 }
 
 // WP 6: the same way-back data for another file of the same route (the handover detail map). The section carries the id
@@ -197,5 +179,5 @@ export async function waybackForRoute(w, routeBytes) {
   return made.bytes;
 }
 
-// The sections of addWayback for embedSections: the way-back section, then the grey section when there is one.
-export const waybackSections = w => [{type: SECTION.WAYBACK, bytes: w.wayback}, ...(w.grey ? [{type: SECTION.GREY, bytes: w.grey}] : [])];
+// The sections of addWayback for embedSections.
+export const waybackSections = w => [{type: SECTION.WAYBACK, bytes: w.wayback}];

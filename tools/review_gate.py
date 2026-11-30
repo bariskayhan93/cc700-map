@@ -29,7 +29,7 @@ RELEASE = ROOT / 'docs/releases/cc26-2026-11-18.md'
 WB = ROOT / 'firmware/wayback'
 # The include paths of the cc27 tree (the builder copies these directories flat): a file includes fw.h, raster.h, ...
 TREE_INC = [a for d in ('common', 'raster', 'view', 'elev', 'wayback', 'mapdraw') for a in ('-I', str(ROOT / 'firmware' / d))]
-CORE_NO_FLOAT = ('firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/wayback/wb_grey_draw.c', 'firmware/raster/raster.c',
+CORE_NO_FLOAT = ('firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/raster/raster.c',
                  'firmware/view/view.c', 'firmware/elev/elev.c', 'firmware/mapdec/mapdec.c')
 LIB_CALL = re.compile(r'\b(memcpy|memset|memmove|strlen|strcpy|malloc|calloc|realloc|free|printf|sprintf)\s*\(')
 COORD_PAIR = re.compile(r'-?\b\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b')
@@ -38,14 +38,14 @@ STACK_ROOT = 'wb_rt'
 STACK_LIMIT = 3968                          # WBD_STACK: free stack wb_rt needs before any file call
 # The core (wayback.c, wb_grey.c) calls only these callbacks indirectly. An indirect call in wb_device.c goes to stock
 # code: it is counted as 0 B here, and the room left for it is reported.
-CALLBACKS = ('wbd_read', 'wbd_file', 'gd_line', 'pick_visit')
+CALLBACKS = ('wbd_read', 'wbd_file', 'pick_visit')
 # The callees of each indirect call, by call-graph file. wb_cache.c calls only the raw reader; wb_far.c the file reader
 # and the clock. In map.c only probe, draw_entry and scan call the stock iterator callback, which calls cc_line (its
 # stock frames are not counted); the other indirect calls of map.c and wb_device.c go to stock code and count 0 B.
 INDIRECT = {'wayback.ci': CALLBACKS, 'wb_grey.ci': CALLBACKS, 'wb_cache.ci': ('wbd_raw',), 'wb_far.ci': ('wbd_file', 'wbd_clock')}
 MAP_CB = {'probe': ('cc_line',), 'draw_entry': ('cc_line',), 'scan': ('cc_line',)}
 # The cc27 adapter tree for the stack graph: (directory, source) under firmware/.
-STACK_SOURCES = (('wayback', 'wb_device.c'), ('wayback', 'wayback.c'), ('wayback', 'wb_grey.c'), ('wayback', 'wb_grey_draw.c'),
+STACK_SOURCES = (('wayback', 'wb_device.c'), ('wayback', 'wayback.c'), ('wayback', 'wb_grey.c'),
                  ('wayback', 'wb_cache.c'), ('wayback', 'wb_far.c'), ('mapdraw', 'map.c'),
                  ('raster', 'raster.c'), ('view', 'view.c'), ('elev', 'elev.c'))
 # Hooks that check fw_stack() >= STACK_LIMIT before their file calls (as wb_rt). cc_iter has no check: reported only.
@@ -57,15 +57,15 @@ HEX_OR_DEC = lambda s: int(s, 0)
 LIMITS = {
     'line points': [('firmware/wayback/wb_device.c', r'#define WBD_POINTS (\d+)u', int),
                     ('firmware/wayback/wb_grey.h', r'#define GL_POINTS (\d+)u', int),
-                    ('js/wayback_grey_layer.js', r'const MAX_POINTS = (\d+);', int)],
-    'grey cell units': [('firmware/wayback/wb_grey.c', r'#define GL_CELL (\d+)', int),
-                        ('js/wayback_grey_layer.js', r'CELL_SHIFT = (\d+),', lambda s: 1 << int(s))],
-    'grey quantum units': [('firmware/wayback/wb_grey.c', r'qx \* (\d+);', int),
-                           ('js/wayback_grey_layer.js', r'QUANTUM_SHIFT = (\d+),', lambda s: 1 << int(s))],
-    'grey body max B': [('firmware/wayback/wb_grey.c', r'#define GL_BODY (\d+)u', int),
-                        ('js/wayback_grey_layer.js', r'const MAX_BODY = (\d+);', int)],
-    'grey screen cells': [('firmware/wayback/wb_grey.h', r'#define GL_CELLS (\d+)u', int),
-                          ('js/screen_proof.js', r'MAX_CELLS = (\d+),', int)],
+                    ('js/far_map.js', r'MAX_POINTS = (\d+),', int)],
+    'cell units': [('firmware/wayback/wb_grey.c', r'#define GL_CELL (\d+)', int),
+                   ('js/far_map.js', r'CELL_SHIFT = (\d+),', lambda s: 1 << int(s))],
+    'far quantum units': [('firmware/wayback/wb_far.c', r'qx \* (\d+),', int),
+                          ('js/far_map.js', r'Q_SHIFT = (\d+),', lambda s: 1 << int(s))],
+    'cell body max B': [('firmware/wayback/wb_grey.c', r'#define GL_BODY (\d+)u', int),
+                        ('js/far_map.js', r'MAX_BODY = (\d+),', int)],
+    'screen cells': [('firmware/wayback/wb_grey.h', r'#define GL_CELLS (\d+)u', int),
+                     ('js/screen_proof.js', r'MAX_CELLS = (\d+);', int)],
     'elevation columns': [('firmware/elev/elev.h', r'#define EL_COLS (\d+)u', int), ('js/elevation_section.js', r'COLS: (\d+),', int)],
     'elevation block B': [('firmware/elev/elev.h', r'#define EL_BLOCK (\d+)u', int), ('js/elevation_section.js', r'BLOCK: (\d+),', int)],
     'node distance max m': [('firmware/wayback/wayback.c', r'\(hi >> 19\) & (0x[0-9A-F]+)u', lambda s: 2 * int(s, 0)),   # 2 m steps

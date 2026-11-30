@@ -117,7 +117,7 @@ fs.writeFileSync(fontFile, execFileSync('python3', ['-I', path.join(root, 'tools
 const frameHost = path.join(os.tmpdir(), 'cc700-frame-host');
 execFileSync('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-DHOST', ...['mapdraw', 'common', 'raster', 'view', 'wayback', 'elev'].map(d => `-Ifirmware/${d}`),
   'tools/frame_host.c', 'firmware/mapdraw/map.c', 'firmware/raster/raster.c', 'firmware/mapdraw/proj.c', 'firmware/wayback/wb_far.c', 'firmware/wayback/wb_cache.c',
-  'firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/wayback/wb_grey_draw.c', 'firmware/view/view.c', 'firmware/elev/elev.c', '-lm', '-o', frameHost], {cwd: root});
+  'firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/view/view.c', 'firmware/elev/elev.c', '-lm', '-o', frameHost], {cwd: root});
 const sample = (points, d) => {   // the point at d metres along [lat, lon, cm] points, and the index of the first point ahead
   let next = points.findIndex(p => p[2] >= d * 100); if (next < 0) next = points.length - 1; if (next === 0) return {point: points[0], next};
   const a = points[next - 1], b = points[next], t = Math.min(1, (d * 100 - a[2]) / Math.max(1, b[2] - a[2]));

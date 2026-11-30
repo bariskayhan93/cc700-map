@@ -1,12 +1,11 @@
-/* Damaged-file test of the way-back and grey readers (host, ASan + UBSan). Usage:
- *   fuzz_readers WAYBACK_FILE ROUTE_ID_HEX32 GREY_LAYER_FILE ROUNDS SEED
- * Each round changes 1-8 places of a copy of each file (bit flips, random bytes, edge values in 32-bit words,
- * a shorter length), then mounts / opens it and runs the reader on 8 rider points of the good file. The grey points
- * lie in the 1.2 km grid of tools/grey_fixture.mjs (corner 40000, 40000 units) that tools/test_fuzz_readers.mjs writes.
+/* Damaged-file test of the way-back reader (host, ASan + UBSan). Usage:
+ *   fuzz_readers WAYBACK_FILE ROUTE_ID_HEX32 ROUNDS SEED
+ * Each round changes 1-8 places of a copy of the file (bit flips, random bytes, edge values in 32-bit words,
+ * a shorter length), then mounts it and runs the reader on 8 rider points of the good file. The far map reader has
+ * its own damaged-section test (tools/test_far_unit.mjs). 30 Nov: the grey reader part is retired.
  * The copy is an exact-size heap block, so any read past the file or the engine is an ASan error.
  * Output: one JSON line with the counts. Used by tools/test_fuzz_readers.mjs. */
 #include "wayback.c"
-#include "wb_grey.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,21 +42,20 @@ static uint8_t *damage(const uint8_t *src, uint32_t n, uint32_t *out_n) {
   }
   *out_n = m; return b;
 }
-static int count_line(void *ctx, const int32_t *xy, uint32_t n) { (void)xy; (*(long *)ctx) += n; return 1; }
 
 int main(int argc, char **argv) {
-  uint32_t wn, gn, rounds, r, i, j, xs[8], ys[8];
-  uint8_t id[16], *wf, *gf, *gbuf;
+  uint32_t wn, rounds, r, i, j, xs[8], ys[8];
+  uint8_t id[16], *wf;
   int32_t e7[8][2];
-  long mounted = 0, lines = 0, opened = 0, glines = 0, gpts = 0, points = 0;
+  long mounted = 0, lines = 0, points = 0;
   wb_engine *e;
   wb_grid g;
   mem m;
-  if (argc != 6 || strlen(argv[2]) != 32) return 2;
+  if (argc != 5 || strlen(argv[2]) != 32) return 2;
   for (i = 0; i < 16; i++) { unsigned v; if (sscanf(argv[2] + 2 * i, "%2x", &v) != 1) return 2; id[i] = (uint8_t)v; }
-  wf = load(argv[1], &wn); gf = load(argv[3], &gn);
-  rounds = (uint32_t)strtoul(argv[4], 0, 10); rs = (uint32_t)strtoul(argv[5], 0, 10);
-  e = malloc(wb_size()); gbuf = malloc(GL_BUF);
+  wf = load(argv[1], &wn);
+  rounds = (uint32_t)strtoul(argv[3], 0, 10); rs = (uint32_t)strtoul(argv[4], 0, 10);
+  e = malloc(wb_size());
   m.b = wf; m.n = wn;
   if (!wb_mount(e, mem_read, &m, wn, id)) return 3;           /* the good file mounts */
   wb_grid_get(e, &g);
@@ -68,9 +66,8 @@ int main(int argc, char **argv) {
     wb_point(&g, xs[j], ys[j], e7[j]);
   }
   for (r = 0; r < rounds; r++) {
-    uint32_t n, cells[GL_CELLS], nc;
+    uint32_t n;
     uint8_t *b = damage(wf, wn, &n);
-    gl_layer l;
     m.b = b; m.n = n;
     if (wb_mount(e, mem_read, &m, n, id)) {
       mounted++;
@@ -86,19 +83,8 @@ int main(int argc, char **argv) {
       }
     }
     free(b);
-    b = damage(gf, gn, &n);
-    m.b = b; m.n = n;
-    if (gl_open(&l, mem_read, &m, 0u, n, gbuf)) {
-      opened++;
-      for (j = 0; j < 8; j++) {
-        nc = gl_cells(40000u + rnd() % 20160u, 40000u + rnd() % 20160u, rnd() % 360u, cells);
-        if (gl_lines(&l, cells, nc, count_line, &gpts)) glines++;
-      }
-    }
-    free(b);
   }
-  printf("{\"rounds\":%u,\"mounted\":%ld,\"lines\":%ld,\"points\":%ld,\"grey_opened\":%ld,\"grey_runs\":%ld,\"grey_points\":%ld}\n",
-         rounds, mounted, lines, points, opened, glines, gpts);
-  free(e); free(gbuf); free(wf); free(gf);
+  printf("{\"rounds\":%u,\"mounted\":%ld,\"lines\":%ld,\"points\":%ld}\n", rounds, mounted, lines, points);
+  free(e); free(wf);
   return 0;
 }

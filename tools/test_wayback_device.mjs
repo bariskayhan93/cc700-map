@@ -10,8 +10,6 @@ import {hav} from '../js/geo.js';
 import {gridFixture, makeGraph, p as pt} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
 import {encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
-import {encodeGreyLayer, greyCellLines} from '../js/wayback_grey_layer.js';
-import {greyCells} from '../js/screen_proof.js';
 import {elevationFromPoints} from '../js/elevation_section.js';
 import {SECTION, embedSections, readSections} from './wayback_embed.mjs';
 // cc27: test adapters over the section table (one way-back section)
@@ -23,10 +21,10 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wayback-device-'));
 process.on('exit', () => { try { fs.rmSync(work, {recursive: true, force: true}); } catch {} });
 const exe = path.join(work, 'host');
 const F = d => path.join(root, 'firmware', d);
-execFileSync('cc', ['-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-DHOST', '-DWB_DIAG', '-DWB_TICK_ONLY', '-DWB_TIE', '-DWB_BONUS', '-DWBD_KM_WHY', '-DWBD_GREY', '-DWBD_NO_KEEP',
+execFileSync('cc', ['-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-DHOST', '-DWB_DIAG', '-DWB_TICK_ONLY', '-DWB_TIE', '-DWB_BONUS', '-DWBD_KM_WHY', '-DWBD_NO_KEEP',
   '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I', F('wayback'), '-I', F('common'), '-I', F('raster'), '-I', F('view'), '-I', F('elev'),
   path.join(root, 'tools/wayback_device_host.c'), F('wayback/wb_device.c'), F('wayback/wayback.c'), F('wayback/wb_grey.c'),
-  F('wayback/wb_grey_draw.c'), F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', exe], {stdio: ['ignore', 'pipe', 'pipe']});
+  F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', exe], {stdio: ['ignore', 'pipe', 'pipe']});
 
 const {graph, route, p} = gridFixture();
 const id = Uint8Array.from({length: 16}, (_, i) => i + 1);
@@ -54,14 +52,14 @@ const keepExe = path.join(work, 'host-keep');
 execFileSync('cc', ['-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-DHOST', '-DWB_DIAG', '-DWB_TICK_ONLY', '-DWB_TIE', '-DWB_BONUS',
   '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I', F('wayback'), '-I', F('common'), '-I', F('raster'), '-I', F('view'), '-I', F('elev'),
   path.join(root, 'tools/wayback_device_host.c'), F('wayback/wb_device.c'), F('wayback/wayback.c'), F('wayback/wb_grey.c'),
-  F('wayback/wb_grey_draw.c'), F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', keepExe], {stdio: ['ignore', 'pipe', 'pipe']});
+  F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', keepExe], {stdio: ['ignore', 'pipe', 'pipe']});
 // WB_DIAG (27 Nov, docs/superpowers/specs/2026-11-27-wb-diag-design.md): the builds above are test images. The ride
 // image (no WB_DIAG) is the unit build without the w and r rows and without the file time count.
 const rideExe = path.join(work, 'host-ride');
 execFileSync('cc', ['-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-DHOST', '-DWB_TICK_ONLY', '-DWB_TIE', '-DWB_BONUS',
   '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I', F('wayback'), '-I', F('common'), '-I', F('raster'), '-I', F('view'), '-I', F('elev'),
   path.join(root, 'tools/wayback_device_host.c'), F('wayback/wb_device.c'), F('wayback/wayback.c'), F('wayback/wb_grey.c'),
-  F('wayback/wb_grey_draw.c'), F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', rideExe], {stdio: ['ignore', 'pipe', 'pipe']});
+  F('wayback/wb_far.c'), F('wayback/wb_cache.c'), F('raster/raster.c'), F('view/view.c'), F('elev/elev.c'), '-lm', '-o', rideExe], {stdio: ['ignore', 'pipe', 'pipe']});
 test('ride image (no WB_DIAG): the off-route row has the distance and T1 u, z, but no w and r', () => {
   assert.match(run({exe: rideExe}).text, /^\d+m u\d+ z16$/);
   assert.match(run({exe: rideExe, flags: 0}).text, /^\d+m$/);
@@ -124,7 +122,7 @@ test('off the route near a street: the line is drawn two times, with the distanc
   assert.equal(r.opened, withData);                            // the name of the route handle, not of record 0
   assert.deepEqual(r.lines.map(l => [l.op, l.n]), [[17, 4], [14, 4]]);
   near(r.lines[0].first, 0, 120); near(r.lines[0].last, 0, 0);
-  assert.match(r.text, /^1[12]\dm w\d+ r\d+ g0 u\d+ z16$/);   // 120 m to the route, then ms, then reads
+  assert.match(r.text, /^1[12]\dm w\d+ r\d+ u\d+ z16$/);   // 120 m to the route, then ms, then reads
   assert.match(run({U: 4321, T: 9000}).text, / u4321 z16$/);   // T1: the stock remaining distance and map level, read only
   assert.deepEqual([r.takes, r.gives, r.dashAfter, r.badDash, r.labelCol, r.anchors, r.mallocs], [2, 2, 0, 0, 0x1234, 0, 0]);   // no grey section: no anchor, no heap
 });
@@ -137,7 +135,7 @@ test('on the route there is no text, no lock, no file call and no line (wb3 remo
 });
 test('no street within 15 m shows code 4 and no line', () => {
   const r = run({x: 60, y: 100});
-  assert.deepEqual([r.lines.length, r.opens, r.closes], [0, 1, 1]); assert.match(r.text, /^wb4 w\d+ r\d+ g0 u\d+ z16$/);
+  assert.deepEqual([r.lines.length, r.opens, r.closes], [0, 1, 1]); assert.match(r.text, /^wb4 w\d+ r\d+ u\d+ z16$/);
 });
 test('a route file without way-back data shows code 7 and is closed again', () => {
   const r = run({file: plain});
@@ -175,7 +173,7 @@ test('a failed open shows code 9 and no close is made', () => {
 });
 test('file work above 300 ms stops with code 5, no line, and the file is closed', () => {
   const r = run({step: 200000});
-  assert.deepEqual([r.lines.length, r.opens, r.closes], [0, 1, 1]); assert.match(r.text, /^wb5 w\d+ r\d+ g0 u\d+ z16$/);
+  assert.deepEqual([r.lines.length, r.opens, r.closes], [0, 1, 1]); assert.match(r.text, /^wb5 w\d+ r\d+ u\d+ z16$/);
   assert(r.reads <= 3);
 });
 // Ride 18 Nov: most detour frames showed wb10. A line of more than 32 points now draws its first 32 points (from the rider)
@@ -189,12 +187,12 @@ test('a line of more than 32 points draws its first 32 points from the rider and
   assert.deepEqual(r.lines.map(l => [l.op, l.n]), [[17, 32], [14, 32]]);
   assert.equal(r.closes, 1);
   near(r.lines[0].first, 0, 900); near(r.lines[0].last, 0, 590);
-  assert.match(r.text, /^(89|90)\dm\+ w\d+ r\d+ g0 u\d+ z16$/);
+  assert.match(r.text, /^(89|90)\dm\+ w\d+ r\d+ u\d+ z16$/);
 });
 test('a line of exactly 32 points has no +', () => {
   const r = run({file: longFile, x: 5, y: 310});
   assert.deepEqual(r.lines.map(l => l.n), [32, 32]);
-  assert.match(r.text, /^3\d\dm w\d+ r\d+ g0 u\d+ z16$/);
+  assert.match(r.text, /^3\d\dm w\d+ r\d+ u\d+ z16$/);
 });
 test('damaged way-back data shows code 7 and no line', () => {
   const bad = embedWayback(routeBytes, wayback); bad[8192] = 88;
@@ -203,8 +201,7 @@ test('damaged way-back data shows code 7 and no line', () => {
   assert.deepEqual([r.lines.length, r.closes], [0, 1]); assert.match(r.text, /^wb7 /);
 });
 
-// ---- cc27 Task 8: the grey section (type 2). 4 anchors give the view; every line of the screen cells is drawn with the
-// raster, before the way-back line. A denser street grid (60 m, 13 by 13 crossings).
+// A denser street grid (60 m, 13 by 13 crossings).
 const dl = [], dlinks = [], DN = 13;
 for (let i = 0; i < DN; i++) for (let j = 0; j < DN; j++) dl.push([(i - 6) * 60, (j - 6) * 60]);
 for (let i = 0; i < DN; i++) for (let j = 0; j < DN; j++) {
@@ -213,125 +210,24 @@ for (let i = 0; i < DN; i++) for (let j = 0; j < DN; j++) {
   if (i + 1 < DN) dlinks.push([a, a + DN]);
 }
 const denseWb = encodeWaybackV3(buildWaybackModel(makeGraph(dl, dlinks), [{point: pt(-360, 0), progress: 0}, {point: pt(360, 0), progress: 720000}], {reach: 'line2k'}), id, () => 1);
-const denseCells = greyCellLines(decodeWayback(denseWb)), byKey = new Map(denseCells.map(c => [c.key, c]));
-const fileWith = (name, wb, grey) => { const f = path.join(work, name); fs.writeFileSync(f, embedSections(routeBytes, [{type: SECTION.WAYBACK, bytes: wb}, ...(grey ? [{type: SECTION.GREY, bytes: grey}] : [])])); return f; };
-const BIG = {pixCap: 1e9, ptCap: 1e6};
-const denseGrey = fileWith('dense-grey.bin', denseWb, encodeGreyLayer(denseCells, BIG)), densePlain = fileWith('dense-plain.bin', denseWb);
-const dense = {file: denseGrey, x: 5, y: 90};
-const gOf = r => Number(/ g(\d+)\+? /.exec(r.text)[1]);
-// The rider units and the course as the unit computes them: float position, (int32)(deg * 1e7f), the grid of the header.
-const f32 = Math.fround, e7 = v => Math.trunc(f32(f32(v) * f32(1e7)));
-function reference(o) {
-  const dv = new DataView(denseWb.buffer, denseWb.byteOffset), [la, lo] = p(o.x, o.y), head = o.head ?? 90;
-  const ux = Math.floor((e7(lo) - dv.getInt32(28, true)) * dv.getUint32(36, true) / 65536), uy = Math.floor((e7(la) - dv.getInt32(24, true)) * dv.getUint32(32, true) / 65536);
-  const sel = greyCells(ux, uy, Math.trunc(810.5 - head) % 360), withBody = sel.filter(k => byKey.has(k));
-  return {rows: new Set(sel.map(k => k >>> 16)).size, cells: withBody.length, lines: withBody.reduce((t, k) => t + byKey.get(k).lines.length, 0), first: byKey.get(withBody[0]).lines.length};
-}
+const densePlain = path.join(work, 'dense-plain.bin');
+fs.writeFileSync(densePlain, embedSections(routeBytes, [{type: SECTION.WAYBACK, bytes: denseWb}]));
+const dense = {file: densePlain, x: 5, y: 90};
 
-test('off the route with a grey section: 4 anchors, no projection call for a grey line, then the line (17, 14)', () => {
-  const r = run(dense);
-  assert.equal(r.anchors, 4);
-  assert.deepEqual(r.lines.map(l => l.op), [17, 14]);
-  assert(r.greyPx > 500 && gOf(r) > 0, `${r.greyPx} ${r.text}`);
-  assert.deepEqual([r.mallocs, r.frees, r.dashAfter, r.badDash, r.takes, r.gives], [1, 1, 0, 0, 2, 2]);
-  assert.deepEqual(r.dsc, [0x5555, 7, 0]);                     // the anchors give back the colour and the width
-});
-test('the line and the distance are the same with and without the grey section', () => {
-  const a = run(dense), b = run({...dense, file: densePlain});
-  assert.deepEqual(a.lines, b.lines);
-  assert.equal(a.text.split(' ')[0], b.text.split(' ')[0]);
-  assert.deepEqual([b.anchors, b.mallocs, b.greyPx, gOf(b)], [0, 0, 0, 0]);
-});
-test('every line of the selected cells is drawn: the drawn line count equals the JS reference', () => {
-  for (const head of [90, 45, 0, 300]) {
-    const r = run({...dense, head});
-    assert.equal(gOf(r), reference({...dense, head}).lines, `map heading ${head}`);
-    assert.match(r.text, / g\d+ u\d+ z16$/);                            // no '+': every line is drawn
-  }
-});
-test('the same position and heading give the same canvas hash with a fast and a slow clock (below 300 ms)', () => {
-  const fast = run({...dense, step: 1}), slow = run({...dense, step: Math.floor(250000 / (fast.clocks + 4))});   // 24 Nov: the page cache reads less than one time per clock call
-  assert.doesNotMatch(slow.text, /^wb/);
-  assert(Number(/ w(\d+) /.exec(slow.text)[1]) < 300, slow.text);
-  assert.equal(slow.hash, fast.hash);
-  assert.equal(gOf(slow), gOf(fast));
-});
-// S5 (23 Nov): fixed frames. hash = the canvas (the grey layer; the host records the way-back line in lines and does
-// not draw it), greyPx, and each line record. A change of a grey pixel or a line point shows here; same on 6b9dea5.
+// S5 (23 Nov): fixed frames. hash = the canvas (empty: the host records the way-back line in lines and does not draw it;
+// 30 Nov: no grey layer), greyPx, and each line record. A change of a line point shows here; same on 6b9dea5.
 const PINNED = [                                               // [run options, hash, greyPx, [op, own, n, first, last] per line]
-  [{...dense, head: 0, flags: F_OWN}, 322481757, 13414, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
-  [{...dense, head: 90, flags: F_OWN}, 1923005861, 11598, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
-  [{...dense, head: 200, flags: F_OWN}, 1071876485, 17120, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
-  [{...dense, head: 90, flags: 0}, 1923005861, 11598, [[17, 0, 3, [51.0008087, 7], [51, 7]], [14, 0, 3, [51.0008087, 7], [51, 7]]]],
+  [{...dense, head: 0, flags: F_OWN}, 3095223749, 0, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
+  [{...dense, head: 90, flags: F_OWN}, 3095223749, 0, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
+  [{...dense, head: 200, flags: F_OWN}, 3095223749, 0, [[17, 1, 3, [51.0008087, 7], [51, 7]], [14, 1, 3, [51.0008087, 7], [51, 7]]]],
+  [{...dense, head: 90, flags: 0}, 3095223749, 0, [[17, 0, 3, [51.0008087, 7], [51, 7]], [14, 0, 3, [51.0008087, 7], [51, 7]]]],
   [{flags: F_OWN}, 3095223749, 0, [[17, 1, 4, [51.0010796, 7], [51, 7]], [14, 1, 4, [51.0010796, 7], [51, 7]]]],
   [{x: 130, y: 203, flags: F_OWN}, 3095223749, 0, [[17, 1, 5, [51.0017967, 7.0018554], [51, 7.00314]], [14, 1, 5, [51.0017967, 7.0018554], [51, 7.00314]]]]];
-test('6 fixed frames are pinned: canvas hash, grey pixels and the way-back line records', () => {
+test('6 fixed frames are pinned: canvas hash, no grey pixels and the way-back line records', () => {
   for (const [o, hash, greyPx, lines] of PINNED) {
     const r = run(o);
     assert.deepEqual([r.hash, r.greyPx, r.lines.map(l => [l.op, l.own, l.n, l.first, l.last])], [hash, greyPx, lines], JSON.stringify(o));
   }
-});
-test('reads for grey are at most 1 + rows + cells', () => {
-  for (const head of [90, 0]) {
-    const r = run({...dense, head}), plainRun = run({...dense, head, file: densePlain}), ref = reference({...dense, head});
-    assert(r.reads - plainRun.reads <= 1 + ref.rows + ref.cells, `${r.reads - plainRun.reads} > 1 + ${ref.rows} + ${ref.cells}`);
-    assert(r.reads - plainRun.reads >= 2);
-  }
-});
-test('the pixel cap of the header stops at a line boundary: fewer lines, a + in the text, the same line', () => {
-  const capped = fileWith('dense-cap.bin', denseWb, encodeGreyLayer(denseCells, {pixCap: 3000, ptCap: 1e6}));
-  const full = run(dense), r = run({...dense, file: capped});
-  assert(gOf(r) > 0 && gOf(r) < gOf(full), `${gOf(r)} ${gOf(full)}`);
-  assert.match(r.text, / g\d+\+ u\d+ z16$/);
-  assert(r.greyPx < full.greyPx);
-  assert.deepEqual(r.lines, full.lines);
-});
-test('an anchor that fails (outside ±4000 px) or a NaN heading: no grey, the same line and text', () => {
-  const ref = run({...dense, file: densePlain});
-  const far = run({...dense, scale: 0.2}), nan = run({...dense, head: 'nan'});
-  assert(far.anchors >= 1 && nan.anchors === 0, `${far.anchors} ${nan.anchors}`);
-  for (const r of [far, nan]) {
-    assert.deepEqual([r.greyPx, gOf(r)], [0, 0]);
-    assert.deepEqual(r.lines, ref.lines);
-    assert.equal(r.text.split(' ')[0], ref.text.split(' ')[0]);
-    assert.deepEqual(r.dsc, [0x5555, 7, 0]);
-  }
-  for (const h of [721, -361]) assert.equal(run({...dense, head: h}).greyPx, 0, `head ${h}`);
-});
-test('a read error in a cell body: no more grey, the same line and distance', () => {
-  const clean = run(dense), ref = reference(dense), plainRun = run({...dense, file: densePlain});
-  const first = run({...dense, failAt: clean.anchorReads + 1 + ref.rows + 1});   // the first body read
-  assert.deepEqual([first.greyPx, gOf(first)], [0, 0]);
-  assert.deepEqual(first.lines, plainRun.lines);
-  assert.equal(first.text.split(' ')[0], plainRun.text.split(' ')[0]);
-  const second = run({...dense, failAt: clean.anchorReads + 1 + ref.rows + 2});
-  assert.equal(gOf(second), ref.first);
-  assert.deepEqual(second.lines, plainRun.lines);
-  const open = run({...dense, failAt: clean.anchorReads + 1});                     // the header read
-  assert.deepEqual([open.greyPx, gOf(open)], [0, 0]);
-});
-test('a grey section that is not layer version 2 draws no grey and the same line', () => {
-  const v1 = encodeGreyLayer(denseCells, BIG).slice(); v1[6] = 1;
-  const r = run({...dense, file: fileWith('dense-v1.bin', denseWb, v1)});
-  assert.deepEqual([r.greyPx, gOf(r)], [0, 0]);
-  assert.deepEqual(r.lines, run({...dense, file: densePlain}).lines);
-});
-test('the heap buffer is freed on each path (malloc count == free count)', () => {
-  const clean = run(dense);
-  for (const o of [dense, {...dense, scale: 0.2}, {...dense, head: 'nan'}, {...dense, failAt: clean.anchorReads + 3}, {...dense, x: 30, y: 30},
-    {...dense, step: 200000}, {...dense, file: densePlain}, {...dense, stack: 100}, {...dense, openOk: 0}]) {
-    const r = run(o);
-    assert.equal(r.mallocs, r.frees, JSON.stringify(o));
-    assert(r.mallocs <= 1);
-  }
-});
-// The course comes from the stock map heading (450 - course): 90 is course 0, also at the start of a new navigation.
-const hashOf = h => run({...dense, head: h}).hash;
-test('map heading 90 and 450 are course 0, 0 and 720 are course 90, 180 and -180 are course 270', () => {
-  assert.equal(hashOf(450), hashOf(90));
-  assert.equal(hashOf(720), hashOf(0));
-  assert.equal(hashOf(-180), hashOf(180));
-  assert.notEqual(hashOf(0), hashOf(90));
 });
 
 // ---- cc27 Task 9: the block switches (flags entry of the map block), the frame order and the text ----
@@ -344,17 +240,9 @@ test('on the route without F_ROUTE: no block-flag text, no file call, no heap ca
 test('off the route without F_TEXT the text is only the distance; with F_TEXT it has w and r', () => {
   assert.match(run({...dense, flags: 0}).text, /^\d+m$/);
   assert.match(run({...dense, flags: -1}).text, /^\d+m$/);     // a block without the flags entry: cc26 switches
-  assert.match(run({...dense, flags: F_TEXT}).text, /^\d+m w\d+ r\d+ g\d+ u\d+ z16$/);
+  assert.match(run({...dense, flags: F_TEXT}).text, /^\d+m w\d+ r\d+ u\d+ z16$/);
   assert.match(run({...dense, x: 30, y: 30, flags: 0}).text, /^wb4$/);
-  assert.match(run({...dense, x: 30, y: 30, flags: F_TEXT}).text, /^wb4 w\d+ r\d+ g0 u\d+ z16$/);
-});
-test('a failed heap allocation shows the line and code 11 in the text with F_TEXT', () => {
-  const r = run({...dense, mallocOk: 0}), ok = run(dense);
-  assert.deepEqual(r.lines, ok.lines);
-  assert.deepEqual([r.greyPx, r.anchors, r.mallocs, r.frees], [0, 0, 1, 0]);   // the failed call is counted, nothing to free
-  assert.match(r.text, /^\d+m w\d+ r\d+ wb11 u\d+ z16$/);
-  assert.equal(r.text.split(' ')[0], ok.text.split(' ')[0]);
-  assert.match(run({...dense, mallocOk: 0, flags: 0}).text, /^\d+m$/);
+  assert.match(run({...dense, x: 30, y: 30, flags: F_TEXT}).text, /^wb4 w\d+ r\d+ u\d+ z16$/);
 });
 test('the stack check comes before the block lock and before any file call', () => {
   const low = run({...dense, stack: 3967});
@@ -370,17 +258,17 @@ test('without F_OWN the way-back line goes through LVGL (no OP_OWN), with F_OWN 
   const lv = run({...dense, flags: F_TEXT}), own = run({...dense, flags: F_TEXT | F_OWN});
   assert.deepEqual(lv.lines.map(l => [l.op, l.own]), [[17, 0], [14, 0]]);
   assert.deepEqual(own.lines.map(l => [l.op, l.own]), [[17, 1], [14, 1]]);
-  assert.equal(own.hash, lv.hash);                             // the grey is the raster in both
+  assert.equal(own.hash, lv.hash);                             // the host canvas holds no line in both
 });
 
-// Legacy type 3 can accompany both retained sections.
+// Legacy type 3 next to the way-back section.
 const elevBytes = elevationFromPoints(Array.from({length: 501}, (_, i) => ({distance: i * 10, elevation: 100 + i / 10})), 500000);
 const elevFile = path.join(work, 'route-elev5.bin');
 const retainedFile = fs.readFileSync(dense.file);
 const retained = readSections(retainedFile).map(s => ({
   type: s.type, bytes: retainedFile.subarray(s.offset, s.offset + s.size),
 }));
-assert.deepEqual(retained.map(s => s.type), [SECTION.WAYBACK, SECTION.GREY]);
+assert.deepEqual(retained.map(s => s.type), [SECTION.WAYBACK]);
 fs.writeFileSync(elevFile, embedSections(routeBytes, [...retained, {type: SECTION.ELEV, bytes: elevBytes}]));
 
 test('on-route frames forward the stock draw and skip the legacy strip, file, heap and text', () => {
@@ -390,7 +278,7 @@ test('on-route frames forward the stock draw and skip the legacy strip, file, he
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   }
 });
-test('legacy type 3 leaves off-route way-back and grey identical', () => {
+test('legacy type 3 leaves the off-route way-back identical', () => {
   const {opened, ...legacy} = run({...dense, file: elevFile});
   const {opened: currentPath, ...current} = run(dense);
   assert.equal(opened, elevFile);

@@ -1,13 +1,11 @@
-/* Grey layer reader (cc27). See wb_grey.h. */
+/* Screen cells and cell bodies of a cell layer (cc27 grey layer; since 23 Nov the far map). See wb_grey.h. */
 #include "wb_grey.h"
 
-#define GL_HEAD 28u
 #define GL_DIR 1024u                  /* 256 directory keys */
 #define GL_RECS 72u                   /* records of one row read: up to 63 before the row, the row, its end record */
 #define GL_BODY 2048u
 #define GL_REC_AT(l) ((l)->head + GL_DIR)
 #define GL_BODY_AT(l) ((l)->head + GL_DIR + 8u * GL_RECS)
-#define GL_XY_AT(l) (GL_BODY_AT(l) + GL_BODY)
 #define GL_CELL 4096                  /* cell side in units: 256 m */
 #define GL_ONE 4096                   /* scale of gl_sin */
 /* The screen at the stock level 15 (29 Nov): 2^15 x 256 px for 360 degrees is 4.777 cos(lat) m per px: 3.0 m at 51
@@ -24,19 +22,6 @@ static int32_t gl_abs(int32_t v) { return v < 0 ? -v : v; }
 static int32_t gl_sin(uint32_t d) {
   int32_t x = (int32_t)(d % 180u), p = x * (180 - x), s = 4 * GL_ONE * p / (40500 - p);
   return d % 360u < 180u ? s : -s;
-}
-
-int gl_open(gl_layer *l, wb_reader rd, void *ctx, uint32_t at, uint32_t size, uint8_t *buf) {
-  const uint8_t *h = buf;
-  uint32_t shift;
-  if (!buf || size < GL_HEAD || !rd(ctx, at, buf, size < GL_HEAD + GL_DIR ? size : GL_HEAD + GL_DIR)) return 0;
-  if (wb_u32(h) != 0x4C474343u || h[4] != 12u || h[5] != 3u || h[6] != 2u || h[7] < 4u || h[7] > 6u) return 0;   /* "CCGL" */
-  shift = h[7];
-  l->rd = rd; l->ctx = ctx; l->at = at; l->size = size; l->buf = buf; l->head = GL_HEAD;
-  l->n = wb_u32(h + 8); l->body = wb_u32(h + 12); l->pix_cap = wb_u32(h + 16); l->pt_cap = wb_u32(h + 20); l->m = wb_u32(h + 24);
-  l->stride = 1u << shift;
-  if (!l->n || l->n > (256u << shift) || l->m != (l->n + l->stride - 1u) >> shift) return 0;
-  return l->body <= size && size - l->body == GL_HEAD + 4u * l->m + 8u * (l->n + 1u);
 }
 
 uint32_t gl_cells(uint32_t x, uint32_t y, uint32_t course_deg, uint32_t cells[GL_CELLS]) {
@@ -81,34 +66,6 @@ int gl_var(const uint8_t **p, const uint8_t *end, uint32_t *v) {
 }
 int32_t gl_unzig(uint32_t z) { return (z & 1u) ? -(int32_t)((z + 1u) >> 1) : (int32_t)(z >> 1); }
 
-/* The lines of the body at p. 0 = done, 1 = fn stopped, -1 = a bad body. */
-typedef struct { gl_layer *l; gl_fn fn; void *ctx; } gl_grey_ctx;
-static int gl_cell(void *vc, uint32_t key, const uint8_t *p, uint32_t len) {
-  gl_grey_ctx *g = (gl_grey_ctx *)vc;
-  const uint8_t *end = p + len;
-  int32_t *xy = (int32_t *)(void *)(g->l->buf + GL_XY_AT(g->l));
-  int32_t x0 = (int32_t)((key & 0xFFFFu) << 12), y0 = (int32_t)((key >> 16) << 12);
-  uint32_t lines, m, k;
-  if (!gl_var(&p, end, &lines)) return -1;
-  while (lines--) {
-    int32_t qx, qy;
-    if (!gl_var(&p, end, &m) || m < 2u || m > GL_POINTS || end - p < 4) return -1;
-    qx = (int32_t)(p[0] | (p[1] << 8)); qy = (int32_t)(p[2] | (p[3] << 8)); p += 4;
-    for (k = 0u; k < m; k++) {
-      if (k) {
-        uint32_t zx, zy;
-        /* a step inside the cell is at most 512 (zigzag 1024): a larger one is refused before the sum can overflow */
-        if (!gl_var(&p, end, &zx) || !gl_var(&p, end, &zy) || zx > 1024u || zy > 1024u) return -1;
-        qx += gl_unzig(zx); qy += gl_unzig(zy);
-      }
-      if (qx < 0 || qx > 512 || qy < 0 || qy > 512) return -1;
-      xy[2u * k] = x0 + qx * 8; xy[2u * k + 1u] = y0 + qy * 8;
-    }
-    if (!g->fn(g->ctx, xy, m)) return 1;
-  }
-  return 0;
-}
-
 int gl_bodies(gl_layer *l, const uint32_t *cells, uint32_t n, gl_body_fn body, void *ctx) {
   uint32_t off[GL_CELLS], len[GL_CELLS], i, t, tab = l->head + 4u * l->m, base = tab + 8u * (l->n + 1u);
   const uint8_t *rec = l->buf + GL_REC_AT(l);
@@ -145,9 +102,4 @@ int gl_bodies(gl_layer *l, const uint32_t *cells, uint32_t n, gl_body_fn body, v
     if (rc) return rc > 0;
   }
   return 1;
-}
-
-int gl_lines(gl_layer *l, const uint32_t *cells, uint32_t n, gl_fn fn, void *ctx) {
-  gl_grey_ctx g; g.l = l; g.fn = fn; g.ctx = ctx;
-  return gl_bodies(l, cells, n, gl_cell, &g);
 }

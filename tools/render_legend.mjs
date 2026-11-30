@@ -19,7 +19,7 @@ fs.writeFileSync(fontFile, execFileSync('python3', ['-I', path.join(root, 'tools
 const exe = path.join(os.tmpdir(), 'cc700-frame-host-legend');
 execFileSync('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-DHOST', ...['mapdraw', 'common', 'raster', 'view', 'wayback', 'elev'].map(d => `-Ifirmware/${d}`),
   'tools/frame_host.c', 'firmware/mapdraw/map.c', 'firmware/raster/raster.c', 'firmware/mapdraw/proj.c', 'firmware/wayback/wb_far.c', 'firmware/wayback/wb_cache.c',
-  'firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/wayback/wb_grey_draw.c', 'firmware/view/view.c', 'firmware/elev/elev.c', '-lm', '-o', exe], {cwd: root});
+  'firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'firmware/view/view.c', 'firmware/elev/elev.c', '-lm', '-o', exe], {cwd: root});
 const S = 2, PAD = 12, GAP = 16;
 const canvas = createCanvas(PAD * 4 + 480 * 3 + GAP * 2, PAD * 2 + 512), g = canvas.getContext('2d');
 g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);

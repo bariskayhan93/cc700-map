@@ -2,10 +2,9 @@
 // cc27 release budget (Task 14): the numbers of one route file for each reach, and the gate. Public code; the private
 // inputs come by path and stay in .local/. Prints JSON with numbers only (no coordinates).
 // Usage: node tools/release_budget.mjs --route <route.gpx|route.bin> --cells <dir> [--snapshot <snapshot.json>]
-//        [--ride <track.json>] [--reach line3k|line2k|line1k|all] [--receipt <manifest.json>]
+//        [--reach line3k|line2k|line1k|all] [--receipt <manifest.json>]
 // --cells: map cells as .local/study/m90/cells (<r,c>.json Overpass elements; n<r,c>.json the point features).
-// --ride: [[lat, lon, ...], ...] rider positions for the grey reads. Exit 1 when a gate fails.
-// Gate: file <= 4,000,000 B (30 Nov: no separate way-back cap); every map block within its limits; no grey screen over a cap.
+// Exit 1 when a gate fails. Gate: file <= 4,000,000 B (30 Nov: no separate way-back cap); every map block within its limits.
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {readNativeRoute} from '../js/native_route.js';
@@ -13,12 +12,7 @@ import {auditMapSection, budgetFailures, MAP_BUDGET} from '../js/map_budget.js';
 import {cc27Flags, FILE_LIMIT} from '../js/cc27_file.js';
 import {routeIdentity, waybackFromSnapshot} from '../js/wayback.js';
 import {SECTION, embedSections} from '../js/wayback_embed.js';
-import {readGreyLayer, GREY_CAPS} from '../js/wayback_grey_layer.js';
-import {greyCells} from '../js/screen_proof.js';
 import {decodeBlockD, isBlockD} from '../js/map_codec.js';
-import {hav} from '../js/geo.js';
-
-const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
 // The last entry of each scheme D block: the cc27 flags (lon), or -1 without the flags entry.
 function blockFlags(map) {
@@ -33,27 +27,8 @@ function blockFlags(map) {
   return out;
 }
 
-// Grey reads of the unit for each rider position (1 + rows + cells with a body, wb_grey.c) and the lines it draws.
-function greyFrames(greyBytes, wbBytes, ride) {
-  const layer = readGreyLayer(greyBytes), byKey = new Map(layer.cells.map(c => [c.key, c.lines.length]));
-  const v = new DataView(wbBytes.buffer, wbBytes.byteOffset), lat0 = v.getInt32(24, true), lon0 = v.getInt32(28, true), latU = v.getUint32(32, true), lonU = v.getUint32(36, true);
-  const reads = [], lines = [];
-  for (let i = 1; i < ride.length; i++) {
-    const [la, lo] = ride[i], [pa, po] = ride[i - 1];
-    if (hav([pa, po], [la, lo]) < 1) continue;
-    const course = Math.round((Math.atan2((lo - po) * Math.cos(la * Math.PI / 180), la - pa) * 180 / Math.PI + 360) % 360) % 360;
-    const x = Math.floor((Math.round(lo * 1e7) - lon0) * lonU / 65536), y = Math.floor((Math.round(la * 1e7) - lat0) * latU / 65536);
-    if (x < 0 || y < 0) continue;
-    const sel = greyCells(x, y, course), body = sel.filter(k => byKey.has(k));
-    reads.push(1 + new Set(sel.map(k => k >>> 16)).size + body.length);
-    lines.push(body.reduce((s, k) => s + byKey.get(k), 0));
-  }
-  return {frames: reads.length, p50: pct(reads, 0.5), p90: pct(reads, 0.9), max: reads.length ? Math.max(...reads) : null,
-    linesP50: pct(lines, 0.5), linesP90: pct(lines, 0.9), linesMax: lines.length ? Math.max(...lines) : null};
-}
-
 // routeFile: the plain route file (route and map). snapshot: the routing snapshot of the reach (null: no way-back).
-export async function budgetOf(routeFile, {snapshot = null, reaches = ['line3k', 'line2k', 'line1k'], ride = null, receipt = null, caps = GREY_CAPS} = {}) {
+export async function budgetOf(routeFile, {snapshot = null, reaches = ['line3k', 'line2k', 'line1k'], receipt = null} = {}) {
   const route = readNativeRoute(routeFile), id = await routeIdentity(routeFile);
   const mapAt = new DataView(routeFile.buffer, routeFile.byteOffset).getUint32(0x5c, true), map = routeFile.subarray(mapAt);
   const costs = auditMapSection(map), keys = ['serializedBytes', 'decodedBytes', 'projectionCalls', 'projectedPoints', 'fillVertices', 'labelBytes'];
@@ -61,12 +36,11 @@ export async function budgetOf(routeFile, {snapshot = null, reaches = ['line3k',
   const blockFailures = [...new Set(costs.flatMap(c => budgetFailures(c)))];
   const files = {};
   for (const reach of reaches) {
-    const made = snapshot ? waybackFromSnapshot(snapshot, route, id, {reach, format: 2, routeBytes: routeFile, layer: true, caps}) : null;
-    const sections = [...(made ? [{type: SECTION.WAYBACK, bytes: made.bytes}] : []), ...(made?.grey ? [{type: SECTION.GREY, bytes: made.grey}] : [])];
+    const made = snapshot ? waybackFromSnapshot(snapshot, route, id, {reach, format: 2, routeBytes: routeFile}) : null;
+    const sections = made ? [{type: SECTION.WAYBACK, bytes: made.bytes}] : [];
     const file = sections.length ? embedSections(routeFile, sections) : routeFile;
     files[reach] = {reachUsed: made ? made.reach : null, fileBytes: file.length, routeAndMapBytes: routeFile.length, mapBytes: routeFile.length - mapAt,
-      waybackBytes: made ? made.bytes.length : 0, greyBytes: made?.grey ? made.grey.length : 0,
-      grey: made ? made.greyReport : null, greyReads: made?.grey && ride ? greyFrames(made.grey, made.bytes, ride) : null};
+      waybackBytes: made ? made.bytes.length : 0};
   }
   return {routeKm: Number((route.at(-1).progress / 1e5).toFixed(2)), blocks: costs.length, blockMax, blockFailures, flags: blockFlags(map),
     files, codeBytes: receipt ? receipt.code_bytes : null, maxFrame: receipt ? receipt.max_frame : null};
@@ -78,7 +52,6 @@ export function gate(report) {
   if (report.blockFailures.length) out.push('block limits: ' + report.blockFailures.join(', '));
   for (const [reach, f] of Object.entries(report.files)) {
     if (f.fileBytes > FILE_LIMIT) out.push(`${reach}: file ${f.fileBytes} B over 4,000,000 B`);
-    if (f.grey && f.grey.over) out.push(`${reach}: ${f.grey.over} grey screens over a cap`);
   }
   return out;
 }
@@ -118,11 +91,11 @@ async function buildFromCells(src, dir) {
 async function main(argv) {
   const a = {};
   for (let i = 0; i < argv.length; i += 2) a[argv[i].replace(/^--/, '')] = argv[i + 1];
-  if (!a.route || (!a.cells && a.route.endsWith('.gpx'))) { console.error('usage: node tools/release_budget.mjs --route <gpx|bin> --cells <dir> [--snapshot f] [--ride f] [--reach r|all] [--receipt f]'); return 2; }
+  if (!a.route || (!a.cells && a.route.endsWith('.gpx'))) { console.error('usage: node tools/release_budget.mjs --route <gpx|bin> --cells <dir> [--snapshot f] [--reach r|all] [--receipt f]'); return 2; }
   const built = a.cells ? await buildFromCells(a.route, a.cells) : {file: new Uint8Array(fs.readFileSync(a.route))};
   const reaches = !a.reach || a.reach === 'all' ? ['line3k', 'line2k', 'line1k'] : [a.reach];
   const report = await budgetOf(built.file, {snapshot: a.snapshot ? JSON.parse(fs.readFileSync(a.snapshot, 'utf8')) : null, reaches,
-    ride: a.ride ? JSON.parse(fs.readFileSync(a.ride, 'utf8')).map(p => [p[0], p[1]]) : null, receipt: a.receipt ? JSON.parse(fs.readFileSync(a.receipt, 'utf8')) : null});
+    receipt: a.receipt ? JSON.parse(fs.readFileSync(a.receipt, 'utf8')) : null});
   const failures = gate(report);
   console.log(JSON.stringify({...report, flags: {blocks: report.flags.length, allDefault: report.flags.every(f => f === cc27Flags())}, build: {missingCells: built.missingCells, lines: built.lines, landmarks: built.landmarks},
     gate: failures.length ? failures : 'pass'}, null, 1));

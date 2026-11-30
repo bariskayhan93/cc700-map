@@ -30,7 +30,7 @@ class FwAddressTests(unittest.TestCase):
         self.assertFalse((ROOT / 'firmware/mapdraw/fw.h').exists())
 
     def test_pure_modules_do_not_include_fw_h(self):
-        pure = files(['firmware/raster', 'firmware/view', 'firmware/elev']) + [WB / 'wb_grey.c', WB / 'wb_grey_draw.c', WB / 'wayback.c']
+        pure = files(['firmware/raster', 'firmware/view', 'firmware/elev']) + [WB / 'wb_grey.c', WB / 'wayback.c']
         for p in pure:
             if p.exists():
                 self.assertNotIn('"fw.h"', p.read_text(), str(p))

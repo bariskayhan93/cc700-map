@@ -1,5 +1,5 @@
 // The cc27 route file on the page: the block switches for buildRoute (map.blockFlags) and the sections after the route
-// bytes (way-back type 1, grey type 2, elevation type 3; js/wayback_embed.js). Pure code: the page and the tests use it.
+// bytes (way-back type 1, elevation type 3, far map type 4; js/wayback_embed.js). Pure code: the page and the tests use it.
 import {addWayback, waybackForRoute, REACH_CHAIN} from './wayback.js';
 import {elevationSection} from './elevation_section.js';
 import {SECTION, embedSections} from './wayback_embed.js';
@@ -14,7 +14,7 @@ export function cc27Flags({ownLines = true, testText = true} = {}) {
   return (ownLines ? F_OWN | F_AA | F_PROJ : 0) | (testText ? F_TEXT : 0);   // cc28b: own lines smooth; 23 Nov: own projection (map.c needs F_OWN)
 }
 
-// The route file with its sections. wayback: way-back and grey (the reach steps down 3 -> 2 -> 1 km when the query area
+// The route file with its sections. wayback: the way-back section (the reach steps down 3 -> 2 -> 1 km when the query area
 // is over the bound or the data does not fit; report.reach is the reach used). elevation: the type 3 section (version 2) of
 // the lens chart; the unit draws it only on the route with trusted progress (firmware/elev/elev.h). Over the file
 // limit, the far-map section (type 4) goes first, then the reach steps down; the elevation section stays in every case.
@@ -28,7 +28,7 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
   for (let r = wayback ? reach : null; r;) {
     let w;
     onStatus?.(0, cells ? 'Rückweg-Daten aus den Kartenzellen' : 'Rückweg-Daten werden geladen');   // 30 Nov: the page shows each phase
-    try { w = await addWayback(routeFile, {format: 2, reach: r, fetchImpl, layer: false, cells}); } catch (err) { report.waybackError = err.message; break; }
+    try { w = await addWayback(routeFile, {format: 2, reach: r, fetchImpl, cells}); } catch (err) { report.waybackError = err.message; break; }
     let src = null, farReason = null, hoWayback = null;   // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: from the cells when the page has them
     try { src = cells?.far ? cells.far : await loadFarSource(w.boxes, fetchImpl, (i, n) => onStatus?.(0.2 + 0.7 * i / n, `Fernkarte ${i + 1}/${n}`), onWait); } catch (err) { farReason = err.message; }
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down
