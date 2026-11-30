@@ -413,7 +413,7 @@ function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 
     for (let s = 0; s < r.length - 1; s += MAXPTS - 1) out.push(sentry(st, r.slice(s, s + MAXPTS)));
   // The same source anchor and priority survive adjacent block windows.
   if (o.names !== false) for (const l of labelsForBlock(data.labelCandidates || [], (...q) => cor.near(...q),o.mapBudget?.labelBytes)) {
-    const entry=lentry(l.q, l.name, l.dir, l.kind || 0);
+    const entry=lentry(l.q, l.name, [0, 0], l.kind || 0);   // no direction bytes: the unit does not read them (3-4 B a name)
     if (o.poiSymbols!==false && POI_TYPE[l.landmark?.type]) data.poiLabels.set(entry,l.landmark);
     out.push(entry);
   }
