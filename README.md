@@ -22,7 +22,7 @@ forest tracks with the climb chart.*
 
 ## Stock unit and patched unit
 
-| | Stock firmware V1.415 | With the cc27 patch and a route from this page |
+| | Stock firmware V1.415 | With the patch and a route from this page |
 |---|---|---|
 | Map | none: the route line on a blank screen | roads by class, areas, water, rail, tram, cycleways, paths |
 | Context off the route | none | the far map, out to the way-back reach (1, 2 or 3 km) |
@@ -42,7 +42,7 @@ forest tracks with the climb chart.*
 |---|---|
 | A CC700 with firmware **V1.415** | Other versions: not tested. The patch addresses fixed code positions of V1.415. |
 | An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. |
-| The cc27 patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
+| The patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
 | Internet for a new region | The page loads OpenStreetMap data once per grid cell and keeps it 30 days. |
 
 ## Start in five steps
@@ -131,18 +131,7 @@ way back for it.
 | **Way-back data** | 1, 2 or 3 km | Streets in boxes around the route. Above 700 km² the reach steps down. |
 | **File limit** | 4,000,000 B | Over it: far map at 2 km, then no far map, then reach 3 → 2 → 1 km. The climb chart stays. |
 
-**One 70 km route, host builds with the page code.** Same route in each row, so the rows compare:
-
-| Date | Reach | File | Change since the row above |
-|---|---|---:|---|
-| 17 Nov | 2 km | 5.39 MB, refused | way-back v1 (12 B nodes), protobuf map blocks |
-| 19 Nov | 2 km | 2.75 MB | own map coding: map blocks 3.82 → 1.29 MB; 8 B way-back nodes |
-| 24 Nov | 2 km | 3.45 MB | far map (+0.59 MB) in place of the grey layer |
-| 30 Nov | 2 km | 2.56 MB | way-back data and far map made from the map cells |
-| 30 Nov | 3 km | 3.57 MB | 3 km reach |
-| 30 Nov | 3 km | **2.72 MB** | way-back points thinned at 2 m: way-back data 1.92 → 1.07 MB (−44 %) |
-
-At 3 km reach the 2.72 MB file is: route and detailed map 537 KB (20 %), far map 1,079 KB (40 %), way-back data
+**One 70 km route at 3 km reach: 2.72 MB** (host build with the page code). The file is: route and detailed map 537 KB (20 %), far map 1,079 KB (40 %), way-back data
 1,068 KB (39 %). A 100 km route at 3 km reach is about 3.90 MB (estimate from the 70 km parts, not built).
 
 **Send time.** Bluetooth from the page: 5.7 KB/s, so a 2.72 MB route takes about 8 minutes. The unit checks the CRC
@@ -160,8 +149,9 @@ before it keeps a file. Measured from a Mac, not yet from a phone.
 
 ## The patch
 
-**What it changes.** The stock image V1.415 keeps all its code. The patch writes the map code into a free flash area
-(area 2, 18,404 B) and changes 3 hook addresses and the version text. The stock partition `ota_0` is never written.
+**What it changes.** The stock image V1.415 keeps all its code. The patch writes the map code into free flash
+at the end of two segments (area 2 and the IROM tail) and changes 23 small ranges: the hook words below, other
+hook words and the version text. The stock partition `ota_0` is never written.
 
 | Hook | Hook literal | Patch function | Job |
 |---|---|---|---|
@@ -181,7 +171,7 @@ hash of the stock bytes it replaces), area 2 and the IROM tail (our compiled cod
 bytes are in it; the builder refuses a block with a run of 64 B or more that also occurs in stock.
 
 ```sh
-python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/release cc27.bin
+python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/release patched.bin
 ```
 
 The builder checks the SHA-256 of the stock V1.415 app image, each replaced range, the page room and the SHA-256 of
