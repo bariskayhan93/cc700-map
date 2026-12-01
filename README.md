@@ -194,7 +194,8 @@ python3 -I -B tools/patch_device.py recover                      # select ota_0 
 
 `install` writes the boot selection (otadata) last, so a failure before it leaves the unit on stock. `ota_0`, nvs
 and storage are never written. The menu factory reset is not a recovery: it keeps the boot selection. The install
-takes about 9 minutes: the read of `ota_0` over USB is 8 of them.
+takes about 8 minutes: the read of the 3.7 MB stock image over USB is about 7 of them (estimate from the
+measured 485 s for the full 4.3 MB partition).
 
 ## For developers
 

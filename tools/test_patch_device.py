@@ -53,6 +53,18 @@ class PatchDevice(unittest.TestCase):
         self.assertEqual(bytes(self.flash[pd.OTA1:pd.OTA1 + len(self.patched)]), self.patched)
         self.assertEqual(seq_of(self.flash), 2)
 
+    def test_install_reads_only_the_stock_image(self):
+        reads = []
+        def runner(port, apply):
+            call = self.runner(port, apply)
+            def spy(*args):
+                if str(args[2]) == 'read_flash':
+                    reads.append(int(str(args[4]), 16))
+                return call(*args)
+            return spy
+        pd.main(['--apply', 'install', str(self.dir / 'p')], runner)
+        self.assertEqual(reads, [pb.parse(bytes(self.flash[pd.OTA0:pd.OTA0 + pd.SLOT]))[2]])
+
     def test_recover_selects_ota0(self):
         pd.main(['--apply', 'install', str(self.dir / 'p')], self.runner)
         pd.main(['--apply', 'recover'], self.runner)

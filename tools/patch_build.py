@@ -134,7 +134,7 @@ def diff(stock_file, image_file, folder):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'area2.bin').write_bytes(blocks['drom'])
     (folder / 'irom_tail.bin').write_bytes(blocks['irom'])
-    manifest = {'stock_sha256': sha(stock_image[:send]), 'image_sha256': sha(image[:iend]),
+    manifest = {'stock_sha256': sha(stock_image[:send]), 'stock_bytes': send, 'image_sha256': sha(image[:iend]),
                 'header': header.hex(), 'order': [f'{load:#x}' for load, _ in isegs],
                 'area2': {'file': 'area2.bin', 'sha256': sha(blocks['drom'])},
                 'irom_tail': {'file': 'irom_tail.bin', 'sha256': sha(blocks['irom'])}, 'edits': edits}

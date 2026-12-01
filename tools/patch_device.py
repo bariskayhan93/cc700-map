@@ -2,14 +2,16 @@
 """Install the patch on a CC700 from its own stock app, or recover the stock app. Design and failure cases:
 docs/current/patch-install-recover.md. Dry run by default: it prints the esptool calls. --apply runs them.
 
-  install PATCH_DIR  read ota_0, check it is the stock image of the patch, build the patched image from it, write it
-                     to ota_1, verify ota_1 on the chip, and only then select ota_1 in otadata.
+  install PATCH_DIR  read the stock image in ota_0 (its length is in the manifest), check it is the stock image of
+                     the patch, build the patched image from it, write it to ota_1, verify ota_1 on the chip,
+                     and only then select ota_1 in otadata.
   recover            select ota_0 (stock) in otadata.
 
 ota_0, nvs, coredump and storage are never written. Needs esptool (pip install esptool) and the unit on USB.
 
 usage: patch_device.py [--apply] [--port PORT] install PATCH_DIR | recover
 """
+import json
 import struct
 import subprocess
 import sys
@@ -42,7 +44,8 @@ def esptool(port, apply):
 
 def install(run, folder, tmp, apply):
     stock = tmp / 'ota_0.bin'
-    run('--after', 'no_reset', 'read_flash', hex(OTA0), hex(SLOT), stock)
+    size = json.loads((folder / 'manifest.json').read_text()).get('stock_bytes', SLOT)   # the stock image, not the slot
+    run('--after', 'no_reset', 'read_flash', hex(OTA0), hex(size), stock)
     if not apply:
         print('dry run: the build and the writes follow the read')
         return

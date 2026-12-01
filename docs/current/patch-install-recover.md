@@ -17,7 +17,7 @@ failure case of both directions has a defined result.
 
 ## Install (stock to patched)
 
-1. Read ota_0 and check its SHA-256 against the stock image the patch is made for (`patch_build.py`: stock_sha256).
+1. Read the stock image from ota_0 (`stock_bytes` in the manifest: 3,744,016 B, not the 4,325,376 B slot) and check its SHA-256 against the stock image the patch is made for (`patch_build.py`: stock_sha256).
    Wrong SHA: stop, no write.
 2. `patch_build.py build` makes the image from that read-back: no manufacturer bytes travel with the patch.
 3. Write the image to ota_1. Verify ota_1 on the chip (MD5, esptool verify_flash).
@@ -76,7 +76,8 @@ Hypothesis: `patch_device.py` changes only the boot selection and ota_1, in both
 | 3 | `--apply install tools/patch/release` | release image 67a516d1 (dead v21 code zeroed, source 237f190). Boot log: "Loaded app from partition at offset 0x440000" |
 | 4 | routes over USB | N3 and N4 sent over BLE; N5 and N2c refused with status 05 (unit full). R70 and Tour D3 removed, N5 written over USB (240 blocks, verified). Boot clean, no crash |
 
-The read of the full ota_0 slot (4,325,376 B at 71 kbit/s) is 95 % of the install time.
+The read of the full ota_0 slot (4,325,376 B at 71 kbit/s) was 95 % of the install time in these tests. Since then
+`install` reads only the stock image (3,744,016 B): about 420 s (estimate, not yet run on the unit).
 
 ## Gaps (not proven)
 
