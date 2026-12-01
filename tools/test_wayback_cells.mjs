@@ -42,3 +42,11 @@ test('the far map source from the cells keeps forest apart from green, and the r
   assert.ok(far.areas.every(a => a.rings.length === 1 && a.rings[0].length >= 4));
   assert.deepEqual(far.waterLines.map(l => l.id + ':' + l.tags.waterway), ['5:river']);
 });
+test('reservoir and basin land use are water areas (1 Dec)', async () => {
+  const {buildCell, cellFar} = await import('../js/osm.js');
+  const sq = (la, lo, d) => [[la, lo], [la + d, lo], [la + d, lo + d], [la, lo + d], [la, lo]].map(([lat, lon]) => ({lat, lon}));
+  const els = [{type: 'way', id: 6, tags: {landuse: 'reservoir'}, geometry: sq(51.02, 7.04, 0.002)}, {type: 'way', id: 7, tags: {landuse: 'basin'}, geometry: sq(51.025, 7.05, 0.002)}];
+  const cell = buildCell(els, 1020, 88);
+  assert.equal(cell.water.length, 2);
+  assert.deepEqual(cellFar([cell]).areas.map(a => a.id).sort(), ['w6.0', 'w7.0']);
+});

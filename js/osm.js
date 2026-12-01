@@ -7,9 +7,10 @@ import { overpassJSON } from './overpass_client.js';
 let overpassWait = null;                             // loadOSM: the page's status line while the client waits for a server
 const DLAT = 0.05, DLON = 0.08, MARGIN = 0.004;     // cell size; context around a cell for generalization (~400 m)
 const REACH = 0.005;                                // cells within ~550 m of the route are loaded
-const CELL_V = 9, NAMES_V = 10;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov)
+const CELL_V = 9, NAMES_V = 11;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov); 11: reservoir and basin areas (1 Dec)
 const CACHE = 'cc700-osm-v3', MAX_AGE = 30 * 864e5; // a cell is loaded again after 30 days
 const HIGHWAY = 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|road|service|track|cycleway|path|footway|pedestrian|bridleway';
+const WATER_LU = 'reservoir|basin';   // water areas tagged as land use (1 Dec)
 const BUILT = 'residential|commercial|retail|industrial|garages|railway|construction';
 const GREEN_LU = 'forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield', GREEN_LEI = 'park|garden|playground|pitch|golf_course|nature_reserve', GREEN_NAT = 'wood|scrub|grassland|heath|wetland';
 const isBuilt = t => new RegExp('^(' + BUILT + ')$').test(t.landuse || ''), isGreen = t => new RegExp('^(' + GREEN_LU + ')$').test(t.landuse || '') || new RegExp('^(' + GREEN_LEI + ')$').test(t.leisure || '') || new RegExp('^(' + GREEN_NAT + ')$').test(t.natural || '');
@@ -174,7 +175,7 @@ export function buildCell(els, r, c) {
     } else if (t.landuse || t.natural || t.waterway || t.leisure) {
       const part = inner => stitch(e.type === 'way' ? (inner ? [] : [ll(e.geometry)]) : e.members.filter(m => m.type === 'way' && m.geometry && (m.role === 'inner') === inner).map(m => ll(m.geometry)));
       const holes = part(true).map(h => ring(h, F, false)).filter(Boolean);
-      const to = isBuilt(t) ? areas : isGreen(t) ? green : (t.natural === 'water' || t.waterway) ? water : null;
+      const to = isBuilt(t) ? areas : isGreen(t) ? green : (t.natural === 'water' || t.waterway || new RegExp('^(' + WATER_LU + ')$').test(t.landuse || '')) ? water : null;
       const wood = to === green && (t.landuse === 'forest' || t.natural === 'wood') ? [1] : [];   // 30 Nov: the far map draws forest apart from green
       if (to) part(false).forEach((raw, n) => { const o = ring(raw, F, true); if (o) to.push([e.type[0] + e.id + '.' + n, [o, ...holes.filter(h => inside(h[0], raw))].map(flat), t.name || '', ...wood]); });   // the name of the area (28 Nov)
     }
@@ -189,7 +190,7 @@ export function buildCell(els, r, c) {
 }
 async function overpass(r, c) {
   const box = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN].map(v => v.toFixed(4)).join(',');
-  const q = `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[waterway~"^(dock|riverbank|river|canal|stream)$"];way[railway~"^(rail|tram|light_rail)$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
+  const q = `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[landuse~"^(${WATER_LU})$"];rel[landuse~"^(${WATER_LU})$"];way[waterway~"^(dock|riverbank|river|canal|stream)$"];way[railway~"^(rail|tram|light_rail)$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
   return (await overpassJSON(q, {timeoutMs: 100000, onWait: overpassWait})).json.elements;   // js/overpass_client.js: servers, 429 wait
 }
 // POIs of the node cells: [tag, value, type]. The type is a key of LANDMARK_TEXT (the three landmark types of cc27) or of

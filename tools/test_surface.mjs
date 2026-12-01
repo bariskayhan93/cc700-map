@@ -65,11 +65,11 @@ test('online legacy cells refresh to the name version (10) using original tags',
  globalThis.fetch=async()=>{requests++;return {ok:true,json:async()=>({elements:[way({surface:'gravel'})]})}};
  try{
   const result=await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:4,sig:[],stop:[],lm:[],acc:[],steps:[]}:old,put:async(k,v)=>writes.push([k,v])});   // node cell of the current version
-  assert.equal(requests,1);assert.equal(writes.length,1);assert.equal(writes[0][1].v,10);
+  assert.equal(requests,1);assert.equal(writes.length,1);assert.equal(writes[0][1].v,11);
   assert.equal(result.lines[0].fl&64,64);assert.equal(hasRouteRough(entries(result.lines)),true);
   writes.length=0;
   await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:4,sig:[],stop:[],lm:[],acc:[],steps:[]}:old9,put:async(k,v)=>writes.push([k,v])});
-  assert.equal(writes.length,1);assert.equal(writes[0][1].v,10,'a cell of version 9 refreshes for the area names');
+  assert.equal(writes.length,1);assert.equal(writes[0][1].v,11,'a cell of version 9 refreshes for the area names');
  }finally{globalThis.fetch=fetch;if(nav)Object.defineProperty(globalThis,'navigator',nav);else delete globalThis.navigator;}
 });
 test('offline legacy data without original tags makes no network calls or cache writes',async()=>{
