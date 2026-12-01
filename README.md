@@ -167,7 +167,8 @@ hook words and the version text. The stock partition `ota_0` is never written.
 
 | Item | Value (1 Dec 2026) |
 |---|---|
-| Image on the test unit | `67a516d1`, from source `237f190`, in `ota_1` (flash `0x440000`) |
+| Release image | `064eb0a0`, from source `7b3780b` (far map constant fixed). Not yet on the test unit |
+| Image on the test unit | `67a516d1`, from source `237f190`, in `ota_1` (flash `0x440000`): same code, far map about 8 m north |
 | Code room (real limit) | area 2: 17,320 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
 | Version text in the image | `CC700_V1.414-cc27-…` (the unit menu shows V1.415) |
 | Builder | `tools/patch_build.py` with the patch in `tools/patch/release/`. It writes files only and never writes to a unit. |
@@ -181,7 +182,7 @@ python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/release patch
 ```
 
 The builder checks the SHA-256 of the stock V1.415 app image, each replaced range, the page room and the SHA-256 of
-the result. The result is byte-identical to the image on the test unit (`67a516d1`). `patch_build.py source` makes
+the result. The result is the release image `064eb0a0`. `patch_build.py source` makes
 the same folder from `firmware/` (needs the Xtensa toolchain).
 
 **Install and recover: tested on the unit on 1 Dec 2026.** `tools/patch_device.py` (design and failure cases:
