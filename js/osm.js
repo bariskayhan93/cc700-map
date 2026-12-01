@@ -205,7 +205,8 @@ const POIS = [['amenity', 'drinking_water', 'water'], ['shop', 'supermarket', 's
 // an access tag that the block rule reads (js/recovery_transitions.js nodeBlock; only those tags are kept) and the steps
 // ways (the map cells do not ask for steps). With them the way-back bytes equal those of the large street request
 // (N2 3 km, 30 Nov: 300,384 B, the same SHA-256).
-const NODES_V = 4;
+// 1 Dec: version 5: a supermarket keeps its brand tag as its text (REWE, Lidl), else its name.
+const NODES_V = 5;
 export const ACCESS_KEY = k => /^(barrier|access|vehicle|bicycle)$/.test(k) || /^(access|vehicle|bicycle):/.test(k) || k.includes('conditional') || /^(day|hour|date)_(on|off)$/.test(k);
 const landmarkType = t => {
   if (t?.amenity === 'place_of_worship' && t?.religion === 'christian') return 'church';
@@ -225,7 +226,7 @@ function nodeCell(els) {                             // a node cell from the ans
   return { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
         stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
         lm: els.map(e => [e, landmarkType(e.tags)]).filter(([e, k]) => k && Number.isFinite(e.lat ?? e.center?.lat))
-          .map(([e, k]) => [(e.type || 'node')[0] + e.id, e.lat ?? e.center.lat, e.lon ?? e.center.lon, k, e.tags.name || '']),
+          .map(([e, k]) => [(e.type || 'node')[0] + e.id, e.lat ?? e.center.lat, e.lon ?? e.center.lon, k, (k === 'supermarket' && e.tags.brand) || e.tags.name || '']),
         acc: els.filter(e => node(e) && e.tags && Object.keys(e.tags).some(ACCESS_KEY)).map(e => [e.id, Object.fromEntries(Object.entries(e.tags).filter(([k]) => ACCESS_KEY(k)))]),
         steps: els.filter(e => e.type === 'way' && e.tags?.highway === 'steps' && Array.isArray(e.nodes) && Array.isArray(e.geometry))
           .map(e => ({id: e.id, nodes: e.nodes, pts: e.geometry.map(p => [p.lat, p.lon]), tags: e.tags})) };

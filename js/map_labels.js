@@ -55,7 +55,7 @@ export function poiSymbol(style) {
 }
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 // cc27 (design 8.6): landmark labels. OSM amenity=drinking_water, amenity=place_of_worship + religion=christian,
-// shop=supermarket; the text is the OSM name, else the type word; labelName keeps 23 ASCII characters.
+// shop=supermarket; the text is the OSM brand (1 Dec), else the name, else the type word; labelName keeps 23 ASCII characters.
 export const LANDMARK_TEXT={water:'Trinkwasser',church:'Kirche',supermarket:'Supermarkt'};
 // Conveniences of a ride (28 Nov, the other POI types of js/osm.js): the text is the type word; the OSM name is not shown.
 const SUPPLY_TEXT={pharmacy:'Apotheke',bakery:'Bäckerei',bike:'Fahrradladen',repair:'Fahrradwerkstatt',wc:'WC',atm:'Geldautomat',station:'Bahnhof',view:'Aussicht',fuel:'Tankstelle',hospital:'Krankenhaus'};
@@ -127,28 +127,6 @@ export function clearOfRoute(m,need,near) {
   return [x,y];
 }
 const GROUP={4:'water',5:'street',6:'street',7:'street',8:'path',10:'path'};   // class of a line -> the group that names it
-// Supermarkets (30 Nov). The brand of a shop name: the first brand of BRANDS that the name contains, else the whole name.
-// Without allShops the page keeps the discounters (DISCOUNT) only. Shops within 60 m of the first shop of a group become
-// one symbol at that shop: its text is the brands joined with '/' when 12 characters or fewer, else no text (symbol only).
-const BRANDS=['Aldi','Lidl','Netto','Penny','Norma','Rewe','Edeka','Kaufland','Globus','Tegut','Marktkauf'];
-export const DISCOUNT=new Set(['Aldi','Lidl','Netto','Penny','Norma']);
-export function shopBrand(name) {
-  const n=String(name ?? '').toLowerCase();
-  return BRANDS.find(b=>n.includes(b.toLowerCase())) ?? labelName(name);
-}
-export function mergeShops(landmarks,F,allShops=false,reach=60) {
-  const out=[],shops=[];
-  for (const k of landmarks) {
-    if (k.type!=='supermarket') { out.push(k); continue; }
-    const brand=shopBrand(k.name);
-    if (!allShops && !DISCOUNT.has(brand)) continue;
-    const m=F.m(...k.q), g=shops.find(s=>Math.hypot(s.m[0]-m[0],s.m[1]-m[1])<=reach);
-    if (!g) shops.push({k,m,brands:brand?[brand]:[]});
-    else if (brand && !g.brands.includes(brand)) g.brands.push(brand);
-  }
-  for (const {k,brands} of shops) { const text=brands.join('/'); out.push({...k,name:text.length<=12?text:''}); }
-  return out;
-}
 // The name position of one line: the middle of its longest stretch whose points are 20 to 300 m from the route and, for
 // a street, 20 m or more from each junction (a vertex that another line shares). A street needs a straight stretch (two
 // consecutive points); a water line, a path or a cycleway may bend. Also whether the line touches the route (5 m or less):

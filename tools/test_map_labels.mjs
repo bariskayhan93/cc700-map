@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, mergeShops, shopBrand, nameClear, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
+import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, nameClear, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
 const F={m:(a,b)=>[a,b],g:(x,y)=>[x,y]};
 const line=(name,x,y,cls=6)=>({name,cls,pts:[[x,y],[x+300,y]]});
 const near=(x,y)=>[Math.abs(y),0];
@@ -223,21 +223,3 @@ test('a POI symbol takes its box first; its text tries the right side, then the 
  assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));   // unknown subtype: no symbol, centred
 });
 
-// ---- supermarkets (30 Nov): discounters only by default, neighbours within 60 m as one symbol ----
-test('shopBrand takes the brand of a shop name, else the name', () => {
-  assert.equal(shopBrand('Lidl Vertriebs GmbH'), 'Lidl');
-  assert.equal(shopBrand('ALDI SÜD'), 'Aldi');
-  assert.equal(shopBrand('Hofladen Müller'), 'Hofladen Mueller');
-  assert.equal(shopBrand(''), '');
-});
-test('mergeShops keeps the discounters, merges neighbours and leaves other POIs alone', () => {
-  const shop = (name, x) => ({type: 'supermarket', name, q: [x, 0]});
-  const church = {type: 'church', name: 'St. Anna', q: [5, 0]};
-  const marks = [shop('Aldi', 0), shop('Lidl', 40), shop('REWE City', 20), shop('Penny', 500), church];
-  assert.deepEqual(mergeShops(marks, F).map(k => [k.type, k.name, k.q[0]]),
-    [['church', 'St. Anna', 5], ['supermarket', 'Aldi/Lidl', 0], ['supermarket', 'Penny', 500]]);
-  assert.deepEqual(mergeShops(marks, F, true).map(k => k.name), ['St. Anna', '', 'Penny']);   // Aldi/Lidl/Rewe: 14 characters
-  assert.deepEqual(mergeShops([shop('Netto', 0), shop('Kaufland', 30), shop('Edeka', 50)], F, true).map(k => k.name), ['']);   // 20 characters: symbol only
-  assert.deepEqual(mergeShops([shop('Aldi', 0), shop('Aldi', 30)], F).map(k => k.name), ['Aldi']);
-  assert.deepEqual(mergeShops([shop('', 0)], F), []);                 // no name: not a discounter
-});

@@ -34,7 +34,7 @@ const deviceKm = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maxi
 const decimal = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 $('log').hidden = !DEBUG;
 if (self.caches) { caches.delete('cc700-roads-v2'); caches.delete('cc700-roads-v3'); caches.delete('cc700-osm-v1'); }   // road pack of earlier versions (90 MB)
-const LAYERS = ['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes', 'allShops'];   // optional map layers (allShops off: discounter supermarkets only)
+const LAYERS = ['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes'];   // optional map layers
 const ON = new Set(['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes']);    // default on
 
 const upd = () => { $('sendBtn').disabled = !built || building || sending; };

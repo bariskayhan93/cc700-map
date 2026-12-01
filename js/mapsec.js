@@ -3,7 +3,7 @@
 import { fu, fs, fb, u32le, sc, Bytes } from './pb.js';
 import { hav, frame, lineLen } from './geo.js';
 import { prepareDisplayLines, clipDisplayLine, chainRuns } from './map_geometry.js';
-import { labelName, landmarkName, prepareLabelCandidates, labelsForBlock, mergeShops, clearOfRoute, nameClear, besideCovered, SYMBOL_CLEAR, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
+import { labelName, landmarkName, prepareLabelCandidates, labelsForBlock, clearOfRoute, nameClear, besideCovered, SYMBOL_CLEAR, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
 import { canonicalEntries } from './map_order.js';
 import {estimateBlock,budgetFailures,transitionPeak,MAP_BUDGET,TRANSITION_BUDGET,BUDGET_VERSION} from './map_budget.js';
 import { encodeBlockD, entryOf } from './map_codec.js';
@@ -237,8 +237,7 @@ export function buildStyledSection(sections, data, F) {
   // Areas in metres. Green and water keep their OSM name (28 Nov): one label candidate inside the area, with its kind bits.
   const toM = (rs, cls, kind = 0) => ({ m: rs.map(r => r.map(q => F.m(q[0], q[1]))), box: box(rs[0], F), name: rs.name || '', cls, kind });
   const P = preparedDisplay(data, F);
-  // Supermarkets: the discounters only unless the page option allShops is on; neighbours within 60 m become one symbol.
-  const D = { ...data, landmarks:mergeShops(data.landmarks || [], F, !!data.opt?.allShops), poiLabels:new WeakMap(), lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
+  const D = { ...data, landmarks:data.landmarks || [], poiLabels:new WeakMap(), lines: P.lines, displayRails: P.rails, displayTrams: P.trams, displayWlines: P.wlines,
     areas: (data.areas || []).map(a => toM(a, S.BUILT)), green: (data.green || []).map(a => toM(a, S.GREEN, NAME_KIND.green)), water: (data.water || []).map(a => toM(a, S.WATER, NAME_KIND.water)) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
