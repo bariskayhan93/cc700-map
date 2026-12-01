@@ -62,6 +62,8 @@ def recover(run, tmp):
 def main(argv, runner=esptool):
     apply = '--apply' in argv
     argv = [a for a in argv if a != '--apply']
+    if argv[-1:] == ['--port']:
+        sys.exit(__doc__)
     port = argv[argv.index('--port') + 1] if '--port' in argv else None
     argv = [a for i, a in enumerate(argv) if a != '--port' and (i == 0 or argv[i - 1] != '--port')]
     run = runner(port, apply)

@@ -71,7 +71,7 @@ Hypothesis: `patch_device.py` changes only the boot selection and ota_1, in both
 |---|---|---|
 | 0 | read otadata | copy 1: seq 1, state 2; copy 2: seq 2, state 0xffffffff (boots ota_1). Saved as `otadata_before.bin` |
 | 1 | `--apply recover` | boot log: "Loaded app from partition at offset 0x20000" (stock) |
-| 2 | `--apply install tools/patch/cc27` | read ota_0 485 s, stock SHA accepted, ota_1 written 28 s and verified, otadata written last. Boot log: "Loaded app from partition at offset 0x440000" (68a34f22) |
+| 2 | `--apply install tools/patch/cc27` (folder retired in bd80942; same bytes as git show 237f190:tools/patch/cc27) | read ota_0 485 s, stock SHA accepted, ota_1 written 28 s and verified, otadata written last. Boot log: "Loaded app from partition at offset 0x440000" (68a34f22) |
 
 | 3 | `--apply install tools/patch/release` | release image 67a516d1 (dead v21 code zeroed, source 237f190). Boot log: "Loaded app from partition at offset 0x440000" |
 | 4 | routes over USB | N3 and N4 sent over BLE; N5 and N2c refused with status 05 (unit full). R70 and Tour D3 removed, N5 written over USB (240 blocks, verified). Boot clean, no crash |
