@@ -68,6 +68,64 @@ export const nameKind=style=>style&NAME_KIND.water?1:style&NAME_KIND.green?2:sty
 // Order of the names of a block, the smaller first (40 names, MAP_BUDGET.labelBytes).
 const ORDER={route:0,water:1,landmark:2,green:3,street:4,supply:5,path:6};
 const STEP=10, CLEAR=20, REACH=300, TOUCH=5, ROOM=60;   // ROOM: room to the edge that is enough for a name
+// 1 Dec: the unit draws the route over the map, so a name or a symbol on the route line is hidden. The map turns with the
+// rider: keep out of a circle round the anchor. Stock level 15 = 2.99 m per px; the route line is 10 px (5 px each side
+// of its centre), a 2 px gap. A name: half its width and half its 14 px line; a symbol: its 13 px disc (radius 6.5 px).
+const PX_M=2.99, ROUTE_PX=5+2;
+export const SYMBOL_CLEAR=Math.ceil((6.5+ROUTE_PX)*PX_M);   // 41 m
+export const nameClear=name=>Math.max(CLEAR,Math.ceil((Math.hypot(nameWidth(name)/2,7)+ROUTE_PX)*PX_M));
+// Direction (unit vector) from the route line to the point x, y in metres, and its distance; on the line: to the right
+// of the route heading (the unit writes the name of a symbol to its right).
+function away(x,y,near,lim) {
+  const [d,h]=near(x,y,lim), gx=near(x+0.5,y,lim)[0]-near(x-0.5,y,lim)[0], gy=near(x,y+0.5,lim)[0]-near(x,y-0.5,lim)[0], g=Math.hypot(gx,gy);
+  return g<0.5 ? {d,u:[Math.sin(h),-Math.cos(h)]} : {d,u:[gx/g,gy/g]};
+}
+// The name of a symbol: the unit writes it to the right of the symbol (map.c text(): x + 10 to x + 10 + width, y - 7 to
+// y + 7). A rider at each RIDE m of the route (heading-up, as js/preview.js draw()): true when the route line (ROUTE_PX
+// px from its centre) meets that name in more than BESIDE_SHARE of the frames that show the symbol. route: [[x, y] in
+// metres, ...]; near: the route corridor. Simulation of 4 routes (tools/label_route_cover.mjs, 1 Dec): 0 drops too many names (home route 0.24
+// names beside a symbol per frame), 0.5 leaves 19 % of them covered; 0.25: 0.42 per frame, 1.2 % covered.
+const RIDE=25, BESIDE_SHARE=0.25;
+const segBox=(a,b,r)=>{   // segment a-b meets the rectangle r = [x0, y0, x1, y1] (Liang-Barsky clip)
+  let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];
+  for(const [p,q] of [[-dx,a[0]-r[0]],[dx,r[2]-a[0]],[-dy,a[1]-r[1]],[dy,r[3]-a[1]]]) {
+    if(!p){if(q<0)return false;continue;} const t=q/p; if(p<0){if(t>t1)return false;if(t>t0)t0=t;}else{if(t<t0)return false;if(t<t1)t1=t;}
+  }
+  return true;
+};
+export function besideCovered(m,name,route,near) {
+  const w=nameWidth(name), reach=(10+w+ROUTE_PX)*PX_M+30, view=700;
+  if(near(...m,reach)[0]>=reach)return false;   // no route point within reach (points 20 m apart; the 30 m margin)
+  const local=[];   // route segments that can reach the name
+  for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i];
+    if(Math.min(a[0],b[0])-reach<m[0] && Math.max(a[0],b[0])+reach>m[0] && Math.min(a[1],b[1])-reach<m[1] && Math.max(a[1],b[1])+reach>m[1])local.push([a,b]);}
+  if(!local.length)return false;
+  const box=[10-ROUTE_PX,-7-ROUTE_PX,10+w+ROUTE_PX,7+ROUTE_PX];
+  let along=0,shown=0,hit=0;
+  for(let i=1;i<route.length;i++) {
+    const a=route[i-1],b=route[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    for(let s=(RIDE-along%RIDE)%RIDE;s<L;s+=RIDE) {
+      const t=s/L,me=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+      if(Math.abs(me[0]-m[0])>view || Math.abs(me[1]-m[1])>view)continue;
+      // heading of the route at the rider (the segment); screen x = right of the heading, y = down (ahead is up)
+      const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L, scr=p=>[((p[0]-me[0])*uy-(p[1]-me[1])*ux)/PX_M,-((p[0]-me[0])*ux+(p[1]-me[1])*uy)/PX_M];
+      const c=scr(m);
+      if(c[0]<-125 || c[0]>125 || c[1]<-225 || c[1]>45)continue;   // the symbol is not on the 240 x 256 px screen (rider 218 px down)
+      shown++;
+      if(local.some(([p,q])=>{const P=scr(p),Q=scr(q);return segBox([P[0]-c[0],P[1]-c[1]],[Q[0]-c[0],Q[1]-c[1]],box);}))hit++;
+    }
+    along+=L;
+  }
+  return hit>BESIDE_SHARE*shown;
+}
+// A point m in metres moved straight away from the route until it is need m from it (at most 3 steps: another part of
+// the route can be on the other side). Returns m when it is clear.
+export function clearOfRoute(m,need,near) {
+  let [x,y]=m,a=away(x,y,near,need+1);
+  if(a.d>=need)return m;
+  for(let i=0;i<3 && a.d<need;i++) { x+=a.u[0]*(need-a.d+1); y+=a.u[1]*(need-a.d+1); a=away(x,y,near,need+1); }
+  return [x,y];
+}
 const GROUP={4:'water',5:'street',6:'street',7:'street',8:'path',10:'path'};   // class of a line -> the group that names it
 // Supermarkets (30 Nov). The brand of a shop name: the first brand of BRANDS that the name contains, else the whole name.
 // Without allShops the page keeps the discounters (DISCOUNT) only. Shops within 60 m of the first shop of a group become
@@ -95,7 +153,7 @@ export function mergeShops(landmarks,F,allShops=false,reach=60) {
 // a street, 20 m or more from each junction (a vertex that another line shares). A street needs a straight stretch (two
 // consecutive points); a water line, a path or a cycleway may bend. Also whether the line touches the route (5 m or less):
 // a line that the route uses or crosses.
-function namePosition(pts,M,junction,near,straight) {
+function namePosition(pts,M,junction,near,straight,clear) {
   const J=M.filter((m,i)=>junction(pts[i])), lengths=[0];
   for(let i=1;i<M.length;i++) lengths.push(lengths.at(-1)+Math.hypot(M[i][0]-M[i-1][0],M[i][1]-M[i-1][1]));
   const at=d=>{let i=1;while(i<M.length-1 && lengths[i]<d)i++;const t=(d-lengths[i-1])/(lengths[i]-lengths[i-1] || 1);
@@ -105,7 +163,7 @@ function namePosition(pts,M,junction,near,straight) {
   for(let d=0;d<=length+1e-9;d+=STEP) {
     const s=at(Math.min(d,length)),r=near(...s.m,REACH)[0],j=J.length?Math.min(...J.map(p=>Math.hypot(p[0]-s.m[0],p[1]-s.m[1]))):Infinity;
     if(r<=TOUCH)touch=true;
-    const ok=r>=CLEAR && r<=REACH && j>=CLEAR;
+    const ok=r>=clear && r<=REACH && j>=CLEAR;
     if(ok && start && (!straight || prev===s.i)) start.b=d; else start=ok?{a:d,b:d}:null;
     prev=ok?s.i:null;
     if(start && (!best || start.b-start.a>best.b-best.a)) best={...start};
@@ -130,13 +188,13 @@ function toEdge(x,y,rings,stop) {
 // The name position of an area (wood, park, lake): a point inside it (not in a hole) with CLEAR m or more to its edge,
 // within REACH of the route; with ROOM m of room, else the most room there is, then the nearest to the route. Grid of
 // 10 m (20 m for areas from 200 m) over the part of the area's box within REACH of rbox. null: the area has no such point.
-function areaPosition(rings,box,rbox,near) {
+function areaPosition(rings,box,rbox,near,clear) {
   const g=Math.min(box[2]-box[0],box[3]-box[1])<200?10:20, R=rbox || [box[0]-REACH,box[1]-REACH,box[2]+REACH,box[3]+REACH];
   const x0=Math.max(box[0],R[0]-REACH), y0=Math.max(box[1],R[1]-REACH), x1=Math.min(box[2],R[2]+REACH), y1=Math.min(box[3],R[3]+REACH);
   let best=null;
   for(let y=Math.ceil(y0/g)*g;y<y1;y+=g)for(let x=Math.ceil(x0/g)*g;x<x1;x+=g) {
     const d=near(x,y,REACH)[0];
-    if(d>REACH || !inRing(x,y,rings[0]) || rings.slice(1).some(h=>inRing(x,y,h)))continue;
+    if(d>REACH || d<clear || !inRing(x,y,rings[0]) || rings.slice(1).some(h=>inRing(x,y,h)))continue;
     const e=toEdge(x,y,rings,CLEAR);if(e<CLEAR)continue;
     const room=Math.min(e,ROOM);
     if(!best || room>best.room+1e-9 || Math.abs(room-best.room)<=1e-9 && d<best.d)best={x,y,d,room};
@@ -164,7 +222,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
       P=compare(a[0],b[0]) || compare(a[1],b[1]);
     }
     const pts=P>0?[...L.pts].reverse():L.pts, M=pts.map(p=>F.m(...p));
-    const {touch,length,pos}=namePosition(pts,M,junction,near,group==='street');
+    const {touch,length,pos}=namePosition(pts,M,junction,near,group==='street',nameClear(name));
     if(length<8 || !pos)continue;
     const id=`${name}:${cls}:${Math.round(pos.q[0]*1e7)},${Math.round(pos.q[1]*1e7)}`;
     const route=routeNames.has(L.name) || touch;
@@ -177,7 +235,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
     candidates.push({name,landmark:k,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
   for (const a of areas) {
-    const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near);
+    const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near,nameClear(name));
     if(!p)continue;
     const q=F.g(p.x,p.y);
     candidates.push({name,cls:a.cls,d:p.d,q,m:[p.x,p.y],id:`${name}:${a.cls}:${Math.round(q[0]*1e7)},${Math.round(q[1]*1e7)}`,len:0,priority:a.cls===3?ORDER.water:ORDER.green,kind:a.kind});

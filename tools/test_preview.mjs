@@ -7,7 +7,7 @@ import { dashSegments, scanlineSpans } from '../js/device_draw.js';
 const start = [51.22, 6.78];
 const at = (east, north) => [start[0] + north / 111320, start[1] + east / 70000];
 const route = { name: 'Preview test', pts: [0, 50, 100, 150, 200].map(n => [...at(0, n), 0]) };
-const road = { kind: 1, name: 'Teststrasse', pts: [at(70, -30), at(70, 240)] };
+const road = { kind: 1, name: 'Teststrasse', pts: [at(120, -30), at(120, 240)] };   // 120 m: clear of the route by the name's size (nameClear 91 m)
 const pond = [[at(-150, 20), at(-60, 20), at(-60, 160), at(-150, 160), at(-150, 20)]];
 const features = {
   water: [pond], green: [pond.map(ring => ring.map(([lat, lon]) => [lat, lon + 0.003]))],

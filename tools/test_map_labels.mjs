@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, mergeShops, shopBrand, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
+import {labelName, labelBox, placeLabels, prepareLabelCandidates, labelsForBlock, mergeShops, shopBrand, nameClear, NAME_KIND, NAME_COLOUR, nameKind} from '../js/map_labels.js';
 const F={m:(a,b)=>[a,b],g:(x,y)=>[x,y]};
 const line=(name,x,y,cls=6)=>({name,cls,pts:[[x,y],[x+300,y]]});
 const near=(x,y)=>[Math.abs(y),0];
@@ -71,15 +71,16 @@ test('a route street name comes before a landmark, and a landmark before a side 
   assert.deepEqual(c.find(x => x.name === 'Kirche').q, [600, 150]);
   assert.equal(c.find(x => x.name === 'Kirche').cls, 12);
 });
-test('a name is 20 m or more from the route line and from each junction', () => {
+test('a name is nameClear from the route line (its own size) and 20 m from each junction', () => {
   // A street crosses the route (y = 0) at x = 100 and meets another street at (100, 150).
   const roads = [at('Long', [[100, -200], [100, 0], [100, 150], [100, 300]]), at('Other', [[100, 150], [-200, 150]])];
   const c = prepareLabelCandidates(roads, F, near);
   const long = c.find(x => x.name === 'Long'), other = c.find(x => x.name === 'Other');
-  assert(Math.abs(long.q[1]) >= 20 && Math.hypot(long.q[0] - 100, long.q[1] - 150) >= 20, String(long.q));
-  assert.deepEqual(long.q, [100, -110]);                         // the middle of the longest straight stretch, -200..-20
+  assert(Math.abs(long.q[1]) >= nameClear('Long') && Math.hypot(long.q[0] - 100, long.q[1] - 150) >= 20, String(long.q));
+  assert.equal(nameClear('Long'), 68);
+  assert.deepEqual(long.q, [100, -135]);                         // the middle of the longest straight stretch, -200..-70 (10 m steps, nameClear 68 m)
   assert(Math.hypot(other.q[0] - 100, other.q[1] - 150) >= 20);
-  // A street that is within 20 m of the route over its whole length gets no position.
+  // A street that is within its nameClear of the route over its whole length gets no position.
   assert.equal(prepareLabelCandidates([at('Close', [[0, 10], [300, 10]])], F, near).length, 0);
 });
 test('a block with 14 candidates keeps 14 names and at most 384 B', () => {
@@ -183,7 +184,8 @@ test('a green area gets its name inside the area, away from the edge and out of 
   assert(x > 1000 && x < 1200 && y > 1000 && y < 1200, 'inside the outer ring');
   assert(!(x > 1080 && x < 1140 && y > 1080 && y < 1140), 'not in the hole');
   assert(Math.min(x - 1000, 1200 - x, y - 1000, 1200 - y) >= 20, 'at least 20 px of room to the edge');
-  assert.equal(c.d, Math.round(Math.hypot(x - 1100, y - 1100)), 'the distance is to the route');
+  assert(Math.abs(c.d - Math.hypot(x - 1100, y - 1100)) < 1, 'the distance is to the route');
+  assert(c.d >= nameClear('Stadtwald'), 'clear of the route line');
   // a pond of 30 m has no point with 20 m of room: no name
   assert.equal(prepareLabelCandidates([], F, centre, new Set(), { areas: [area('Teich', 3, NAME_KIND.water, ring(1085, 1085, 30, 30))], rbox: [1100, 1100, 1100, 1100] }).length, 0);
 });
@@ -192,7 +194,7 @@ test('a named water area comes before a green area and a named water line, all b
   const wood = area('Stadtwald', 2, NAME_KIND.green, ring(1500, 1500, 200, 200));
   const river = { name: 'Fluss', cls: 4, pts: [[0, 60], [150, 61], [300, 60]] };   // may bend
   const main = line('Hauptstr.', 40, 400, 5), side = line('Seestr.', 40, 180, 6), weg = { name: 'Wanderweg', cls: 8, pts: [[0, 900], [150, 940], [300, 900]] };
-  const c = prepareLabelCandidates([side, main, weg, river], F, () => [100, 0], new Set(), { areas: [lake, wood] });   // everything 100 m from the route
+  const c = prepareLabelCandidates([side, main, weg, river], F, () => [200, 0], new Set(), { areas: [lake, wood] });   // everything 200 m from the route
   assert.deepEqual(c.map(x => x.name), ['Stadtsee', 'Fluss', 'Stadtwald', 'Hauptstr.', 'Seestr.', 'Wanderweg']);   // water areas before water lines (class order)
   assert.equal(c[0].kind, NAME_KIND.water);
   assert.equal(c[1].kind, NAME_KIND.water);

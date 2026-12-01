@@ -3,7 +3,7 @@
 import { fu, fs, fb, u32le, sc, Bytes } from './pb.js';
 import { hav, frame, lineLen } from './geo.js';
 import { prepareDisplayLines, clipDisplayLine, chainRuns } from './map_geometry.js';
-import { labelName, prepareLabelCandidates, labelsForBlock, mergeShops, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
+import { labelName, landmarkName, prepareLabelCandidates, labelsForBlock, mergeShops, clearOfRoute, nameClear, besideCovered, SYMBOL_CLEAR, POI_TYPE, LANDMARK_TEXT, NAME_KIND } from './map_labels.js';
 import { canonicalEntries } from './map_order.js';
 import {estimateBlock,budgetFailures,transitionPeak,MAP_BUDGET,TRANSITION_BUDGET,BUDGET_VERSION} from './map_budget.js';
 import { encodeBlockD, entryOf } from './map_codec.js';
@@ -242,6 +242,15 @@ export function buildStyledSection(sections, data, F) {
     areas: (data.areas || []).map(a => toM(a, S.BUILT)), green: (data.green || []).map(a => toM(a, S.GREEN, NAME_KIND.green)), water: (data.water || []).map(a => toM(a, S.WATER, NAME_KIND.water)) };
   const all = sections.flat();
   const routeCor = new Corridor(all, F);
+  // 1 Dec: a symbol or a landmark name within reach of the route line moves off it (the unit draws the route on top), on
+  // its own side of the route; a symbol keeps SYMBOL_CLEAR, a name its nameClear. A symbol keeps its name only when the
+  // route line does not cross the name in any frame on the route (besideCovered); else the symbol only.
+  const rnear = (...q) => routeCor.near(...q), routeM = all.map(p => F.m(p[0], p[1]));
+  D.landmarks = D.landmarks.map(p => {
+    const m = F.m(...p.q), sym = POI_TYPE[p.type], c = clearOfRoute(m, sym ? SYMBOL_CLEAR : nameClear(landmarkName(p.type, p.name)), rnear);
+    const name = sym && labelName(p.name) && labelName(p.name) !== LANDMARK_TEXT[p.type] ? labelName(p.name) : '';
+    const drop = name && besideCovered(c, name, routeM, rnear);
+    return c === m && !drop ? p : { ...p, q: F.g(...c), ...(drop ? { name: '' } : {}) }; });
   // Names: the lines of the map, rivers and canals with a name (water lines), the POIs, and the named green and water areas.
   const namedLines = [...D.lines.map(L => ({...L, cls: lineClass(L)})), ...(data.wlines || []).filter(w => w.name).map(w => ({ name: w.name, cls: S.WLINE, pts: w }))];
   const namedAreas = [...D.green, ...D.water].filter(a => a.name);
