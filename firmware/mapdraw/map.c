@@ -409,8 +409,8 @@ static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, c
 static int far_map(proj_cb_t cb, uint32_t *ms) { (void)cb; ms[0] = 0; return -1; }
 #else
 int wb_far(int (*anchor)(void *, const int32_t *, pt_t *), void *actx, uint32_t ms[11]);
-// ll: E7; probe takes the map unit (2^31 = 180 degrees): x 2^31 / 1.8e9 = 1.1930465 = 5,004,011 / 2^22.
-static int32_t far_mu(int32_t e7) { return (int32_t)(((int64_t)e7 * 5004011) >> 22); }
+// ll: E7; probe takes the map unit (2^31 = 180 degrees): x 2^31 / 1.8e9 = 1.1930465 = 5,004,000 / 2^22 (5,003,999.6 rounded; 5,004,011 before 1 Dec put the far map about 8 m north).
+static int32_t far_mu(int32_t e7) { return (int32_t)(((int64_t)e7 * 5004000) >> 22); }
 static int far_anchor(void *ctx, const int32_t *ll, pt_t *s) { return probe((proj_cb_t)ctx, far_mu(ll[0]), far_mu(ll[1]), &s->x, &s->y); }
 static int far_map(proj_cb_t cb, uint32_t *ms) { return wb_far(far_anchor, (void *)cb, ms); }
 #endif

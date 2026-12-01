@@ -288,7 +288,7 @@ static void read_input(void) {
 static int file_read(void *ctx, uint32_t off, void *dst, uint32_t n) { FILE *f = ctx; return fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, n, f) == n; }
 static uint32_t zero_clock(void) { return 0; }
 static int far_anchor(void *ctx, const int32_t *ll, pt_t *s) {   /* map.c far_anchor: the probe path of cc_line */
-  line_dsc_t *d = FW_LINE_DSC; float b[2]; int ok; int32_t mu[2] = { (int32_t)(((int64_t)ll[0] * 5004011) >> 22), (int32_t)(((int64_t)ll[1] * 5004011) >> 22) };
+  line_dsc_t *d = FW_LINE_DSC; float b[2]; int ok; int32_t mu[2] = { (int32_t)(((int64_t)ll[0] * 5004000) >> 22), (int32_t)(((int64_t)ll[1] * 5004000) >> 22) };
   (void)ctx;
   b[0] = (float)mu[0] * (float)(180.0 / 2147483648.0); b[1] = (float)mu[1] * (float)(180.0 / 2147483648.0);
   d->dash_width = (int16_t)(OP_PATCH | OP_ANCHOR); d->dash_gap = 0; stock_proj(b, 1);
