@@ -89,7 +89,7 @@ function checkCover(answer, bbox, reach) {
 // answer of the large street request (the tree reads no turn rule; the block rule reads only the access tags). Throws when
 // the cells are not complete: a missing cell or a node cell older than version 4 (no access nodes, no steps).
 export function cellAnswer(cells) {
-  if (!cells?.complete) throw new Error(cells?.missingCells ? `${cells.missingCells} Kartenzellen fehlen` : `${cells?.oldNodeCells ?? '?'} Knotenzellen ohne Zugangsdaten (einmal mit Internet laden)`);
+  if (!cells?.complete) throw new Error(cells?.missingCells ? `${cells.missingCells} map cells missing` : `${cells?.oldNodeCells ?? '?'} node cells without access data (load once with internet)`);
   const nodes = new Map(), elements = [];
   for (const w of cells.ways) {
     w.nodes.forEach((id, i) => { if (!nodes.has(id)) nodes.set(id, w.pts[i]); });
@@ -110,7 +110,7 @@ const cellRegion = (route, reach) => {
 export async function loadWaybackSnapshot(route, reach, cells) {
   const {bbox, boxes, query} = cellRegion(route, reach), querySha256 = hex(await sha256(new TextEncoder().encode(query)));
   const need = {line1k: 1000, line2k: 2000, line3k: 3000}[reach] + MARGIN_M;   // the cells must reach the box of the reach
-  if (!(cells?.meters >= need)) throw new Error(`Kartenzellen reichen ${cells?.meters ?? 0} m, nötig ${need} m`);
+  if (!(cells?.meters >= need)) throw new Error(`map cells reach ${cells?.meters ?? 0} m, need ${need} m`);
   const snapshot = captureRoutingSnapshot(cellAnswer(cells), {bbox, boxes, querySha256, fromCells: true});
   if (snapshot.integrity !== 'pass') throw new Error('street data is not complete: ' + (snapshot.issues[0]?.code ?? 'unknown'));
   return snapshot;

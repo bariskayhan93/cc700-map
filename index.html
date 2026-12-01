@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -73,13 +73,13 @@
 <main>
   <h1>CC700 Map</h1>
   <section>
-    <p class="warning">Nur für den CC700 mit dem cc27-Patch auf Firmware V1.415.</p>
-    <label class="btn">GPX wählen<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
-    <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Fortschritt der Kartenerstellung"></progress>
-    <div id="sum" class="mut" role="status">Aus einem GPX wird eine CC700-Route mit Abbiegehinweisen, Straßennamen und Karte.</div>
+    <p class="warning">Only for the CC700 with the cc27 patch on firmware V1.415.</p>
+    <label class="btn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
+    <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Map build progress"></progress>
+    <div id="sum" class="mut" role="status">Turns a GPX into a CC700 route with turn instructions, street names and a map.</div>
     <div id="out" hidden>
-      <h2 id="previewTitle">Kartenvorschau</h2>
-      <p id="previewNote" class="mut">240 × 256 Pixel, Gerätefarben. Schrift, Linienrasterung und GPS-Verhalten sind angenähert.</p>
+      <h2 id="previewTitle">Map preview</h2>
+      <p id="previewNote" class="mut">240 × 256 pixels, device colours. Font, line drawing and GPS behaviour are approximate.</p>
       <div class="device-screen">
         <div class="device-viewport">
           <div class="device-map">
@@ -103,46 +103,46 @@
         </div>
       </div>
       <div class="playback">
-        <button id="play" type="button" aria-controls="cv pos">Abspielen</button>
-        <select id="playRate" aria-label="Wiedergabetempo">
+        <button id="play" type="button" aria-controls="cv pos">Play</button>
+        <select id="playRate" aria-label="Playback speed">
           <option value="1">1×</option>
           <option value="4" selected>4×</option>
           <option value="8">8×</option>
         </select>
         <span id="playDistance"></span>
       </div>
-      <input id="pos" type="range" step="any" min="0" max="1" value="0" aria-label="Position entlang der Route">
-      <details><summary id="turnsN">Abbiegungen</summary><ol id="turns"></ol></details>
+      <input id="pos" type="range" step="any" min="0" max="1" value="0" aria-label="Position along the route">
+      <details><summary id="turnsN">Turns</summary><ol id="turns"></ol></details>
     </div>
     <details>
-      <summary>Einstellungen</summary>
-      <label>Tempo km/h <input id="speed" type="number" value="18" min="8" max="45"></label>
-      <fieldset><legend>Kartenebenen</legend>
-        <label><input id="names" type="checkbox"> Namen (Straßen, Gewässer, Parks, POI)</label>
-        <label><input id="allShops" type="checkbox"> Alle Supermärkte (sonst nur Discounter)</label>
-        <label><input id="signals" type="checkbox"> Ampeln</label>
-        <label><input id="stops" type="checkbox"> Straßenbahn-Haltestellen</label>
-        <label><input id="trams" type="checkbox"> Straßenbahnlinien</label>
-        <label><input id="rough" type="checkbox"> Unbefestigte Wege markieren</label>
-        <label><input id="paths" type="checkbox"> Fußwege und Pfade</label>
-        <label><input id="details" type="checkbox"> Parkwege und Radwege neben Straßen</label>
-        <label><input id="lanes" type="checkbox"> Getrennte Fahrbahnen (Straßenbahn in der Mitte)</label>
-        <label><input id="wayback" type="checkbox"> Rückweg-Linie und Fernkarte</label>
-        <label>Rückweg-Reichweite <select id="waybackReach"><option value="line1k">1 km</option><option value="line2k">2 km</option><option value="line3k" selected>3 km</option></select></label>
-        <label><input id="ownLines" type="checkbox"> Eigene Linien (aus: Linien der Original-Firmware)</label>
-        <label><input id="testText" type="checkbox"> Testtext oben links</label>
-        <label><input id="elevation" type="checkbox"> Höhenprofil des nächsten Kilometers, Ecke unten rechts auf der Route</label>
+      <summary>Settings</summary>
+      <label>Speed km/h <input id="speed" type="number" value="18" min="8" max="45"></label>
+      <fieldset><legend>Map layers</legend>
+        <label><input id="names" type="checkbox"> Names (streets, water, parks, POIs)</label>
+        <label><input id="allShops" type="checkbox"> All supermarkets (else discounters only)</label>
+        <label><input id="signals" type="checkbox"> Traffic signals</label>
+        <label><input id="stops" type="checkbox"> Tram stops</label>
+        <label><input id="trams" type="checkbox"> Tram lines</label>
+        <label><input id="rough" type="checkbox"> Mark unpaved tracks</label>
+        <label><input id="paths" type="checkbox"> Footways and paths</label>
+        <label><input id="details" type="checkbox"> Park paths and cycleways beside roads</label>
+        <label><input id="lanes" type="checkbox"> Separate carriageways (tram in the middle)</label>
+        <label><input id="wayback" type="checkbox"> Way-back line and far map</label>
+        <label>Way-back reach <select id="waybackReach"><option value="line1k">1 km</option><option value="line2k">2 km</option><option value="line3k" selected>3 km</option></select></label>
+        <label><input id="ownLines" type="checkbox"> Own lines (off: lines of the original firmware)</label>
+        <label><input id="testText" type="checkbox"> Test text top left</label>
+        <label><input id="elevation" type="checkbox"> Elevation of the next kilometre, bottom right corner on the route</label>
       </fieldset>
-      <div class="mut">Straßendaten kommen beim Erstellen aus OpenStreetMap (Overpass-Server). Abgefragt werden nur grobe Kacheln von ca. 5 km um die Route; das Ergebnis bleibt auf dem Handy.</div>
+      <div class="mut">Street data comes from OpenStreetMap (Overpass servers) during the build. Only coarse tiles of about 5 km around the route are requested; the result stays on the phone.</div>
     </details>
   </section>
   <section>
-    <button id="sendBtn" disabled>An CC700 senden</button>
+    <button id="sendBtn" disabled>Send to CC700</button>
     <progress id="sendProg" max="1" value="0" hidden></progress>
-    <div id="dev" class="mut">Vorher OnelapFit schließen und die Navigation auf dem CC700 beenden. Die Route kommt als neue Route auf das Gerät.</div>
+    <div id="dev" class="mut">Close OnelapFit and stop navigation on the CC700 first. The route arrives as a new route on the unit.</div>
   </section>
   <pre id="log" hidden></pre>
-  <p class="mut">Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> (ODbL). Inoffizielles Projekt, nicht verbunden mit Magene/GEOID. Nutzung auf eigene Gefahr. <a href="https://github.com/bariskayhan93/cc700-map">Quellcode</a></p>
+  <p class="mut">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Unofficial project, not affiliated with Magene/GEOID. Use at your own risk. <a href="https://github.com/bariskayhan93/cc700-map">Source code</a></p>
 </main>
 <script type="module" src="js/app.js"></script>
 </body>

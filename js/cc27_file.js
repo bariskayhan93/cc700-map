@@ -23,35 +23,35 @@ export function cc27Flags({ownLines = true, testText = true} = {}) {
 export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, farRouteFile = null, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
-  const make = (s, base = routeFile) => s.length ? embedSections(base, s) : base, over = `Datei über ${fileLimit.toLocaleString('de-DE')} B`;
+  const make = (s, base = routeFile) => s.length ? embedSections(base, s) : base, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
   for (let r = wayback ? reach : null; r;) {
     let w;
-    onStatus?.(0, 'Rückweg-Daten aus den Kartenzellen');   // 30 Nov: the page shows each phase
+    onStatus?.(0, 'Way-back data from the map cells');   // 30 Nov: the page shows each phase
     try { w = await addWayback(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
     // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: the far source comes from the map cells (cellFar, js/osm.js)
-    const src = cells.far ?? null; let farReason = src ? null : 'keine Fernkarten-Daten', hoWayback = null;
+    const src = cells.far ?? null; let farReason = src ? null : 'no far map data', hoWayback = null;
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down
     const farAt = m => { try { return src ? farSection(w, src, undefined, m) : null; } catch (err) { farReason = err.message; return null; } };
     const reachM = {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach], tries = [reachM, ...(reachM > 2000 ? [2000] : []), 0];
     for (const fm of tries) {
       const far = fm ? farAt(fm) : null;
-      if (fm && !far) { farReason ??= 'keine Fernkarten-Zelle'; continue; }
+      if (fm && !far) { farReason ??= 'no far map cell'; continue; }
       const base = far && farRouteFile ? farRouteFile : routeFile;
       const wb = base === routeFile ? w.wayback : (hoWayback ??= await waybackForRoute(w, farRouteFile));
       const sections = [{type: SECTION.WAYBACK, bytes: wb}, ...(far ? [{type: SECTION.FAR, bytes: far.bytes}] : []), ...tail];
       const file = make(sections, base);
       if (file.length > fileLimit) continue;
       Object.assign(report, {waybackBytes: wb.length, farBytes: far ? far.bytes.length : 0, farReachM: far ? fm : 0, reach: w.reach, stats: w.stats, handover: !!(far && farRouteFile), ...(far ? {farCells: far.cells, farRemovedLines: far.removedLines, farRemovedAreas: far.removedAreas} : {})});
-      if (!far) report.farReason = src && farReason !== 'keine Fernkarten-Zelle' && !farReason ? over : farReason ?? over;
+      if (!far) report.farReason = src && farReason !== 'no far map cell' && !farReason ? over : farReason ?? over;
       delete report.waybackError;
       return {file, sections: sections.map(s => s.type), report};
     }
-    report.waybackError = `${over} mit ${w.reach}`;
+    report.waybackError = `${over} with ${w.reach}`;
     const i = REACH_CHAIN.indexOf(w.reach);
     r = i < 0 ? null : REACH_CHAIN[i + 1];
   }
   report.handover = false;
   const file = make(tail);
-  if (file.length > fileLimit) throw new Error('Datei mit Rückweg-Daten zu groß');
+  if (file.length > fileLimit) throw new Error('file with way-back data too large');
   return {file, sections: tail.map(s => s.type), report};
 }

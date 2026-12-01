@@ -15,7 +15,7 @@ for(const [label,cell] of [['fresh',empty()],['stale',{...empty(),t:0,v:1}]]){
  assert.equal(requests,0);console.log('PASS offline '+label+' cached cells retained');
 }
 requests=0;
-await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}}),/Kartendaten nicht geladen/);
+await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}}),/Map data not loaded/);
 assert(requests>0);console.log('PASS missing mandatory cell rejects when fetch fails');
 requests=0;
 await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:empty(),put:async()=>{throw Error('unexpected write')}});
@@ -52,7 +52,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /if \(c\.report\.handover\) \{ model = ho\.model; r = ho; \}/, 'WP 6: the handover route only with a far map');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
   assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
-  assert.match(app, /ohne Fernkarte: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
+  assert.match(app, /no far map: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page builds for cc27 only, way-back on by default');
 }
@@ -96,7 +96,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const flat = await cc27Sections(plain, {cells: {complete: false, missingCells: 2}, reach: 'line2k'});
   assert.deepEqual(flat.sections, [3]);   // no way-back without the cells, but the chart section stays
   assert.notEqual(flat.file.length, plain.length);
-  assert.match(flat.report.waybackError, /Kartenzellen/);
+  assert.match(flat.report.waybackError, /map cells/);
   // WP 6: the handover route file (no detail fills, near part only) goes in only together with a far map
   // its own id: without streets the handover map equals the plain map, and the header time alone (1 s) does not tell them
   // apart (30 Nov: the retired Overpass loop waited 5 s offline, which hid this)
@@ -137,19 +137,19 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert(noGreySize < full.file.length && plain.length < noGreySize);
   const noGrey = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize, elevation: false});
   assert.deepEqual([noGrey.sections, noGrey.report.reach], [[1], 'line3k']);
-  assert.match(noGrey.report.farReason, /Datei über/);
+  assert.match(noGrey.report.farReason, /file over/);
   const smaller = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize - 1, elevation: false});
   assert(smaller.file.length <= noGreySize - 1, JSON.stringify(smaller.sections));
   assert(smaller.sections[0] !== 1 || ['line2k', 'line1k'].includes(smaller.report.reach), smaller.report.reach);
   const onlyNative = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: plain.length, elevation: false});
   assert.deepEqual(onlyNative.sections, []);
-  assert.match(onlyNative.report.waybackError, /Datei über/);
-  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: plain.length - 1, elevation: false}), /zu groß/);
+  assert.match(onlyNative.report.waybackError, /file over/);
+  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: plain.length - 1, elevation: false}), /too large/);
   const {elevationSection} = await import('../js/elevation_section.js');   // cc29: the chart section is the floor
   const elevFloor = embedSections(plain, [{type: 3, bytes: elevationSection(plain)}]).length;
   const withElev = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor});
   assert.deepEqual(withElev.sections, [3]);
-  assert.match(withElev.report.waybackError, /Datei über/);
-  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor - 1}), /zu groß/);
+  assert.match(withElev.report.waybackError, /file over/);
+  await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor - 1}), /too large/);
   console.log('PASS at the file guard the far map goes first, then the reach steps down before the plain-route fallback');
 }

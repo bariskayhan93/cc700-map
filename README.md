@@ -48,11 +48,11 @@ forest tracks with the climb chart.*
 ## Start in five steps
 
 1. Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.
-2. Under **Einstellungen** (settings), pick the map layers and the **Rückweg** (way-back) reach: 1, 2 or 3 km.
-3. Select a GPX file, or share it to the page from another app. The page makes the route at once.
-4. **Abspielen** (play) shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.
-5. Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push **An CC700 senden**
-   (send). The route menu of the CC700 shows the GPX name. The unit lists 5 routes.
+2. Under **Settings**, pick the map layers and the **Way-back reach**: 1, 2 or 3 km.
+3. Push **Choose GPX**, or share a GPX file to the page from another app. The page makes the route at once.
+4. **Play** shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.
+5. Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push **Send to CC700**.
+   The route menu of the CC700 shows the GPX name. The unit lists 5 routes.
 
 The unit draws what the file holds. After a page update, make the route again to get the new map parts.
 

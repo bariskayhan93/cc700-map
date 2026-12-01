@@ -35,10 +35,10 @@ async function send(query, {fetchImpl, timeoutMs, onWait, sleep}) {
       if ((status !== 429 && !busy) || waited) break;
       waited = true;
       const ms = busy ? BUSY_WAIT_MS : SLOT_WAIT_MS;
-      onWait?.(`Server ${HOST(url)} ${busy ? 'Fehler ' + status : 'ausgelastet'}, warte ${ms / 1000} s …`);
+      onWait?.(`Server ${HOST(url)} ${busy ? 'error ' + status : 'busy'}, waiting ${ms / 1000} s …`);
       await sleep(ms);
     }
-    if (k + 1 < SERVERS.length) onWait?.(`Server ${HOST(url)}: ${err.message}; nächster Server …`);
+    if (k + 1 < SERVERS.length) onWait?.(`Server ${HOST(url)}: ${err.message}; next server …`);
   }
   throw err;
 }

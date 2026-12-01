@@ -29,7 +29,7 @@ const COURSE = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 let built, dev, gpxFile;
 let building = false, sending = false, needsBuild = false;
 let playbackFrame = null, playbackTime = null, playbackDistance = 0;
-const km = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const km = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const deviceKm = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const decimal = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 $('log').hidden = !DEBUG;
@@ -87,15 +87,15 @@ async function build() {
   try {
     const gpx = parseGPX(await file.text(), file.name);
     if (needsBuild) return;
-    if (gpx.pts.length < 2) throw new Error('GPX ohne Trackpunkte');
+    if (gpx.pts.length < 2) throw new Error('GPX has no track points');
     // way-back from the map cells (30 Nov): the cells out to the reach + 200 m, no separate street request
     const wbMeters = $('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] + 200 : 0;
     const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, waybackCells, timing: osmTiming } =
-      await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) progress(60 * i / n, `Kartendaten ${i + 1}/${n}`); }, undefined,
+      await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) progress(60 * i / n, `Map data ${i + 1}/${n}`); }, undefined,
         {coverageMeters: 1000, waybackMeters: wbMeters, onWait: busy});
     if (needsBuild) return;
     const tOsm = performance.now();
-    progress(60, 'Route wird berechnet');
+    progress(60, 'Building the route');
     await new Promise(resolve => setTimeout(resolve, 30));
     if (needsBuild) return;
 
@@ -109,17 +109,17 @@ async function build() {
     });
     let r = buildRoute(gpx, lines, routeOpt({}));
     let model = readFile(r.file), check = verify(r, model);
-    if (check) throw new Error('Prüfung fehlgeschlagen: ' + check);
+    if (check) throw new Error('Check failed: ' + check);
     const tPlain = performance.now();
     // WP 6: the handover route (detail map near the route only, the far map owns areas and the transition); used only
     // when the file gets a far map
     let ho = null;
     if ($('wayback').checked) {
-      progress(75, 'Übergabe-Karte wird berechnet');
+      progress(75, 'Building the handover map');
       await new Promise(resolve => setTimeout(resolve, 0));
       ho = buildRoute(gpx, lines, routeOpt({ handover: true }));
       const hoModel = readFile(ho.file), hoCheck = verify(ho, hoModel);
-      if (hoCheck) throw new Error('Prüfung fehlgeschlagen (Übergabe): ' + hoCheck);
+      if (hoCheck) throw new Error('Check failed (handover): ' + hoCheck);
       ho.model = hoModel;
     }
     const tRoute = performance.now();
@@ -127,7 +127,7 @@ async function build() {
     // verified one. Any failure keeps the plain route file.
     let wayback = '';
     if ($('wayback').checked || sw.elevation) {
-      progress(80, 'Rückweg-Daten aus den Kartenzellen');
+      progress(80, 'Way-back data from the map cells');
       try {
         const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
           cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
@@ -136,31 +136,31 @@ async function build() {
         r.file = c.file;
         if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
         const km = c.report.reach ? (/(\d)k$/.exec(c.report.reach) || [0, '?'])[1] + ' km' : '';
-        wayback = (c.report.waybackBytes ? ` · Rückweg-Daten ${((c.report.waybackBytes + (c.report.greyBytes ?? 0)) / 1024).toFixed(0)} KB (${km})` : '') +
-          (c.report.elevationBytes ? ' · Höhenprofil' : '') +
-          (c.report.farReason ? ' · ohne Fernkarte: ' + c.report.farReason : '') +
-          (c.report.waybackError ? ' · ohne Rückweg-Daten: ' + c.report.waybackError : '');
+        wayback = (c.report.waybackBytes ? ` · way-back data ${((c.report.waybackBytes + (c.report.greyBytes ?? 0)) / 1024).toFixed(0)} KB (${km})` : '') +
+          (c.report.elevationBytes ? ' · elevation' : '') +
+          (c.report.farReason ? ' · no far map: ' + c.report.farReason : '') +
+          (c.report.waybackError ? ' · no way-back data: ' + c.report.waybackError : '');
         log(JSON.stringify({cc27: c.report}));
       } catch (e) {
         if (needsBuild) return;
-        wayback = ' · ohne Rückweg-Daten: ' + e.message;
+        wayback = ' · no way-back data: ' + e.message;
         log(e.stack || e.message);
       }
     }
     built = { ...r, model, speedKmh, name: `route_${id}.bin` };
-    const s = t => ((t) / 1000).toFixed(1).replace('.', ',');
-    const tEnd = performance.now(), timing = ` · Zeit ${s(tEnd - t0)} s (Karte laden ${s(tOsm - t0)}, Route ${s(tRoute - tOsm)}, Prüfung und Rückweg ${s(tEnd - tRoute)})`;
+    const s = t => ((t) / 1000).toFixed(1);
+    const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), plain: Math.round(tPlain - tOsm), handover: Math.round(tRoute - tPlain), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), serverMs: Math.round(osmTiming.serverMs), cacheMs: Math.round(osmTiming.cacheMs)}}));
     say('sum', `${gpx.name} → CC700 Route ${id} · ${(r.distance / 1000).toFixed(1)} km · ${(r.file.length / 1024).toFixed(0)} KB` +
       wayback + timing +
-      (lines.length ? '' : ' · keine Straßendaten: ohne Karte und Straßennamen') +
-      ` · erweitertes Kartenumfeld in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} Blöcken` +
-      (r.mapStat.reducedContextBlocks ? ` · dichter Bereich: fernes Umfeld in ${r.mapStat.reducedContextBlocks} Blöcken begrenzt (mind. 300 m)` : '') +
-      (coverage.missingCells ? ' · äußere Kartendaten teilweise nicht verfügbar' : '') +
-      (r.navigationEvidence.warnings.includes('sparse-unmatched-route') ? ' · Warnung: grober GPX-Verlauf weicht von Straßendaten ab; Abbiegehinweise können fehlen. GPX mit mehr Originalpunkten verwenden.' : ''));
+      (lines.length ? '' : ' · no street data: no map and no street names') +
+      ` · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
+      (r.mapStat.reducedContextBlocks ? ` · dense area: far context limited in ${r.mapStat.reducedContextBlocks} blocks (at least 300 m)` : '') +
+      (coverage.missingCells ? ' · outer map data partly not available' : '') +
+      (r.navigationEvidence.warnings.includes('sparse-unmatched-route') ? ' · warning: the coarse GPX track does not follow the street data; turn instructions can be missing. Use a GPX with more original points.' : ''));
     log(JSON.stringify({navigationEvidence:r.navigationEvidence}));
     log(JSON.stringify(r.mapStat));
-    say('turnsN', `Abbiegungen (${r.sections.length})`);
+    say('turnsN', `Turns (${r.sections.length})`);
     $('turns').replaceChildren(...r.sections.map(s => { const li = document.createElement('li'); li.textContent = `${s.type === 2 ? '🏁' : ARROW[s.dir]} ${s.text}`; return li; }));   // OSM names as text, never HTML
     const position = +$('pos').value;
     $('pos').max = r.distance;
@@ -179,12 +179,12 @@ async function build() {
   }
 }
 function verify(r, model) {
-  if (model.secs.length !== r.sections.length) return 'Abschnitte';
+  if (model.secs.length !== r.sections.length) return 'sections';
   const base=new DataView(r.file.buffer,r.file.byteOffset,r.file.byteLength).getUint32(0x5c,true);
   const costs=auditMapSection(r.file.subarray(base));
-  if(costs.some(c=>budgetFailures(c).length)||transitionPeak(costs)>TRANSITION_BUDGET) return 'Kartenblock zu komplex';
-  if (r.file.length > 4_000_000) return 'Datei zu groß';
-  if (model.blocks.length !== r.sections.length) return 'Kartenindex';
+  if(costs.some(c=>budgetFailures(c).length)||transitionPeak(costs)>TRANSITION_BUDGET) return 'map block too complex';
+  if (r.file.length > 4_000_000) return 'file too large';
+  if (model.blocks.length !== r.sections.length) return 'map index';
   return null;
 }
 
@@ -217,8 +217,8 @@ function stopPlayback() {
   if (playbackFrame === null) return;
   cancelAnimationFrame(playbackFrame);
   playbackFrame = playbackTime = null;
-  say('play', 'Abspielen');
-  say('rideSpeed', '0,0');
+  say('play', 'Play');
+  say('rideSpeed', '0.0');
 }
 
 function playbackTick(time) {
@@ -265,29 +265,29 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
   const { name, file } = built;
   sending = true; upd();
   try {
-    if (!dev?.dev?.gatt.connected) { say('dev', 'verbinde …'); dev = new CC700(log); await dev.connect(); }
+    if (!dev?.dev?.gatt.connected) { say('dev', 'connecting …'); dev = new CC700(log); await dev.connect(); }
     const checked = await checkWayback(file);   // owner ruling (18 Nov): a mismatched way-back trailer is not sent
-    const note = checked.status === 'dropped' ? ' Rückweg-Daten passten nicht zur Routendatei: ohne Rückweg-Daten gesendet.' : '';
+    const note = checked.status === 'dropped' ? ' The way-back data did not match the route file: sent without way-back data.' : '';
     const sent = checked.file, kb = (sent.length / 1024).toFixed(0);
     // The CC700 reports no free storage over BLE (not found in the protocol). The unit keeps a route only after its CRC
     // check, so a full storage shows as a failed send or a missing route: then the rider gets the reason and the fix.
     const before = await dev.routeList();
-    const full = `Möglicher Grund: Speicher des CC700 voll (Route ${kb} KB, ${before.length} Routen auf dem Gerät). Alte Routen am CC700 löschen und erneut senden.`;
+    const full = `Possible cause: the CC700 storage is full (route ${kb} KB, ${before.length} routes on the unit). Delete old routes on the CC700 and send again.`;
     say('dev', `sende ${kb} KB …`); $('sendProg').hidden = false;
     const t0 = performance.now();
     try {
       await dev.sendFile(name, sent, new DataView(sent.buffer, sent.byteOffset, sent.byteLength).getUint32(0, true), (i, n) => { $('sendProg').max = n; $('sendProg').value = i; });
     } catch (e) {
       log(e.stack || e.message);
-      say('dev', `Route nicht gespeichert (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Verbindung getrennt: CC700 nah ans Handy halten und erneut senden.'));
+      say('dev', `Route not saved (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Connection lost: hold the CC700 near the phone and send again.'));
       return;
     }
-    const sec = (performance.now() - t0) / 1000, rate = ` (${kb} KB in ${sec.toFixed(0)} s, ${(sent.length / 1024 / sec).toFixed(1).replace('.', ',')} KB/s)`;
+    const sec = (performance.now() - t0) / 1000, rate = ` (${kb} KB in ${sec.toFixed(0)} s, ${(sent.length / 1024 / sec).toFixed(1)} KB/s)`;
     log(JSON.stringify({send: {bytes: sent.length, ms: Math.round(sec * 1000)}}));
     const list = await dev.routeList();
-    say('dev', list.includes(name) ? `Gesendet als neue Route ${name}${rate}. ${list.length} Routen auf dem Gerät.${note}`
-      : `Route nicht in der Routenliste des CC700: ${name}. ${full}`);
-  } catch (e) { say('dev', 'Fehler: ' + e.message); log(e.stack || e.message); } finally {
+    say('dev', list.includes(name) ? `Sent as new route ${name}${rate}. ${list.length} routes on the unit.${note}`
+      : `Route not in the route list of the CC700: ${name}. ${full}`);
+  } catch (e) { say('dev', 'Error: ' + e.message); log(e.stack || e.message); } finally {
     $('sendProg').hidden = true;
     sending = false;
     if (needsBuild) void build();

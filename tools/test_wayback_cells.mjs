@@ -22,11 +22,11 @@ test('cells give the same way-back bytes as the large street request (N2, 3 km)'
   const got = waybackFromSnapshot(await loadWaybackSnapshot(route, 'line3k', cells), route, id, {routeBytes: rb, reach: 'line3k'}).bytes;
   assert.equal(got.length, want.length);
   assert.equal(sha(got), sha(want));
-  await assert.rejects(loadWaybackSnapshot(route, 'line3k', {...cells, meters: 1000}), /reichen 1000 m, nötig 3200 m/);
+  await assert.rejects(loadWaybackSnapshot(route, 'line3k', {...cells, meters: 1000}), /reach 1000 m, need 3200 m/);
 });
 test('incomplete cells are refused with the reason', () => {
-  assert.throws(() => cellAnswer({complete: false, missingCells: 2}), /2 Kartenzellen fehlen/);
-  assert.throws(() => cellAnswer({complete: false, missingCells: 0, oldNodeCells: 3}), /3 Knotenzellen ohne Zugangsdaten/);
+  assert.throws(() => cellAnswer({complete: false, missingCells: 2}), /2 map cells missing/);
+  assert.throws(() => cellAnswer({complete: false, missingCells: 0, oldNodeCells: 3}), /3 node cells without access data/);
   const a = cellAnswer({complete: true, ways: [{id: 1, nodes: [10, 11], pts: [[51, 7], [51.001, 7]], tags: {highway: 'residential'}}], access: new Map([[11, {barrier: 'gate'}]]), t: Date.parse('2026-11-30T10:00:00Z')});
   assert.deepEqual(a.elements.map(e => e.type + e.id + (e.tags?.barrier ?? '')), ['way1', 'node10', 'node11gate']);
   assert.equal(a.osm3s.timestamp_osm_base, '2026-11-30T10:00:00Z');

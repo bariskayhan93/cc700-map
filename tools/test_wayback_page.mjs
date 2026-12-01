@@ -70,9 +70,9 @@ test('a size limit falls back to the shorter reach and then to no file', async (
 
 
 test('street data that is not complete gives no snapshot', async () => {
-  await assert.rejects(loadWaybackSnapshot(route, 'line2k', {...cellsOf(response()), complete: false, missingCells: 2}), /2 Kartenzellen fehlen/);
+  await assert.rejects(loadWaybackSnapshot(route, 'line2k', {...cellsOf(response()), complete: false, missingCells: 2}), /2 map cells missing/);
   await assert.rejects(loadWaybackSnapshot(route, 'line2k', cellsOf({elements: []})), /not complete/);
-  await assert.rejects(loadWaybackSnapshot(route, 'line3k', cellsOf(response(), {meters: 2200})), /reichen 2200 m, nötig 3200 m/);
+  await assert.rejects(loadWaybackSnapshot(route, 'line3k', cellsOf(response(), {meters: 2200})), /reach 2200 m, need 3200 m/);
 });
 
 

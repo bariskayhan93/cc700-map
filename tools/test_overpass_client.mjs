@@ -18,7 +18,7 @@ test('a 429 waits once on that server, then sends again', async () => {
   assert.deepEqual(f.calls, [host(0), host(0)]);
   assert.deepEqual(waits, [SLOT_WAIT_MS]);
   assert.equal(r.server, host(0));
-  assert.match(notes[0], /ausgelastet, warte 30 s/);
+  assert.match(notes[0], /busy, waiting 30 s/);
 });
 test('a second 429 and a 406 go to the next server; the server that answered is asked first next time', async () => {
   resetOverpassClient();
@@ -48,7 +48,7 @@ test('a 504 waits 10 s once on that server and sends again; a second 504 goes to
   assert.equal((await overpassJSON('q', opts(f, waits, notes))).server, host(0));
   assert.deepEqual(f.calls, [host(0), host(0)]);
   assert.deepEqual(waits, [BUSY_WAIT_MS]);
-  assert.match(notes[0], /Fehler 504, warte 10 s/);
+  assert.match(notes[0], /error 504, waiting 10 s/);
   resetOverpassClient();
   const g = fake({[host(0)]: [504, 502], [host(1)]: [200]}), w2 = [];
   assert.equal((await overpassJSON('q', opts(g, w2))).server, host(1));

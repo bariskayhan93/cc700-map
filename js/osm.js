@@ -278,7 +278,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     nodesP?.catch(() => {});                                              // a failed nodes request is ignored below
     let waysErr = null;
     if (waysP) try { cell = { t: Date.now(), v: NAMES_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
-    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(extra){wayback.missing++;continue;} if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Kartendaten nicht geladen (' + waysErr.message + '). Für eine neue Region ist Internet nötig.'); }   // old cell: still good
+    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(extra){wayback.missing++;continue;} if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Map data not loaded (' + waysErr.message + '). A new region needs internet.'); }   // old cell: still good
     farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)
     if (extra) {                                                            // a way-back cell: street data only
       wayback.nav.push({ key, source: cell.navigationSource });
