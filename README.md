@@ -42,7 +42,7 @@ forest tracks with the climb chart.*
 |---|---|
 | A CC700 with firmware **V1.415** | Other versions: not tested. The patch addresses fixed code positions of V1.415. |
 | An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. |
-| The cc27 patch on the unit | **No public install yet.** See [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
+| The cc27 patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
 | Internet for a new region | The page loads OpenStreetMap data once per grid cell and keeps it 30 days. |
 
 ## Start in five steps
@@ -150,7 +150,7 @@ before it keeps a file. Measured from a Mac, not yet from a phone.
 
 ## Limits and known gaps
 
-- **No public patch install.** See [The patch](#the-patch).
+- **Patch install: tested on one unit only** (1 Dec 2026). See [The patch](#the-patch).
 - **No ride test of the current image.** Boot and stationary checks are not a ride.
 - **Turns on noisy or sparse tracks** can give a missed or a false prompt (noisy GPS recordings, planner exports with
   few points).
@@ -169,34 +169,36 @@ before it keeps a file. Measured from a Mac, not yet from a phone.
 | map line | `0x4205bd98` | `cc_line` (`firmware/mapdraw/map.c`) | own line drawer for the map entries |
 | route | `0x420496b8` | `wb_rt` (`firmware/wayback/wb_device.c`) | way-back line, then the stock route line |
 
-| Item | Value (30 Nov 2026) |
+| Item | Value (1 Dec 2026) |
 |---|---|
-| Image on the test unit | `68a34f22`, from source `fb81e92`, in `ota_1` (flash `0x440000`) |
+| Image on the test unit | `67a516d1`, from source `237f190`, in `ota_1` (flash `0x440000`) |
 | Code room (real limit) | area 2: 17,320 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
 | Version text in the image | `CC700_V1.414-cc27-…` (the unit menu shows V1.415) |
-| Builder | `tools/patch_build.py` with the patch in `tools/patch/cc27/`. It writes files only and never writes to a unit. |
+| Builder | `tools/patch_build.py` with the patch in `tools/patch/release/`. It writes files only and never writes to a unit. |
 
-**Build from your own stock image.** `tools/patch/cc27/` holds only our bytes: 23 small edits (325 B, each with a
+**Build from your own stock image.** `tools/patch/release/` holds only our bytes: 23 small edits (325 B, each with a
 hash of the stock bytes it replaces), area 2 and the IROM tail (our compiled code), and the segment order. No stock
 bytes are in it; the builder refuses a block with a run of 64 B or more that also occurs in stock.
 
 ```sh
-python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/cc27 cc27.bin
+python3 -I -B tools/patch_build.py build STOCK_APP.bin tools/patch/release cc27.bin
 ```
 
 The builder checks the SHA-256 of the stock V1.415 app image, each replaced range, the page room and the SHA-256 of
-the result. The result is byte-identical to the image on the test unit (`68a34f22`).
+the result. The result is byte-identical to the image on the test unit (`67a516d1`). `patch_build.py source` makes
+the same folder from `firmware/` (needs the Xtensa toolchain).
 
-**Install and recover: written, not yet run on a unit.** `tools/patch_device.py` (design and failure cases:
+**Install and recover: tested on the unit on 1 Dec 2026.** `tools/patch_device.py` (design and failure cases:
 `docs/current/patch-install-recover.md`). It prints the esptool calls; `--apply` runs them.
 
 ```sh
-python3 -I -B tools/patch_device.py install tools/patch/cc27   # read ota_0, build, write and verify ota_1, then select it
-python3 -I -B tools/patch_device.py recover                    # select ota_0 (stock) again
+python3 -I -B tools/patch_device.py install tools/patch/release   # read ota_0, build, write and verify ota_1, then select it
+python3 -I -B tools/patch_device.py recover                      # select ota_0 (stock) again
 ```
 
 `install` writes the boot selection (otadata) last, so a failure before it leaves the unit on stock. `ota_0`, nvs
-and storage are never written. The menu factory reset is not a recovery: it keeps the boot selection.
+and storage are never written. The menu factory reset is not a recovery: it keeps the boot selection. The install
+takes about 9 minutes: the read of `ota_0` over USB is 8 of them.
 
 ## For developers
 

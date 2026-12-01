@@ -1,6 +1,6 @@
 {
  "stock_sha256": "91993080e83ed8d0c0b262bc5806779a55c62548d8edd5fc768f858e0ca36ce4",
- "image_sha256": "68a34f225e5b314e2949c61dd78f9a1d7605fc1017943c54625b64f6ef1b486a",
+ "image_sha256": "67a516d10a0eec63331e473cdb6bd3d1e6a813383b0b1d2a930cefbeab33d26b",
  "header": "e906024ff84f3740ee000000090000000063000000000001",
  "order": [
   "0x3c1e0020",
@@ -16,14 +16,14 @@
  },
  "irom_tail": {
   "file": "irom_tail.bin",
-  "sha256": "2a6b52a8826c4dc37f64b8ab4b31376a6b4e4e4a32b7e743495d7f41e9c2a3b3"
+  "sha256": "0f1c9144daa71569e576370cf6e1041c124fd84a3b941af966d2d9a9bb6f2eca"
  },
  "edits": [
   {
    "segment": "drom",
    "addr": "0x3c1e003d",
    "old_sha256": "6f25e52c709b35c9",
-   "new": "636332372d37633865396538"
+   "new": "636332372d32333766313930"
   },
   {
    "segment": "irom",
