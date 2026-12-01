@@ -95,7 +95,7 @@ async def main(path, rid, window):
                     a = time.monotonic()
                     want = pending.pop(0)
                     if not await wait(lambda v, w=want: v[0] == 0xb0 and v[1] == 0xf4 and (v[4] | v[5] << 8) == w, 5000):
-                        sys.exit(f'no ack for packet {want} after {time.monotonic() - t1:.1f} s')
+                        sys.exit(f'no ack for packet {want} after {time.monotonic() - t1:.1f} s; notes: ' + ' '.join(v.hex() for v in q))
                     ack += time.monotonic() - a
                 if s % 1000 == 0:
                     print(f'{s}/{n} {s * 200 / 1024 / (time.monotonic() - t1):.1f} KB/s', flush=True)
