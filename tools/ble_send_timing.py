@@ -1,9 +1,9 @@
 # Send one route file to the CC700 over BLE from the Mac, as js/ble.js does, and time each 10-packet window (30 Nov).
 # Question: is the send time set by the radio or by the wait for the ack after each 10 packets?
 # Use: python -I -B tools/ble_send_timing.py <route.bin> <route_id> [window]
-#   window 1 = the page (wait for each ack before the next 10 packets); window 2 = send the next 10 packets before
-#   waiting for the previous ack (test only). The unit CRC-checks TMP/TEMP_<name> before it keeps the route, so a
-#   failed send never becomes a route.
+#   window 1 = wait for each ack before the next 10 packets (the page's retry); window 2 = send the next 10 packets
+#   before waiting for the previous ack (the page's first try: js/ble.js WINDOW = 2 since 3d571a9). The unit
+#   CRC-checks TMP/TEMP_<name> before it keeps the route, so a failed send never becomes a route.
 import asyncio, struct, sys, time
 from bleak import BleakClient, BleakScanner
 
