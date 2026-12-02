@@ -123,7 +123,7 @@ class Coords {
 }
 
 // Does the polyline pts ([[lat7, lon7]]) meet the box [s, w, n, e] (inclusive)? A point inside or a segment across.
-export function meets(pts, [s, w, n, e]) {
+function meets(pts, [s, w, n, e]) {
   const inside = p => p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e;
   if (pts.some(inside)) return true;
   for (let i = 1; i < pts.length; i++) {            // Liang-Barsky

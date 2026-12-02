@@ -44,10 +44,10 @@ $('gpx').onchange = () => {
   requestBuild();
 };
 $('speed').onchange = requestBuild;
-// 2 Dec: the map data file on the phone (js/region.js); 1 MB = 2^20 B, as Geofabrik.
+// 2 Dec: the map data file on the phone (js/region.js); 1 MB = 2^20 B, as Geofabrik and BBBike.
 const regionShow = (state, text, sub = '') => { $('regionInfo').dataset.state = state; say('regionInfo', text); say('regionSub', sub); $('regionHelp').open = state !== 'ready'; };
 const regionText = m => [m.name.replace(/(-latest)?\.osm\.pbf$/i, ''), [(m.size / 1048576).toFixed(0) + ' MB',
-  new Date(m.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), m.poly ? 'exact border' : 'box border'].join(' · ')];
+  new Date(m.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), ].join(' · ')];
 regionMeta().then(m => m ? regionShow('ready', ...regionText(m)) : regionShow('none', 'Not loaded')).catch(e => regionShow('error', e.message));
 $('regionFile').onchange = async () => {
   const files = [...$('regionFile').files]; $('regionFile').value = '';
@@ -168,6 +168,7 @@ async function build() {
       ` · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
       (r.mapStat.reducedContextBlocks ? ` · dense area: far context limited in ${r.mapStat.reducedContextBlocks} blocks (at least 300 m)` : '') +
       (coverage.missingCells ? ' · outer map data partly not available' : '') +
+      (r.navigationEvidence.warnings.includes('no-street-data') ? (g => ` · warning: no street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: turn instructions are missing there. Load map data that covers the route.`)(r.navigationEvidence.streetGap) : '') +
       (r.navigationEvidence.warnings.includes('sparse-unmatched-route') ? ' · warning: the coarse GPX track does not follow the street data; turn instructions can be missing. Use a GPX with more original points.' : ''));
     log(JSON.stringify({navigationEvidence:r.navigationEvidence}));
     log(JSON.stringify(r.mapStat));

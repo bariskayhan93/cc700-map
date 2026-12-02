@@ -5,6 +5,7 @@ import { hav, brg, adiff, frame, rdp, geohash } from './geo.js';
 import { buildStyledSection } from './mapsec.js';
 import { junctionCandidates } from './junction_candidates.js';
 import { legacyDecisionPoints, retracedReversals, roundedReversals } from './navigation_legacy.js';
+import { streetGap, STREET_GAP_WARN } from './street_gap.js';
 export const lo_hi = a => { let lo = Infinity, hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };   // no spread: long routes exceed the argument limit on phones
 // header template from a server route file, route-specific values cleared (all set in buildRoute)
 const HEADER = Uint8Array.from(atob('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAAAAAAAAAAD//wAAPv///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAKVaVao='), c => c.charCodeAt(0));
@@ -447,6 +448,8 @@ export function buildRoute(gpx, allLines, opt) {
   // diagonal may omit real corners. Filling file point gaps cannot recover
   // those choices and must not silently replace the user's route with guesses.
   if (maxInputGapMeters > 50 && navigationEvidence.longestUnmatchedMeters >= 20) navigationEvidence.warnings.push('sparse-unmatched-route');
+  navigationEvidence.streetGap = streetGap(gpx.pts, allLines);   // js/street_gap.js: map data along the route
+  if (navigationEvidence.streetGap.meters >= STREET_GAP_WARN) navigationEvidence.warnings.push('no-street-data');
   return { file: padded, sections: secs, distance: total, mapBlocks: map.blocks, maxBlock: map.maxBlock, mapStat: map.stat, navigationEvidence, navigationPolicy };
 }
 function box(pts, F) { let b = [1e18, 1e18, -1e18, -1e18]; for (const p of pts) { const [x, y] = F.m(p[0], p[1]); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return b; }

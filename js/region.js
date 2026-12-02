@@ -2,53 +2,26 @@
 // example a region of download.geofabrik.de or an area of extract.bbbike.org. The page keeps it in the Cache API and
 // makes only the cells near a route from it (js/osm.js loadOSM, in js/region_worker.js). No map server is asked.
 //
-// The border: a cell is made only when its box with the margin is fully inside the file. A Geofabrik region is a
-// polygon; its box (in the file header) also holds land outside the polygon, where the file has no data. So the
-// .poly file of the region (next to the .osm.pbf on Geofabrik) gives the exact border; without it the box is used.
-import { pbfInfo, blobSource, meets } from './osm_pbf.js';
+// A cell is made only when its box with the margin is inside the box in the file header. A Geofabrik region is a
+// polygon inside that box, so the box holds land without data; js/street_gap.js finds a route that runs there.
+import { pbfInfo, blobSource } from './osm_pbf.js';
 import { DLAT, DLON, MARGIN } from './osm_filter.js';
 const CACHE = 'cc700-region-v1', FILE = 'region/file.osm.pbf', META = 'region/meta.json';
 
-// Osmosis polygon format: a name line, then sections (a name, "lon lat" lines, END); a name with "!" is a hole.
-export function parsePoly(text) {
-  const rings = []; let cur = null, hole = false;
-  for (const line of text.split(/\r?\n/).slice(1)) {
-    const t = line.trim(); if (!t) continue;
-    if (t === 'END') { if (cur) { if (cur.length < 3) throw new Error('Polygon file: a ring has less than 3 points'); rings.push({hole, pts: cur}); cur = null; } continue; }
-    if (cur) { const [lon, lat] = t.split(/\s+/).map(Number); if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('Polygon file: bad line ' + t); cur.push([lat, lon]); }
-    else { hole = t.startsWith('!'); cur = []; }
-  }
-  if (!rings.some(r => !r.hole)) throw new Error('Polygon file: no outer ring');
-  return rings;
-}
-const inRing = ([la, lo], pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-  const [ai, oi] = pts[i], [aj, oj] = pts[j]; if ((ai > la) !== (aj > la) && lo < (oj - oi) * (la - ai) / (aj - ai) + oi) c = !c; } return c; };
-const inPoly = (p, rings) => rings.some(r => !r.hole && inRing(p, r.pts)) && !rings.some(r => r.hole && inRing(p, r.pts));
-
-// Is the cell r, c with the margin fully inside the region? meta: {bbox [s, w, n, e], poly rings or null}.
+// Is the cell r, c with the margin inside the box [s, w, n, e] of the file?
 export function regionCovers(meta, r, c) {
-  const box = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN], [s, w, n, e] = box;
-  if (meta.bbox && !(s >= meta.bbox[0] && w >= meta.bbox[1] && n <= meta.bbox[2] && e <= meta.bbox[3])) return false;
-  if (!meta.poly) return !!meta.bbox;
-  if (![[s, w], [s, e], [n, w], [n, e]].every(p => inPoly(p, meta.poly))) return false;
-  return !meta.poly.some(ring => meets([...ring.pts, ring.pts[0]], box));    // no border line goes through the box
+  const [s, w, n, e] = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN], b = meta.bbox;
+  return !!b && s >= b[0] && w >= b[1] && n <= b[2] && e <= b[3];
 }
-
-// files: the chosen files (one .osm.pbf, and/or one .poly). A .poly alone adds the border to the file on the phone.
+// files: the chosen files; the .osm.pbf among them is kept.
 export async function saveRegion(files) {
-  const pbf = files.find(f => /\.pbf$/i.test(f.name)), polyFile = files.find(f => /\.poly$/i.test(f.name));
-  if (!pbf && !polyFile) throw new Error('Choose a .osm.pbf file');
-  const cache = await caches.open(CACHE);
-  let meta = pbf ? null : await (await cache.match(META))?.json();
-  if (!pbf && !meta) throw new Error('Load the .osm.pbf file first');
-  const poly = polyFile ? parsePoly(await polyFile.text()) : null;
-  if (pbf) {
-    const info = await pbfInfo(blobSource(pbf));
-    if (!info.bbox && !poly) throw new Error('The file has no area box: load its .poly file too');
-    await navigator.storage?.persist?.().catch(() => false);              // ask the browser not to remove it
-    await cache.put(FILE, new Response(pbf));
-    meta = {name: pbf.name, size: pbf.size, time: info.time ? info.time * 1000 : pbf.lastModified, bbox: info.bbox, poly};
-  } else meta = {...meta, poly};
+  const pbf = files.find(f => /\.pbf$/i.test(f.name));
+  if (!pbf) throw new Error('Choose a .osm.pbf file');
+  const info = await pbfInfo(blobSource(pbf));
+  if (!info.bbox) throw new Error('The file has no area box in its header');
+  await navigator.storage?.persist?.().catch(() => false);                // ask the browser not to remove it
+  const cache = await caches.open(CACHE), meta = {name: pbf.name, size: pbf.size, time: info.time ? info.time * 1000 : pbf.lastModified, bbox: info.bbox};
+  await cache.put(FILE, new Response(pbf));
   await cache.put(META, new Response(JSON.stringify(meta)));
   return meta;
 }
