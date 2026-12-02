@@ -43,12 +43,12 @@ forest tracks with the climb chart.*
 | A CC700 with firmware **V1.415** | Other versions: not tested. The patch addresses fixed code positions of V1.415. |
 | An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. |
 | The patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
-| Map data | An OpenStreetMap extract (`.osm.pbf`) of your region, for example from [download.geofabrik.de](https://download.geofabrik.de/) (a German Regierungsbezirk is 130–220 MB) with its `.poly` file, or from [extract.bbbike.org](https://extract.bbbike.org/). The page keeps it and asks no map server. |
+| Map data | An OpenStreetMap extract (`.osm.pbf`): a city file from the [BBBike city list](https://download.bbbike.org/osm/bbbike/) (no sign-up), an own area from [extract.bbbike.org](https://extract.bbbike.org/), or a region from [download.geofabrik.de](https://download.geofabrik.de/) with its `.poly` file. The page keeps it and asks no map server. |
 
 ## Start in six steps
 
 1. Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.
-2. Under **Map data**, push **Load** and choose the `.osm.pbf` file (on Geofabrik also its `.poly` file: the exact
+2. Under **Map data**, push **Load** and choose the `.osm.pbf` file (with Geofabrik, also its `.poly` file: the exact
    border). Do this once; choose a newer file to update the map data.
 3. Under **Settings**, pick the map layers and the **Way-back reach**: 1, 2 or 3 km.
 4. Push **Choose GPX**, or share a GPX file to the page from another app. The page makes the route at once. The first
