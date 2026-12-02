@@ -61,7 +61,7 @@ $('regionFile').onchange = async () => {
   catch (e) { regionShow('error', e.name === 'QuotaExceededError' ? 'Not enough storage on this phone' : e.message); }
 };
 // cc27 switches, each saved: way-back and far map (wayback), own lines (F_OWN), test text (F_TEXT), corner chart (type 3).
-for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['testText', 'cc700-text'], ['elevation', 'cc700-elev']]) {
+for (const [k, key] of [['wayback', 'cc700-wb2'], ['testText', 'cc700-text'], ['elevation', 'cc700-elev']]) {
   $(k).checked = true;   // default on
   try { if (localStorage.getItem(key) === '0') $(k).checked = false; } catch {}
   $(k).onchange = () => {
@@ -112,7 +112,7 @@ async function build() {
   if (!gpxFile) return;
   building = true;
   const t0 = performance.now();
-  const file = gpxFile, sw = { ownLines: $('ownLines').checked, testText: $('testText').checked, elevation: $('elevation').checked, textSize: +$('textSize').value };
+  const file = gpxFile, sw = { testText: $('testText').checked, elevation: $('elevation').checked, textSize: +$('textSize').value };
   const speedKmh = Math.max(8, Math.min(45, +$('speed').value || 18));
   const layers = Object.fromEntries(LAYERS.map(k => [k, $(k).checked]));
   try {
