@@ -71,7 +71,7 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['t
 }
 // 2 Dec: file size of a 50 km route, from the measured rate of the 69.8 km test route (KB/km, all layers on): way back off
 // 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
-const KB_PER_KM = {off: 22.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
+const KB_PER_KM = {off: 12.7, line1k: 18.0, line2k: 27.1, line3k: 35.8};
 const reachOn = () => {                                          // the reach only with the way back; the size estimate
   $('waybackReach').disabled = !$('wayback').checked;
   say('sizeEst', `50 km ≈ ${Math.round(50 * KB_PER_KM[$('wayback').checked ? $('waybackReach').value : 'off'] / 50) * 50} KB`);
@@ -120,7 +120,7 @@ async function build() {
     if (needsBuild) return;
     if (gpx.pts.length < 2) throw new Error('GPX has no track points');
     // way-back from the map cells (30 Nov): the cells out to the reach + 200 m, no separate street request
-    const wbMeters = $('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] + 200 : 0;
+    const wbMeters = ($('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] : 1000) + 200;   // the far map is 1 km when the way back is off
     const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, waybackCells, timing: osmTiming } =
       await loadOSM(gpx.pts, (f, text) => { if (!needsBuild) progress(60 * f, text); }, undefined,
         {coverageMeters: 1000, waybackMeters: wbMeters});
@@ -138,37 +138,26 @@ async function build() {
       landmarks: landmarks || [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)
       map: { ...layers, blockFlags: cc27Flags(sw), ...mapExtra },
     });
-    // The plain route (the full detail map) is the file without a far map. WP 6: the handover route (detail map near the
-    // route only, the far map owns areas and the transition) is the file with a far map. 2 Dec: with the way-back on,
-    // the handover route is made first and the plain route only when the file gets no far map (js/cc27_file.js).
-    const checked = (x, what) => { x.model = readFile(x.file); const check = verify(x, x.model); if (check) throw new Error('Check failed' + what + ': ' + check); return x; };
-    let plainRoute = null;
-    const plain = () => plainRoute ??= checked(buildRoute(gpx, lines, routeOpt({})), '');
-    const ho = $('wayback').checked ? checked(buildRoute(gpx, lines, routeOpt({ handover: true })), ' (handover)') : null;
-    let r = ho ?? plain(), model = r.model;
+    // 2 Dec, one design: the detail map near the route (map.handover, 300/450 m) and the far map beyond it, out to the
+    // way-back reach or 1 km. cc27 sections go after the check, so the route part of the file is the verified one.
+    let r = buildRoute(gpx, lines, routeOpt({ handover: true }));
+    let model = r.model = readFile(r.file); const check = verify(r, model); if (check) throw new Error('Check failed: ' + check);
     const tRoute = performance.now();
-    // cc27 sections (way-back, far map, corner chart): appended after the check, so the route part of the file is the
-    // verified one. Any failure keeps the plain route file.
     let wayback = '', wbWarn = [];
-    if ($('wayback').checked || sw.elevation) {
-      progress(80, 'Way-back data from the map cells');
-      try {
-        const c = await cc27Sections(ho ? () => plain().file : r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
-          cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
-        if (needsBuild) return;
-        if (!c.report.handover) { r = plain(); model = r.model; }
-        r.file = c.file;
-        if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
-        const km = c.report.reach ? (/(\d)k$/.exec(c.report.reach) || [0, '?'])[1] + ' km' : '';
-        wayback = c.report.waybackBytes ? `way back ${km}` : '';
-        wbWarn = [c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
-        log(JSON.stringify({cc27: c.report}));
-      } catch (e) {
-        if (needsBuild) return;
-        r = plain(); model = r.model;                                  // any failure keeps the plain route file
-        wbWarn = ['No way back: ' + e.message];
-        log(e.stack || e.message);
-      }
+    progress(80, 'Far map and way back from the map cells');
+    try {
+      const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value,
+        cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
+      if (needsBuild) return;
+      r.file = c.file;
+      if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
+      wayback = c.report.waybackBytes ? `way back ${c.report.reach[4]} km` : '';
+      wbWarn = [c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
+      log(JSON.stringify({cc27: c.report}));
+    } catch (e) {
+      if (needsBuild) return;
+      wbWarn = ['No far map or way back: ' + e.message];               // the route file alone
+      log(e.stack || e.message);
     }
     built = { ...r, model, speedKmh, textSize: sw.textSize, name: `route_${id}.bin` };
     const s = t => ((t) / 1000).toFixed(1);

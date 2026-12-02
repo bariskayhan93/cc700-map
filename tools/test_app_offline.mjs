@@ -46,11 +46,11 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /\$\(k\)\.checked = true;   \/\/ default on/);
   assert.match(app, /launchQueue\.setConsumer/);   // a .gpx opened with the installed app
   assert.match(app, /blockFlags: cc27Flags\(sw\)/);
-  assert.match(app, /cc27Sections\(ho \? \(\) => plain\(\)\.file : r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value, farRouteFile: ho\?\.file,\s+cells: waybackCells,/);
+  assert.match(app, /cc27Sections\(r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value,\s+cells: waybackCells,/);
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
-  assert.match(app, /if \(!c\.report\.handover\) \{ r = plain\(\); model = r\.model; \}/, 'WP 6: the handover route only with a far map');
+  assert.match(app, /routeOpt\(\{ handover: true \}\)/, '2 Dec: one design, the handover detail map in every file');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
-  assert.match(cc27, /addWayback\(geo, \{reach: r, cells\}\)/);
+  assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
   assert.match(app, /'No far map: ' \+ c\.report\.farReason/);   // review finding 4: the warning says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page builds for cc27 only, way-back on by default');
@@ -96,28 +96,13 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.deepEqual(flat.sections, [3]);   // no way-back without the cells, but the chart section stays
   assert.notEqual(flat.file.length, plain.length);
   assert.match(flat.report.waybackError, /map cells/);
-  // WP 6: the handover route file (no detail fills, near part only) goes in only together with a far map
-  // its own id: without streets the handover map equals the plain map, and the header time alone (1 s) does not tell them
-  // apart (30 Nov: the retired Overpass loop waited 5 s offline, which hid this)
-  const ho = buildRoute(gpx, [], {id: '11120001', nameImage: () => new Uint8Array(42), speedKmh: 18, map: {blockFlags: all, handover: true}}).file;
-  assert.notDeepEqual(ho.subarray(4), plain.subarray(4));
-  const paired = await cc27Sections(plain, {cells, reach: 'line3k', farRouteFile: ho});
-  assert.deepEqual(paired.sections, [1, 4, 3]);
-  assert.deepEqual(routePart(paired.file), ho, 'with a far map: the handover detail map');
-  assert.equal(paired.report.handover, true);
-  assert.equal(readFile(paired.file).far?.cells.length, paired.report.farCells, 'the preview reads the far map (section 4) to draw it as the unit');
-  assert.equal(readFile(ho).far, null, 'a route without section 4: no far map in the preview');
+  // 2 Dec: way back off: the far map at 1 km, no way-back section
+  const off = await cc27Sections(plain, {cells, reach: 'line3k', wayback: false});
+  assert.deepEqual(off.sections, [4, 3]); assert.equal(off.report.farReachM, 1000);
+  assert.equal(readFile(off.file).far?.cells.length, off.report.farCells, 'the preview reads the far map (section 4)');
   const {checkWayback} = await import('../js/wayback.js');
-  assert.equal((await checkWayback(paired.file)).status, 'ok', 'the way-back id belongs to the handover route part');
   assert.equal((await checkWayback(c.file)).status, 'ok');
-  const noFar = await cc27Sections(plain, {cells: {complete: false, missingCells: 2}, reach: 'line2k', farRouteFile: ho});
-  assert.deepEqual(routePart(noFar.file), plain, 'no far map: today\'s detail map with its fills');
-  assert.equal(noFar.report.handover, false);
-  // 2 Dec: the plain file made on demand: not made with a far map, made for the fallback; the same bytes
-  let made = 0; const lazy = () => { made++; return plain; };
-  assert.deepEqual((await cc27Sections(lazy, {cells, reach: 'line3k', farRouteFile: ho})).file, paired.file); assert.equal(made, 0, 'a far map: no plain file');
-  assert.deepEqual((await cc27Sections(lazy, {cells: {complete: false, missingCells: 2}, reach: 'line2k', farRouteFile: ho})).file, noFar.file); assert.equal(made, 1, 'no far map: the plain file once');
-  console.log('PASS retained sections, native elevation, block switches and plain-route fallback');
+  console.log('PASS retained sections, native elevation, block switches, way back off');
 }
 // Review finding 2: at the file guard the page drops the far map first, then steps the reach down. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
 {
@@ -139,8 +124,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const noGreySize = embedSections(plain, [{type: 1, bytes: sec(1)}]).length;
   assert(noGreySize < full.file.length && plain.length < noGreySize);
   const noGrey = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize, elevation: false});
-  assert.deepEqual([noGrey.sections, noGrey.report.reach], [[1], 'line3k']);
-  assert.match(noGrey.report.farReason, /file over/);
+  assert.deepEqual([noGrey.sections, noGrey.report.reach], [[1, 4], 'line2k'], '2 Dec: the far map stays, the reach steps down');
   const smaller = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize - 1, elevation: false});
   assert(smaller.file.length <= noGreySize - 1, JSON.stringify(smaller.sections));
   assert(smaller.sections[0] !== 1 || ['line2k', 'line1k'].includes(smaller.report.reach), smaller.report.reach);
@@ -154,5 +138,5 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.deepEqual(withElev.sections, [3]);
   assert.match(withElev.report.waybackError, /file over/);
   await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor - 1}), /too large/);
-  console.log('PASS at the file guard the far map goes first, then the reach steps down before the plain-route fallback');
+  console.log('PASS at the file guard the reach steps down, the far map stays');
 }
