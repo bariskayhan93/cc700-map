@@ -3,7 +3,7 @@
 import { parse, unzz, SC } from './pb.js';
 import { brg } from './geo.js';
 import { MAP_CLASS as C } from './mapsec.js';
-import { dashSegments, scanlineSpans } from './device_draw.js';
+import { dashSegments } from './device_draw.js';
 import { rgb565, mapColor } from './map_style.js';
 import { placeLabels, poiSymbol, nameKind, NAME_COLOUR } from './map_labels.js';
 import { isBlockD, decodeBlockD } from './map_codec.js';
@@ -105,10 +105,6 @@ function stroke(g, points, color, width, dash = []) {
   } else { path(g, points); g.stroke(); }
 }
 
-function fillPolygon(g, points, color) {
-  g.fillStyle = g.previewColor(color);
-  for (const [x, y, width] of scanlineSpans(points, W, H)) g.fillRect(x, y, width, 1);
-}
 
 // Far map as firmware/wayback/wb_far.c fm_draw: the cells of the heading-up screen (gl_cells = greyCells), nearest first;
 // in each cell the groups in file order; streets edge 4 px then white core 2 px; fills even-odd (rs_fill), other lines one
@@ -133,10 +129,7 @@ function drawFar(g, far, me, heading, project) {
   }
 }
 
-// The colours and widths of the cc27 unit (map.c OPS): consistent fill, light waterways, 2 px cycleways and paths.
-const AREAS = [
-  [C.BUILT, '#d4d4d4'], [C.GREEN, '#a2d683', '#5f9e45'], [C.WATER, '#72b8f2', '#2f7fcf'],
-];
+// The colours and widths of the cc27 unit (map.c OPS; 2 Dec: area fills only in the far map): light waterways, 2 px cycleways and paths.
 const PASSES = [
   [C.RAIL, '#202326', 2, [10, 5]], [C.PTH, '#5a3b20', 3, [5, 3]], [C.CYC, '#0b4fb3', 3],
   [C.SRV, '#6a6e73', 5, [], true], [C.MIN, '#3d4146', 8, [], true], [C.MAJ, '#202326', 10, [], true],
@@ -156,13 +149,6 @@ function drawStyled(g, entries, project, mapCut = 0) {
     layers.set(kind, layer);
   }
 
-  for (const [kind, fill, outline] of AREAS) {
-    for (const { style, points } of layers.get(kind) ?? []) {
-      if (points.length < 3) continue;
-      fillPolygon(g, points, fill);
-      if (outline && !(style & 0x400)) stroke(g, points, outline, 1);   // no outline: holes or cut at the window
-    }
-  }
   g.lineCap = g.lineJoin = 'round';
   for (const { points } of layers.get(C.WLINE) ?? []) stroke(g, points, '#72b8f2', 3);
   for (let level = 0; level <= 4; level++) {
