@@ -30,7 +30,8 @@ let built, dev, gpxFile;
 let building = false, sending = false, needsBuild = false;
 let playbackFrame = null, playbackTime = null, playbackDistance = 0;
 const km = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const deviceKm = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The distance left as the patch writes it (firmware/elev/elev.c el_fmt_dist): tens of metres below 1 km, then 0.1 km, then whole km.
+const deviceKm = m => { let t = Math.round(m / 10); return t < 100 ? `${t * 10} m` : (t = Math.round(m / 100)) < 1000 ? `${(t / 10).toFixed(1)} km` : `${Math.round(m / 1000)} km`; };
 const decimal = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 $('log').hidden = !DEBUG;
 if (self.caches) { caches.delete('cc700-roads-v2'); caches.delete('cc700-roads-v3'); caches.delete('cc700-osm-v1'); }   // road pack of earlier versions (90 MB)
@@ -222,7 +223,7 @@ function showRide(distance, heading) {
 
   say('rideSpeed', decimal.format(playbackFrame === null ? 0 : built.speedKmh));
   say('rideHeading', COURSE[Math.round(heading / 45) % COURSE.length]);
-  say('rideRemaining', deviceKm.format((finished ? 0 : Math.max(0, built.distance - distance)) / 1000));
+  say('rideRemaining', deviceKm(finished ? 0 : Math.max(0, built.distance - distance)));
   $('rideCompass').style.transform = `rotate(${-heading}deg)`;
   const progress = finished ? 1 : Math.max(0, Math.min(1, distance / built.distance));
   $('rideProgress').style.transform = `scaleX(${progress})`;

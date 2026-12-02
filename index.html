@@ -67,11 +67,11 @@
   .turn-distance small { font-size:calc(13 * var(--device-pixel)); font-weight:650; }
   #turnCaption { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(14 * var(--device-pixel)); line-height:1.15; font-weight:500; }
   .map-scale, .map-remaining { position:absolute; bottom:calc(7 * var(--device-pixel)); padding:0; background:transparent; font-size:calc(11 * var(--device-pixel)); font-weight:600; }
-  .map-scale { left:calc(7 * var(--device-pixel)); width:calc(100% / 6); text-align:center; }
+  .map-scale { left:calc(7 * var(--device-pixel)); bottom:calc(21 * var(--device-pixel)); width:calc(33 * var(--device-pixel)); text-align:center; }   /* 100 m at 2.99 m/px, above the band */
   .map-scale::after { content:""; display:block; height:calc(3 * var(--device-pixel)); border:solid #273545; border-width:0 calc(1 * var(--device-pixel)) calc(1 * var(--device-pixel)); }
-  .map-remaining { right:calc(7 * var(--device-pixel)); text-align:right; line-height:1.15; font-weight:500; }
-  .map-remaining strong { font-size:calc(18 * var(--device-pixel)); font-variant-numeric:tabular-nums; }
-  .map-compass { position:absolute; bottom:calc(33 * var(--device-pixel)); left:calc(9 * var(--device-pixel)); width:calc(25 * var(--device-pixel)); height:calc(25 * var(--device-pixel)); display:grid; place-items:center; border:calc(1 * var(--device-pixel)) solid #f6f8fa; border-radius:50%; background:#3e4854; }
+  .map-remaining { right:calc(8 * var(--device-pixel)); bottom:calc(21 * var(--device-pixel)); text-align:right; line-height:1; font-weight:500; text-shadow:0 0 2px #fff, 0 0 2px #fff; }   /* the patch text: right edge x 232, above the band */
+  .map-remaining strong { font-size:calc(17 * var(--device-pixel)); font-weight:500; font-variant-numeric:tabular-nums; }
+  .map-compass { position:absolute; bottom:calc(47 * var(--device-pixel)); left:calc(9 * var(--device-pixel)); width:calc(25 * var(--device-pixel)); height:calc(25 * var(--device-pixel)); display:grid; place-items:center; border:calc(1 * var(--device-pixel)) solid #273545; border-radius:50%; background:#fff; }   /* the stock compass: white disc, red needle */
   .map-compass i { display:block; width:calc(10 * var(--device-pixel)); height:calc(18 * var(--device-pixel)); background:linear-gradient(#e34842 50%, #fff 50%); clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); }
   .ride-track { position:relative; height:calc(4 * var(--device-pixel)); background:#d1e9db; }
   #rideProgress { height:100%; background:#168856; transform:scaleX(0); transform-origin:left; }
@@ -156,7 +156,7 @@
             </div>
             <div class="map-compass" aria-hidden="true"><i id="rideCompass"></i></div>
             <div class="map-scale" aria-hidden="true">100 m</div>
-            <div class="map-remaining"><span aria-hidden="true">⚑</span> (km)<br><strong id="rideRemaining"></strong></div>
+            <div class="map-remaining"><strong id="rideRemaining"></strong></div>
           </div>
           <div class="ride-track" aria-hidden="true"><div id="rideProgress"></div></div>
           <dl class="ride-metrics">

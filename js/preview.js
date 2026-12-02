@@ -12,7 +12,7 @@ import { readFar, FAR } from './far_map.js';
 import { greyCells } from './screen_proof.js';
 export { rgb565 } from './map_style.js';
 
-export const DEFAULT_METRES_PER_PIXEL = 2.5;
+export const DEFAULT_METRES_PER_PIXEL = 2.99;   // 2 Dec: the stock zoom level 15 of the unit (js/map_labels.js PX_M)
 const W = 240, H = 256, POSY = 0.85, PIXEL_RATIO = 1;
 const RIDER_BLUE = '#1f6fe0', ROUTE_RED = '#d62828', ROAD_EDGE = '#c8d0de';
 const decoder = new TextDecoder();
@@ -343,6 +343,16 @@ export function draw(canvas, model, distM, options = {}) {
     stroke(g, line, '#471568', 4);
   }
 
+  // 2 Dec: the bottom band of the patch (firmware/elev/elev.c el_plain): rows 237-255 72 % white, the progress line in
+  // rows 245-247 (dark to the rider, grey after) and the blue rider mark. On the unit a route with an elevation section
+  // shows its climb chart in this band; the preview keeps the plain line.
+  {
+    const L = (all.at(-1)?.[2] ?? 0) / 100, px = L ? Math.round(W * Math.min(distM, L) / L) : 0;
+    g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillRect(0, 237, W, 19);
+    g.fillStyle = rgb565('#202327'); g.fillRect(0, 245, px, 3);
+    g.fillStyle = rgb565('#b7bac0'); g.fillRect(px, 245, W - px, 3);
+    g.fillStyle = rgb565(RIDER_BLUE); g.fillRect(px - 1, 237, 2, 19); path(g, [[px - 5, 237], [px + 5, 237], [px, 242]]); g.fill();
+  }
   // UI reconstruction: circular rider marker (about 34 px disc + ring, measured on
   // the supplied OnelapFit reference). Fonts and raster are illustrative, not
   // extracted native draw calls.
