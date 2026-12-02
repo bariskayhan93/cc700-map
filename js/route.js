@@ -17,7 +17,7 @@ const UNNAMED = { 1: 'Straße', 2: 'Straße', 3: 'Straße', 4: 'Zufahrt', 5: 'Ra
 // a generic GPX name ('Route', 'Track', empty) gives the file name: export tools write <name>Route</name> (all N routes, 26 Nov)
 export function routeName(gpxName, fileName = '') {
   const base = String(fileName).split(/[\\/]/).pop().replace(/\.gpx$/i, '').replace(/_+/g, ' ').trim();
-  return /^\s*((gpx )?route|track)?\s*$/i.test(gpxName || '') && base ? base : gpxName;
+  return base || gpxName;   // 2 Dec (owner): the menu shows the name of the selected GPX file
 }
 export function parseGPX(text, fileName) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
