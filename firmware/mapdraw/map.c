@@ -121,6 +121,9 @@ unsigned host_name_adv(void *font, unsigned c);                // renderer_host.
 #define NAME_ADV(f,c) (*(const uint32_t *)(NAME_REC(f) + 16u * ((c) - 31u) + 4u))
 #endif
 #define NAME_FONT_OF(s) ((s)==1u?NAME_FONT14:(s)==2u?FW_FONT_UNIT:NAME_FONT)
+// 2 Dec: the stock overlays at the bottom of the map: the elevation chart (the last 20 rows, all the width), the compass
+// and the scale (x < 90, the last 100 rows), the distance and climb text (x > 176, the last 60 rows). x0..x1: a box, y1: its bottom.
+static int hud(int x0, int x1, int y1) { return y1>FW_CANVAS_H-20 || (x0<90 && y1>FW_CANVAS_H-100) || (x1>176 && y1>FW_CANVAS_H-60); }
 static int label_add(label_state_t *s, label_box_t b) {   // 0 on overlap; else the box is kept
   for (unsigned j = 0; j < s->count; j++) { label_box_t o = s->boxes[j]; if (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0) return 0; }
   s->boxes[s->count++] = b; return 1;
@@ -153,11 +156,11 @@ static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, lab
   while (nb<max && t[nb]) { uint32_t c=(uint8_t)t[nb]; if ((c&0xc0)!=0x80) w += c-32u<95u ? ((NAME_ADV(f,c)+8u)>>4) : 6u; nb++; }   // a UTF-8 continuation byte adds nothing
   if (nb>=max || w<=4) return;                                // not terminated, or no character
   int iw=(int)w, x=p.x-iw/2, y=p.y-h/2;
-  if (iw>FW_CANVAS_W || y<1 || y+h>FW_CANVAS_H-1) return;
+  if (iw>FW_CANVAS_W || y<1) return;
   unsigned symbol=poi_symbol(e->style);
   if (symbol) x=p.x+12;                                       // its box starts at the right edge of the symbol box
   for (;;) {
-    if (x<FW_CANVAS_W && x+iw>0 && !(x<90 && y+h>FW_CANVAS_H-100) &&
+    if (x<FW_CANVAS_W && x+iw>0 && !hud(x,x+iw,y+h) &&
         label_add(state,(label_box_t){x-3,y-3,x+iw+3,y+h+3})) break;
     if (!symbol || x!=p.x+12) return;
     x=p.x-12-iw;
@@ -399,7 +402,7 @@ static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, c
     if (!proj_pt(cb,P,E[i].lat,E[i].lon,&q)) continue;
     uint16_t col=fw_color_hex(name_rgb(icons && type==3 ? F_WATER : style));
     if (!icons) text(q,i,col,&labels);
-    else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7 && labels.count<24 &&
+    else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7 && labels.count<24 && !hud(q.x-9,q.x+9,q.y+9) &&
              label_add(&labels,(label_box_t){q.x-9,q.y-9,q.x+9,q.y+9})) {
       unsigned g=type==1?'S':type==2?'+':'W';
       char glyph[2]={(char)g,0};

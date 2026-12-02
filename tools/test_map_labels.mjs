@@ -20,6 +20,9 @@ test('side labels keep their anchor until fully outside, with HUD and vertical e
  assert.equal(labelBox('Road',120,4),null);
  assert.equal(labelBox('Road',40,180),null);
  assert(labelBox('Road',180,180));
+ assert.equal(labelBox('Road',200,190),null);   // 2 Dec: the distance and climb text, bottom right
+ assert.equal(labelBox('Road',120,240),null);   // the elevation chart, the last 20 rows
+ assert.equal(placeLabels([{style:0x1402c,label:'',points:[[200,200]]}]).length,0);   // a symbol too
 });
 test('the box is the exact width of the 12 px name font',()=>{
  assert.deepEqual(labelBox('ill.',120,80),[112,73,128,87]);   // 3 px for each of the 4 characters, and 4 px

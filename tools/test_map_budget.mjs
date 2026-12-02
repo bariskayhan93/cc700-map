@@ -72,7 +72,7 @@ test('a block with the flags entry costs 28 B more decoded and the same calls', 
 
 test('each shop is its own symbol (1 Dec: no merge); the symbols and unnamed water survive a disabled or full text budget',()=>{
  const F=frame(51), sections=[[[...F.g(0,0),0],[...F.g(100,0),10000]]];
- const landmarks=['PENNY','Netto',''].map((name,i)=>({q:F.g(30+i,5),type:i===2?'water':'supermarket',name}));
+ const landmarks=['PENNY','Netto',''].map((name,i)=>({q:F.g(30+i,200),type:i===2?'water':'supermarket',name}));   // 200 m: a shop keeps its name (nameReach)
  for (const opt of [{},{names:false},{mapBudget:{labelBytes:0}}]) {
    const r=buildStyledSection(sections,{landmarks,opt},F);
    const [cost]=auditMapSection(r.bytes);

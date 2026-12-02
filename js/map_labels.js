@@ -20,11 +20,12 @@ export function labelName(name) {
   return String(name ?? '').replace(/[^\x20-\x7e]/gu, ch => ASCII[ch] ?? '')
     .replace(/([Ss])trasse\b/g, '$1tr.').trim().slice(0,23);
 }
+// As hud() in map.c: the stock overlays at the bottom (elevation chart, compass and scale, distance and climb text).
+const hud=(x0,x1,y1,H=256)=>y1>H-20 || x0<90 && y1>H-100 || x1>176 && y1>H-60;
 export function labelBox(label, x, y, width=240, height=256, side=0, size=0) {
   if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
   const w=nameWidth(label,size), h=lineH(size), left=side>0?x+12:side<0?x-12-w:x-Math.trunc(w/2), top=y-h/2;   // one line of h px, its top at y - h / 2
-  if (w>width || left>=width || left+w<=0 || top<1 || top+h>height-1) return null;
-  if (left<90 && top+h>height-100) return null;
+  if (w>width || left>=width || left+w<=0 || top<1 || hud(left,left+w,top+h,height)) return null;
   return [left,top,left+w,top+h];
 }
 // As draw_names() in map.c: the POI symbols first (a 17 px disc, an 18 x 18 px box each, icon: true), then the names; 24 boxes in all.
@@ -32,7 +33,7 @@ export function placeLabels(labels, collision=true, size=0) {
   const accepted=[], rectangles=[];
   for (const label of labels) {
     const type=poiSymbol(label.style), [x,y]=label.points?.[0] ?? [];
-    if (!type || !(x>=-5 && x<245 && y>=-7 && y<263)) continue;
+    if (!type || !(x>=-5 && x<245 && y>=-7 && y<263) || hud(x-9,x+9,y+9)) continue;
     const rect=[x-9,y-9,x+9,y+9];
     if (collision && (rectangles.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
     accepted.push({...label,icon:true,box:rect}); rectangles.push(rect);
@@ -81,44 +82,10 @@ function away(x,y,near,lim) {
   const [d,h]=near(x,y,lim), gx=near(x+0.5,y,lim)[0]-near(x-0.5,y,lim)[0], gy=near(x,y+0.5,lim)[0]-near(x,y-0.5,lim)[0], g=Math.hypot(gx,gy);
   return g<0.5 ? {d,u:[Math.sin(h),-Math.cos(h)]} : {d,u:[gx/g,gy/g]};
 }
-// The name of a symbol: the unit writes it to the right of the symbol (map.c text(): x + 12 to x + 12 + width, y - h / 2 to
-// y + h / 2). A rider at each RIDE m of the route (heading-up, as js/preview.js draw()): true when the route line (ROUTE_PX
-// px from its centre) meets that name in more than BESIDE_SHARE of the frames that show the symbol. route: [[x, y] in
-// metres, ...]; near: the route corridor. Simulation of 4 routes (tools/label_route_cover.mjs, 1 Dec): 0 drops too many names (home route 0.24
-// names beside a symbol per frame), 0.5 leaves 19 % of them covered; 0.25: 0.42 per frame, 1.2 % covered.
-const RIDE=25, BESIDE_SHARE=0.25;
-const segBox=(a,b,r)=>{   // segment a-b meets the rectangle r = [x0, y0, x1, y1] (Liang-Barsky clip)
-  let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];
-  for(const [p,q] of [[-dx,a[0]-r[0]],[dx,r[2]-a[0]],[-dy,a[1]-r[1]],[dy,r[3]-a[1]]]) {
-    if(!p){if(q<0)return false;continue;} const t=q/p; if(p<0){if(t>t1)return false;if(t>t0)t0=t;}else{if(t<t0)return false;if(t<t1)t1=t;}
-  }
-  return true;
-};
-export function besideCovered(m,name,route,near,size=0) {
-  const w=nameWidth(name,size), h=lineH(size)/2, reach=(12+w+ROUTE_PX)*PX_M+30, view=700;
-  if(near(...m,reach)[0]>=reach)return false;   // no route point within reach (points 20 m apart; the 30 m margin)
-  const local=[];   // route segments that can reach the name
-  for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i];
-    if(Math.min(a[0],b[0])-reach<m[0] && Math.max(a[0],b[0])+reach>m[0] && Math.min(a[1],b[1])-reach<m[1] && Math.max(a[1],b[1])+reach>m[1])local.push([a,b]);}
-  if(!local.length)return false;
-  const box=[12-ROUTE_PX,-h-ROUTE_PX,12+w+ROUTE_PX,h+ROUTE_PX];
-  let along=0,shown=0,hit=0;
-  for(let i=1;i<route.length;i++) {
-    const a=route[i-1],b=route[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
-    for(let s=(RIDE-along%RIDE)%RIDE;s<L;s+=RIDE) {
-      const t=s/L,me=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
-      if(Math.abs(me[0]-m[0])>view || Math.abs(me[1]-m[1])>view)continue;
-      // heading of the route at the rider (the segment); screen x = right of the heading, y = down (ahead is up)
-      const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L, scr=p=>[((p[0]-me[0])*uy-(p[1]-me[1])*ux)/PX_M,-((p[0]-me[0])*ux+(p[1]-me[1])*uy)/PX_M];
-      const c=scr(m);
-      if(c[0]<-125 || c[0]>125 || c[1]<-225 || c[1]>45)continue;   // the symbol is not on the 240 x 256 px screen (rider 218 px down)
-      shown++;
-      if(local.some(([p,q])=>{const P=scr(p),Q=scr(q);return segBox([P[0]-c[0],P[1]-c[1]],[Q[0]-c[0],Q[1]-c[1]],box);}))hit++;
-    }
-    along+=L;
-  }
-  return hit>BESIDE_SHARE*shown;
-}
+// The name of a symbol: the unit writes it to the right of the symbol, else to its left (map.c text(): 12 px from the
+// anchor, w px wide, h px high), and the map turns. The name is never under the route line when the route is farther
+// than the far corner of the name box (2 Dec: replaces a frame simulation).
+export const nameReach=(name,size=0)=>Math.ceil((Math.hypot(12+nameWidth(name,size),lineH(size)/2)+ROUTE_PX)*PX_M);
 // A point m in metres moved straight away from the route until it is need m from it (at most 3 steps: another part of
 // the route can be on the other side). Returns m when it is clear.
 export function clearOfRoute(m,need,near) {
