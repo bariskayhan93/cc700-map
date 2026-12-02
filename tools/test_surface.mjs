@@ -131,6 +131,6 @@ test('a route file carries area, water line and POI names with their kind bits',
  assert.equal(kindOf('Waldpark'),KIND.green,'green area');
  assert.equal(kindOf('Stadtsee'),KIND.water,'water area');
  assert.equal(kindOf('Bach'),KIND.water,'water line');
- assert.equal(kindOf('Apotheke'),KIND.poi,'a convenience: the type word, not the OSM name');
+ assert.equal(kindOf('Pharmacy'),KIND.poi,'a convenience: the type word, not the OSM name');
  assert.equal(labels.some(e=>e.style&0x8000),false,'bit 15 is free');
 });

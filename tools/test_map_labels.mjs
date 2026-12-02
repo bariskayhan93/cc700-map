@@ -74,9 +74,9 @@ test('a route street name comes before a landmark, and a landmark before a side 
   const roads = [at('Side', [[1600, 200], [2000, 200]], 5), at('Route', [[0, 100], [400, 100]], 7), at('Cross', [[1200, -200], [1200, 250]], 7)];
   const marks = [{q: [600, 150], type: 'church', name: ''}];
   const c = prepareLabelCandidates(roads, F, near, new Set(['Route']), { landmarks: marks });
-  assert.deepEqual(c.map(x => x.name), ['Route', 'Cross', 'Kirche', 'Side']);   // Cross crosses the route
-  assert.deepEqual(c.find(x => x.name === 'Kirche').q, [600, 150]);
-  assert.equal(c.find(x => x.name === 'Kirche').cls, 12);
+  assert.deepEqual(c.map(x => x.name), ['Route', 'Cross', 'Church', 'Side']);   // Cross crosses the route
+  assert.deepEqual(c.find(x => x.name === 'Church').q, [600, 150]);
+  assert.equal(c.find(x => x.name === 'Church').cls, 12);
 });
 test('a name is nameClear from the route line (its own size) and 20 m from each junction', () => {
   // A street crosses the route (y = 0) at x = 100 and meets another street at (100, 150).
@@ -103,17 +103,17 @@ test('adjacent supermarkets and the route street survive generation together', (
   assert.deepEqual(labelsForBlock(candidates,near).map(c => c.name).sort(), ['Netto','Penny','Route']);
 });
 
-test('a supermarket without a name gets "Supermarkt"; a 30-byte name is cut on a character boundary', () => {
-  assert.equal(landmarkName('supermarket', ''), 'Supermarkt');
-  assert.equal(landmarkName('water'), 'Trinkwasser');
-  assert.equal(landmarkName('church', undefined), 'Kirche');
+test('a supermarket without a name gets "Supermarket"; a 30-byte name is cut on a character boundary', () => {
+  assert.equal(landmarkName('supermarket', ''), 'Supermarket');
+  assert.equal(landmarkName('water'), 'Drinking water');
+  assert.equal(landmarkName('church', undefined), 'Church');
   const long = 'Evangelische Kirche Sankt Jürgen';        // 33 B in UTF-8, the ü near the cut
   const cut = landmarkName('church', long), bytes = new TextEncoder().encode(cut);
   assert(bytes.length <= 23 && bytes.length >= 20, cut);
   assert.equal(new TextDecoder('utf-8', {fatal: true}).decode(bytes), cut);
   assert.match(cut, /^[\x20-\x7e]+$/);
   const marks = [{q: [100, 100], type: 'supermarket', name: ''}, {q: [100, 900], type: 'water', name: 'Brunnen'}];
-  assert.deepEqual(prepareLabelCandidates([], F, near, new Set(), { landmarks: marks }).map(x => x.name), ['Supermarkt']);   // 900 m: not within 300 m
+  assert.deepEqual(prepareLabelCandidates([], F, near, new Set(), { landmarks: marks }).map(x => x.name), ['Supermarket']);   // 900 m: not within 300 m
 });
 
 // ---- longest-segment anchor, 120 m spacing, 40 names per block ----
@@ -171,12 +171,12 @@ test('the colour index of a label style is its kind', () => {
 });
 test('landmark names: landmarks keep their OSM name, conveniences show the type word', () => {
   assert.equal(landmarkName('church', 'St. Paul'), 'St. Paul');
-  assert.equal(landmarkName('water', ''), 'Trinkwasser');
-  assert.equal(landmarkName('supermarket', undefined), 'Supermarkt');
-  assert.equal(landmarkName('pharmacy', 'Markt'), 'Apotheke');   // the OSM name of a convenience is not shown
-  assert.equal(landmarkName('bakery', ''), 'Baeckerei');
+  assert.equal(landmarkName('water', ''), 'Drinking water');
+  assert.equal(landmarkName('supermarket', undefined), 'Supermarket');
+  assert.equal(landmarkName('pharmacy', 'Markt'), 'Pharmacy');   // the OSM name of a convenience is not shown
+  assert.equal(landmarkName('bakery', ''), 'Bakery');
   assert.equal(landmarkName('wc', ''), 'WC');
-  assert.equal(landmarkName('view', ''), 'Aussicht');
+  assert.equal(landmarkName('view', ''), 'Viewpoint');
   assert.equal(landmarkName('unknown', ''), '');
 });
 const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
@@ -229,4 +229,5 @@ test('a POI symbol takes its box first; its text tries the right side, then the 
  assert.equal(placeLabels([{label:'Road',points:[[125,80]]},shop]).map(l=>l.label).join(),'PENNY,PENNY');   // a name on the symbol yields
  assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));   // unknown subtype: no symbol, centred
 });
+
 

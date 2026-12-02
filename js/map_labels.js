@@ -58,9 +58,9 @@ export function poiSymbol(style) {
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 // cc27 (design 8.6): landmark labels. OSM amenity=drinking_water, amenity=place_of_worship + religion=christian,
 // shop=supermarket; the text is the OSM brand (1 Dec), else the name, else the type word; labelName keeps 23 ASCII characters.
-export const LANDMARK_TEXT={water:'Trinkwasser',church:'Kirche',supermarket:'Supermarkt'};
 // Conveniences of a ride (28 Nov, the other POI types of js/osm.js): the text is the type word; the OSM name is not shown.
-const SUPPLY_TEXT={pharmacy:'Apotheke',bakery:'Bäckerei',bike:'Fahrradladen',repair:'Fahrradwerkstatt',wc:'WC',atm:'Geldautomat',station:'Bahnhof',view:'Aussicht',fuel:'Tankstelle',hospital:'Krankenhaus'};
+export const LANDMARK_TEXT={water:'Drinking water',church:'Church',supermarket:'Supermarket'};   // 2 Dec: English words
+const SUPPLY_TEXT={pharmacy:'Pharmacy',bakery:'Bakery',bike:'Bike shop',repair:'Bike repair',wc:'WC',atm:'ATM',station:'Station',view:'Viewpoint',fuel:'Fuel',hospital:'Hospital'};
 export function landmarkName(type,name) { return labelName(SUPPLY_TEXT[type] ?? (name || LANDMARK_TEXT[type] || '')); }
 // Kind of a name: bits 12-14 of the style of a label entry, as F_WATER, F_GREEN and F_POI in firmware/mapdraw/map.c. The
 // unit colours a name by its kind; NAME_COLOUR holds the same RGB values as name_rgb() there (street, water, green, POI).
