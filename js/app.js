@@ -8,6 +8,7 @@ import { previewGuidance } from './preview_guidance.js';
 import {auditMapSection,budgetFailures,transitionPeak,TRANSITION_BUDGET} from './map_budget.js';
 import { checkWayback } from './wayback.js';
 import { cc27Flags, cc27Sections } from './cc27_file.js';
+import { readRouteElevations } from './native_route.js';
 const $ = id => document.getElementById(id);
 function say(id, text) {
   const node = $(id);
@@ -159,7 +160,8 @@ async function build() {
       wbWarn = ['No far map or way back: ' + e.message];               // the route file alone
       log(e.stack || e.message);
     }
-    built = { ...r, model, speedKmh, textSize: sw.textSize, name: `route_${id}.bin` };
+    built = { ...r, model, speedKmh, textSize: sw.textSize, name: `route_${id}.bin`,
+      profile: sw.elevation ? readRouteElevations(r.file).filter(p => Number.isFinite(p.elevation)) : null };   // climb chart in the preview band
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
@@ -204,7 +206,7 @@ function verify(r, model) {
 
 function show(distance = +$('pos').value) {
   if (!built) return;
-  const { section, entries, heading } = draw($('cv'), built.model, distance, { textSize: built.textSize });
+  const { section, entries, heading } = draw($('cv'), built.model, distance, { textSize: built.textSize, profile: built.profile });
   $('cv').title = `Abschnitt ${section + 1}, ${entries} Kartenelemente`;
   say('playDistance', `${km.format(distance / 1000)} / ${km.format(built.distance / 1000)} km`);
   showRide(distance, heading);

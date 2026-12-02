@@ -331,10 +331,19 @@ export function draw(canvas, model, distM, options = {}) {
 
   // 2 Dec: the bottom band of the patch (firmware/elev/elev.c el_plain): rows 237-255 72 % white, the progress line in
   // rows 245-247 (dark to the rider, grey after) and the blue rider mark. On the unit a route with an elevation section
-  // shows its climb chart in this band; the preview keeps the plain line.
+  // shows its climb chart in this band; the preview draws a simple profile above the line (no lens part).
   {
     const L = (all.at(-1)?.[2] ?? 0) / 100, px = L ? Math.round(W * Math.min(distM, L) / L) : 0;
     g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillRect(0, 237, W, 19);
+    const P = options.profile;   // climb chart: the whole route, height between the lowest and highest point (rows 237-244)
+    if (L && P?.length > 1) {
+      const lo = Math.min(...P.map(p => p.elevation)), span = Math.max(1, Math.max(...P.map(p => p.elevation)) - lo);
+      for (let x = 0, i = 0; x < W; x++) {
+        const d = L * (x + 0.5) / W; while (i < P.length - 1 && P[i + 1].distance <= d) i++;
+        const h = 1 + Math.round(7 * (P[i].elevation - lo) / span);
+        g.fillStyle = rgb565(x < px ? '#5a6068' : '#9aa0a8'); g.fillRect(x, 245 - h, 1, h);
+      }
+    }
     g.fillStyle = rgb565('#202327'); g.fillRect(0, 245, px, 3);
     g.fillStyle = rgb565('#b7bac0'); g.fillRect(px, 245, W - px, 3);
     g.fillStyle = rgb565(RIDER_BLUE); g.fillRect(px - 1, 237, 2, 19); path(g, [[px - 5, 237], [px + 5, 237], [px, 242]]); g.fill();
