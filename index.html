@@ -12,14 +12,23 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --fg:#e8ebef; --mut:#9aa5b1; --card:#1d2126; --bd:#2c323a; --acc:#4d8ff0; } }
   body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width:520px; margin:0 auto; padding:16px; }
-  h1 { font-size:20px; margin:4px 0 12px; }
+  h1 { font-size:20px; margin:4px 0 2px; }
+  .lead { margin:0 0 12px; color:var(--mut); font-size:13px; }
+  h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--acc); color:#fff; font-size:12px; }
+  .opts label { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:40px; border-top:1px solid var(--bd); }
+  .opts label:first-child { border-top:0; }
+  .opts select, details select { font:inherit; padding:5px 8px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
+  .opts select:disabled { opacity:.45; }
+  .btn:has(input:disabled) { opacity:.45; }
+  #warn { margin:10px 0 0; white-space:pre-line; }
   section { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:14px; margin-bottom:12px; }
   button, .btn { display:block; box-sizing:border-box; width:100%; font:inherit; text-align:center; padding:12px 14px; border-radius:9px; border:0; background:#1f6fe0; color:#fff; }
   .region-row { display:flex; align-items:center; gap:12px; }
+  .region-row h2 { margin-bottom:2px; }
   .region-row > div { flex:1; min-width:0; }
   a { color:var(--acc); }
   .sub { font-size:13px; color:var(--mut); }
-  .k { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--mut); }
   #regionInfo { font-weight:600; overflow-wrap:anywhere; }
   #regionInfo[data-state="none"], #regionInfo[data-state="error"] { font-weight:400; color:var(--mut); }
   #regionInfo[data-state="error"] { color:#b4231b; }
@@ -85,9 +94,10 @@
 <body>
 <main>
   <h1>CC700 Map</h1>
+  <p class="lead">GPX to a CC700 route with a street map. Needs the patch on firmware V1.415.</p>
   <section class="region">
     <div class="region-row">
-      <div><div class="k">Map data</div><div id="regionInfo" data-state="none">Not loaded</div><div id="regionSub" class="sub"></div></div>
+      <div><h2><span class="n">1</span>Map data</h2><div id="regionInfo" data-state="none">Not loaded</div><div id="regionSub" class="sub"></div></div>
       <label class="btn ghost">Load<input id="regionFile" type="file" hidden></label>
     </div>
     <details id="regionHelp">
@@ -97,18 +107,42 @@
         <li>City not listed? Use <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">BBBike extract</a>: draw a box, format <b>Protocol Buffer (PBF)</b>. The link comes by e-mail.</li>
         <li>Push <b>Load</b> and choose the file. Once: it stays on this phone.</li>
       </ol>
-      <p class="fine">Large regions: <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a>. open your region, download <code>…-latest.osm.pbf</code>.</p>
+      <p class="fine">Large regions: <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a>: open your region, download <code>…-latest.osm.pbf</code>.</p>
       <p class="fine">© OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a> · Free to use. Name the source when you share maps made from it.</p>
     </details>
   </section>
   <section>
-    <p class="warning">Only for the CC700 with the cc27 patch on firmware V1.415.</p>
-    <label class="btn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
-    <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Map build progress"></progress>
-    <div id="sum" class="mut" role="status">Turns a GPX into a CC700 route with turn instructions, street names and a map.</div>
+    <h2><span class="n">2</span>Map</h2>
+    <div class="opts">
+      <label>Text size <select id="textSize"><option value="0" selected>12 px</option><option value="1">14 px</option><option value="2">16 px</option></select></label>
+      <label><span><input id="wayback" type="checkbox"> Way back</span> <select id="waybackReach" aria-label="Way-back reach"><option value="line1k">1 km</option><option value="line2k">2 km</option><option value="line3k" selected>3 km</option></select></label>
+      <label><span><input id="names" type="checkbox"> Names</span></label>
+      <label><span><input id="elevation" type="checkbox"> Climb chart</span></label>
+    </div>
+    <details><summary>More layers</summary>
+      <label><input id="signals" type="checkbox"> Traffic signals</label>
+      <label><input id="stops" type="checkbox"> Tram stops</label>
+      <label><input id="trams" type="checkbox"> Tram lines</label>
+      <label><input id="rough" type="checkbox"> Unpaved tracks</label>
+      <label><input id="paths" type="checkbox"> Footways and paths</label>
+      <label><input id="details" type="checkbox"> Park paths, cycleways beside roads</label>
+      <label><input id="lanes" type="checkbox"> Separate carriageways</label>
+    </details>
+    <details><summary>Test</summary>
+      <label>Preview speed <input id="speed" type="number" value="18" min="8" max="45"> km/h</label>
+      <label><input id="ownLines" type="checkbox"> Own lines (off: stock lines)</label>
+      <label><input id="testText" type="checkbox"> Test text top left</label>
+    </details>
+  </section>
+  <section>
+    <h2><span class="n">3</span>Route</h2>
+    <label class="btn" id="gpxBtn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
+    <progress id="buildBar" max="100" value="0" hidden aria-label="Map build progress"></progress>
+    <div id="sum" class="mut" role="status">Load map data first.</div>
+    <p id="warn" class="warning" hidden></p>
     <div id="out" hidden>
       <h2 id="previewTitle">Map preview</h2>
-      <p id="previewNote" class="mut">240 × 256 pixels, device colours. Font, line drawing and GPS behaviour are approximate.</p>
+      <p id="previewNote" class="mut">The unit screen, 240 × 256 px. Fonts and lines are close, not exact.</p>
       <div class="device-screen">
         <div class="device-viewport">
           <div class="device-map">
@@ -143,32 +177,12 @@
       <input id="pos" type="range" step="any" min="0" max="1" value="0" aria-label="Position along the route">
       <details><summary id="turnsN">Turns</summary><ol id="turns"></ol></details>
     </div>
-    <details>
-      <summary>Settings</summary>
-      <label>Speed km/h <input id="speed" type="number" value="18" min="8" max="45"></label>
-      <fieldset><legend>Map layers</legend>
-        <label><input id="names" type="checkbox"> Names (streets, water, parks, POIs)</label>
-        <label>Text size <select id="textSize"><option value="0" selected>12 px</option><option value="1">14 px</option><option value="2">16 px</option></select></label>
-        <label><input id="signals" type="checkbox"> Traffic signals</label>
-        <label><input id="stops" type="checkbox"> Tram stops</label>
-        <label><input id="trams" type="checkbox"> Tram lines</label>
-        <label><input id="rough" type="checkbox"> Mark unpaved tracks</label>
-        <label><input id="paths" type="checkbox"> Footways and paths</label>
-        <label><input id="details" type="checkbox"> Park paths and cycleways beside roads</label>
-        <label><input id="lanes" type="checkbox"> Separate carriageways (tram in the middle)</label>
-        <label><input id="wayback" type="checkbox"> Way-back line and far map</label>
-        <label>Way-back reach <select id="waybackReach"><option value="line1k">1 km</option><option value="line2k">2 km</option><option value="line3k" selected>3 km</option></select></label>
-        <label><input id="ownLines" type="checkbox"> Own lines (off: lines of the original firmware)</label>
-        <label><input id="testText" type="checkbox"> Test text top left</label>
-        <label><input id="elevation" type="checkbox"> Elevation of the next kilometre, bottom right corner on the route</label>
-      </fieldset>
-      <div class="mut">Map data: OpenStreetMap, from the file on this phone. The page asks no map server.</div>
-    </details>
   </section>
   <section>
+    <h2><span class="n">4</span>Send</h2>
     <button id="sendBtn" disabled>Send to CC700</button>
     <progress id="sendProg" max="1" value="0" hidden></progress>
-    <div id="dev" class="mut">Close OnelapFit and stop navigation on the CC700 first. The route arrives as a new route on the unit.</div>
+    <div id="dev" class="mut">Close OnelapFit and stop the navigation on the CC700 first.</div>
   </section>
   <pre id="log" hidden></pre>
   <p class="mut">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Unofficial project, not affiliated with Magene/GEOID. Use at your own risk. <a href="https://github.com/bariskayhan93/cc700-map">Source code</a></p>

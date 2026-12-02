@@ -40,7 +40,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   const cc27 = readFileSync(new URL('../js/cc27_file.js', import.meta.url), 'utf8');
   for (const id of ['fw', 'previewStyle', 'optOrig', 'ground']) assert.doesNotMatch(html, new RegExp(`id="${id}"`));
-  assert.match(html, /<select id="waybackReach"><option value="line1k">1 km<\/option><option value="line2k">2 km<\/option><option value="line3k" selected>3 km<\/option><\/select>/);
+  assert.match(html, /<select id="waybackReach"[^>]*><option value="line1k">1 km<\/option><option value="line2k">2 km<\/option><option value="line3k" selected>3 km<\/option><\/select>/);
   for (const id of ['wayback', 'ownLines', 'testText', 'elevation']) assert.match(html, new RegExp(`<input id="${id}" type="checkbox">`));   // cc29: the corner chart is back
   assert.doesNotMatch(html, /id="arrows"/);   // the turn-arrow layer is removed (18 Nov)
   assert.match(app, /\$\(k\)\.checked = true;   \/\/ default on/);
@@ -51,7 +51,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /if \(!c\.report\.handover\) \{ r = plain\(\); model = r\.model; \}/, 'WP 6: the handover route only with a far map');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
   assert.match(cc27, /addWayback\(geo, \{reach: r, cells\}\)/);
-  assert.match(app, /no far map: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
+  assert.match(app, /'No far map: ' \+ c\.report\.farReason/);   // review finding 4: the warning says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page builds for cc27 only, way-back on by default');
 }

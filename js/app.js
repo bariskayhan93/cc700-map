@@ -45,7 +45,11 @@ $('gpx').onchange = () => {
 };
 $('speed').onchange = requestBuild;
 // 2 Dec: the map data file on the phone (js/region.js); 1 MB = 2^20 B, as Geofabrik and BBBike.
-const regionShow = (state, text, sub = '') => { $('regionInfo').dataset.state = state; say('regionInfo', text); say('regionSub', sub); $('regionHelp').open = state !== 'ready'; };
+const regionShow = (state, text, sub = '') => {
+  $('regionInfo').dataset.state = state; say('regionInfo', text); say('regionSub', sub); $('regionHelp').open = state !== 'ready';
+  $('gpx').disabled = state !== 'ready';                         // step 3 needs step 1
+  if (!gpxFile) say('sum', state === 'ready' ? 'Choose a GPX track, or share one to this page.' : 'Load map data first.');
+};
 const regionText = m => [m.name.replace(/(-latest)?\.osm\.pbf$/i, ''), [(m.size / 1048576).toFixed(0) + ' MB',
   new Date(m.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), ].join(' · ')];
 regionMeta().then(m => m ? regionShow('ready', ...regionText(m)) : regionShow('none', 'Not loaded')).catch(e => regionShow('error', e.message));
@@ -64,6 +68,8 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['t
     requestBuild();
   };
 }
+const reachOn = () => { $('waybackReach').disabled = !$('wayback').checked; };   // the reach only with the way back
+$('wayback').addEventListener('change', reachOn); reachOn();
 try { const r = localStorage.getItem('cc700-reach'); if (r === 'line1k' || r === 'line2k' || r === 'line3k') $('waybackReach').value = r; } catch {}
 try { const t = localStorage.getItem('cc700-text-size'); if (t === '1' || t === '2') $('textSize').value = t; } catch {}
 $('textSize').onchange = () => {
@@ -134,7 +140,7 @@ async function build() {
     const tRoute = performance.now();
     // cc27 sections (way-back, far map, corner chart): appended after the check, so the route part of the file is the
     // verified one. Any failure keeps the plain route file.
-    let wayback = '';
+    let wayback = '', wbWarn = [];
     if ($('wayback').checked || sw.elevation) {
       progress(80, 'Way-back data from the map cells');
       try {
@@ -145,15 +151,13 @@ async function build() {
         r.file = c.file;
         if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
         const km = c.report.reach ? (/(\d)k$/.exec(c.report.reach) || [0, '?'])[1] + ' km' : '';
-        wayback = (c.report.waybackBytes ? ` · way-back data ${((c.report.waybackBytes + (c.report.greyBytes ?? 0)) / 1024).toFixed(0)} KB (${km})` : '') +
-          (c.report.elevationBytes ? ' · elevation' : '') +
-          (c.report.farReason ? ' · no far map: ' + c.report.farReason : '') +
-          (c.report.waybackError ? ' · no way-back data: ' + c.report.waybackError : '');
+        wayback = c.report.waybackBytes ? `way back ${km}` : '';
+        wbWarn = [c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
         log(JSON.stringify({cc27: c.report}));
       } catch (e) {
         if (needsBuild) return;
         r = plain(); model = r.model;                                  // any failure keeps the plain route file
-        wayback = ' · no way-back data: ' + e.message;
+        wbWarn = ['No way back: ' + e.message];
         log(e.stack || e.message);
       }
     }
@@ -161,14 +165,15 @@ async function build() {
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
-    say('sum', `${gpx.name} → CC700 Route ${id} · ${(r.distance / 1000).toFixed(1)} km · ${(r.file.length / 1024).toFixed(0)} KB` +
-      wayback + timing +
-      (lines.length ? '' : ' · no street data: no map and no street names') +
-      ` · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
-      (r.mapStat.reducedContextBlocks ? ` · dense area: far context limited in ${r.mapStat.reducedContextBlocks} blocks (at least 300 m)` : '') +
-      (coverage.missingCells ? ' · outer map data partly not available' : '') +
-      (r.navigationEvidence.warnings.includes('no-street-data') ? (g => ` · warning: no street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: turn instructions are missing there. Load map data that covers the route.`)(r.navigationEvidence.streetGap) : '') +
-      (r.navigationEvidence.warnings.includes('sparse-unmatched-route') ? ' · warning: the coarse GPX track does not follow the street data; turn instructions can be missing. Use a GPX with more original points.' : ''));
+    // 2 Dec: one short status line; warnings on their own line; the details go to the log (?debug).
+    const ev = r.navigationEvidence.warnings, g = r.navigationEvidence.streetGap;
+    const warn = [...wbWarn, lines.length ? '' : 'No street data: no map and no street names.',
+      ev.includes('no-street-data') ? `No street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: no turn instructions there. Load map data that covers the route.` : '',
+      ev.includes('sparse-unmatched-route') ? 'The GPX track has few points and does not follow the streets: turn instructions can be missing.' : ''].filter(Boolean);
+    say('sum', [gpx.name, `${(r.distance / 1000).toFixed(1)} km`, `${(r.file.length / 1024).toFixed(0)} KB`, wayback, `${s(tEnd - t0)} s`].filter(Boolean).join(' · '));
+    say('warn', warn.join('\n')); $('warn').hidden = !warn.length;
+    log(`route ${id}${timing} · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
+      (r.mapStat.reducedContextBlocks ? ` · far context limited in ${r.mapStat.reducedContextBlocks} blocks` : '') + (coverage.missingCells ? ' · outer map data partly missing' : ''));
     log(JSON.stringify({navigationEvidence:r.navigationEvidence}));
     log(JSON.stringify(r.mapStat));
     say('turnsN', `Turns (${r.sections.length})`);
