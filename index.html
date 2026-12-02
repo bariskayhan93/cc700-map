@@ -9,16 +9,18 @@
 <meta name="theme-color" content="#1f6fe0">
 <style>
   :root { --bg:#f6f7f8; --fg:#1b1f24; --mut:#5f6b7a; --acc:#1f6fe0; --card:#fff; --bd:#dde2e8; }
+  @media (min-width:700px) { body { font-size:15px; } main { padding-top:24px; } }
   @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --fg:#e8ebef; --mut:#9aa5b1; --card:#1d2126; --bd:#2c323a; --acc:#4d8ff0; } }
-  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:520px; margin:0 auto; padding:16px; }
+  body { margin:0; font:16px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); -webkit-text-size-adjust:100%; }
+  main { max-width:560px; margin:0 auto; padding:12px 16px calc(16px + env(safe-area-inset-bottom)); }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--acc); margin:0 8px 0 0; vertical-align:-4px; }
   h1 { font-size:20px; margin:4px 0 2px; }
   .lead { margin:0 0 12px; color:var(--mut); font-size:13px; }
   h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
   .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--acc); color:#fff; font-size:12px; }
-  .opts label { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:40px; border-top:1px solid var(--bd); }
+  .opts label { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; border-top:1px solid var(--bd); }
   .opts label:first-child { border-top:0; }
-  .opts select, details select { font:inherit; padding:5px 8px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
+  .opts select, details select { font:inherit; min-height:36px; padding:5px 10px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
   .opts select:disabled { opacity:.45; }
   .est { margin-inline-start:auto; font-size:12px; font-weight:400; color:var(--mut); }
   .btn:has(input:disabled) { opacity:.45; }
@@ -39,12 +41,11 @@
   .steps code { font-size:12px; }
   .fine { margin:10px 0 0; font-size:12px; color:var(--mut); }
   button:disabled { opacity:.45; }
-  #previewTitle { font-weight:600; }
   .warning { margin:0 0 14px; padding:8px 10px; border-inline-start:3px solid #c7821a; background:var(--bg); font-size:13px; }
   #previewTitle { font-size:15px; margin:14px 0 0; }
   .playback { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; }
-  .playback button { width:auto; min-width:100px; padding:6px 12px; }
-  .playback select { font:inherit; padding:5px 7px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
+  .playback button { width:auto; min-width:100px; padding:10px 16px; }
+  .playback select { font:inherit; min-height:40px; padding:5px 8px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
   #playDistance { margin-inline-start:auto; color:var(--mut); font-size:13px; font-variant-numeric:tabular-nums; }
   .mut { color:var(--mut); font-size:13px; margin-top:8px; }
   .device-screen { container-type:inline-size; width:min(100%, 360px); box-sizing:border-box; margin:10px auto 4px; overflow:hidden; border:6px solid #26313d; border-radius:4px; color:#16212c; background:#f6f8fa; }
@@ -86,8 +87,8 @@
   .ride-metrics small { font-size:calc(11 * var(--device-pixel)); font-weight:600; }
   input[type=range], progress { width:100%; margin-top:8px; }
   input[type=number] { width:64px; font:inherit; padding:4px 6px; }
-  details { margin-top:10px; } summary { color:var(--mut); font-size:13px; padding:4px 0; }
-  details label { display:block; margin-top:8px; }
+  details { margin-top:6px; } summary { color:var(--mut); font-size:14px; padding:10px 0; cursor:pointer; }
+  details label { display:flex; align-items:center; min-height:44px; }
   ol { padding-left:24px; margin:6px 0; max-height:220px; overflow:auto; font-size:13px; }
   pre { font-size:11px; max-height:160px; overflow:auto; white-space:pre-wrap; color:var(--mut); }
 </style>
@@ -95,22 +96,21 @@
 <body>
 <main>
   <h1>CC700 Map</h1>
-  <p class="lead">GPX to a CC700 route with a street map. Needs the patch on firmware V1.415.</p>
+  <p class="lead">GPX to a CC700 route with a map. Needs the V1.415 patch.</p>
   <section class="region">
     <div class="region-row">
       <div><h2><span class="n">1</span>Map data</h2><div id="regionInfo" data-state="none">Not loaded</div><div id="regionSub" class="sub"></div></div>
       <label class="btn ghost">Load<input id="regionFile" type="file" hidden></label>
     </div>
     <details id="regionHelp">
-      <summary>How to get map data</summary>
+      <summary>Get map data</summary>
       <ol class="steps">
-        <li>Open the <a href="https://download.bbbike.org/osm/bbbike/" target="_blank" rel="noopener">BBBike city list</a>, tap your city, download <b>Protocol Buffer (PBF)</b>. No sign-up.</li>
-        <li>City not listed? Use <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">BBBike extract</a>: draw a box, format <b>Protocol Buffer (PBF)</b>. The link comes by e-mail.</li>
-        <li>Push <b>Load</b> and choose the file. Once: it stays on this phone.</li>
+        <li><a href="https://download.bbbike.org/osm/bbbike/" target="_blank" rel="noopener">BBBike</a>: your city, <b>Protocol Buffer (PBF)</b>.</li>
+        <li>Not listed? <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">BBBike extract</a>: draw a box, <b>PBF</b> (link by e-mail).</li>
+        <li><b>Load</b> the file. Once: it stays on this phone.</li>
       </ol>
-      <p class="fine">Large regions: <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a>: open your region, download <code>…-latest.osm.pbf</code>.</p>
-      <p class="fine">© OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a> · Free to use. Name the source when you share maps made from it.</p>
-    </details>
+      <p class="fine">Large region: <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a> <code>…-latest.osm.pbf</code>.</p>
+          </details>
   </section>
   <section>
     <h2><span class="n">2</span>Map<span id="sizeEst" class="est" title="File size of a 50 km route with these choices (measured rate)"></span></h2>
@@ -126,24 +126,24 @@
       <label><input id="trams" type="checkbox"> Tram lines</label>
       <label><input id="rough" type="checkbox"> Unpaved tracks</label>
       <label><input id="paths" type="checkbox"> Footways and paths</label>
-      <label><input id="details" type="checkbox"> Park paths, cycleways beside roads</label>
+      <label><input id="details" type="checkbox"> Park paths, side cycleways</label>
       <label><input id="lanes" type="checkbox"> Separate carriageways</label>
     </details>
     <details><summary>Test</summary>
       <label>Preview speed <input id="speed" type="number" value="18" min="8" max="45"> km/h</label>
-      <label><input id="testText" type="checkbox"> Test text top left</label>
+      <label><input id="testText" type="checkbox"> Test text</label>
     </details>
   </section>
   <section>
     <h2><span class="n">3</span>Route</h2>
     <label class="btn" id="gpxBtn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
-    <p class="mut">No GPX yet? Plan one with heights on <a href="https://bikerouter.de" target="_blank" rel="noopener">bikerouter.de</a>, or convert a Google Maps route on <a href="https://gmaps2gpx.com" target="_blank" rel="noopener">gmaps2gpx.com</a>.</p>
+    <p class="mut">No GPX? Plan on <a href="https://bikerouter.de" target="_blank" rel="noopener">bikerouter.de</a> · Google Maps: <a href="https://gmaps2gpx.com" target="_blank" rel="noopener">gmaps2gpx.com</a></p>
     <progress id="buildBar" max="100" value="0" hidden aria-label="Map build progress"></progress>
     <div id="sum" class="mut" role="status">Load map data first.</div>
     <p id="warn" class="warning" hidden></p>
     <div id="out" hidden>
       <h2 id="previewTitle">Map preview</h2>
-      <p id="previewNote" class="mut">The unit screen, 240 × 256 px. Fonts and lines are close, not exact.</p>
+      <p id="previewNote" class="mut">As on the unit; close, not exact.</p>
       <div class="device-screen">
         <div class="device-viewport">
           <div class="device-map">
@@ -183,10 +183,10 @@
     <h2><span class="n">4</span>Send</h2>
     <button id="sendBtn" disabled>Send to CC700</button>
     <progress id="sendProg" max="1" value="0" hidden></progress>
-    <div id="dev" class="mut">Close OnelapFit and stop the navigation on the CC700 first.</div>
+    <div id="dev" class="mut">First close OnelapFit and stop navigation on the CC700.</div>
   </section>
   <pre id="log" hidden></pre>
-  <p class="mut">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Unofficial project, not affiliated with Magene/GEOID. Use at your own risk. <a href="https://github.com/bariskayhan93/cc700-map">Source code</a></p>
+  <p class="mut">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · Unofficial, not Magene/GEOID · Own risk · <a href="https://github.com/bariskayhan93/cc700-map">Source</a></p>
 </main>
 <script type="module" src="js/app.js"></script>
 </body>

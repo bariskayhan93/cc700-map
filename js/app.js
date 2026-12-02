@@ -282,27 +282,27 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
   const { name, file } = built;
   sending = true; upd();
   try {
-    if (!dev?.dev?.gatt.connected) { say('dev', 'connecting …'); dev = new CC700(log); await dev.connect(); }
+    if (!dev?.dev?.gatt.connected) { say('dev', 'Connecting …'); dev = new CC700(log); await dev.connect(); }
     const checked = await checkWayback(file);   // owner ruling (18 Nov): a mismatched way-back trailer is not sent
     const note = checked.status === 'dropped' ? ' The way-back data did not match the route file: sent without way-back data.' : '';
     const sent = checked.file, kb = (sent.length / 1024).toFixed(0);
     // The CC700 reports no free storage over BLE (not found in the protocol). The unit keeps a route only after its CRC
     // check, so a full storage shows as a failed send or a missing route: then the rider gets the reason and the fix.
     const before = await dev.routeList();
-    const full = `Possible cause: the CC700 storage is full (route ${kb} KB, ${before.length} routes on the unit). Delete old routes on the CC700 and send again.`;
-    say('dev', `sende ${kb} KB …`); $('sendProg').hidden = false;
+    const full = `Maybe the CC700 is full (${before.length} routes): delete old routes and send again.`;
+    say('dev', `Sending ${kb} KB …`); $('sendProg').hidden = false;
     const t0 = performance.now(); let sentName = name;
     try {
       sentName = await dev.sendFile(name, sent, new DataView(sent.buffer, sent.byteOffset, sent.byteLength).getUint32(0, true), (i, n) => { $('sendProg').max = n; $('sendProg').value = i; });
     } catch (e) {
       log(e.stack || e.message);
-      say('dev', `Route not saved (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Connection lost: hold the CC700 near the phone and send again.'));
+      say('dev', `Route not saved (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Connection lost: hold the CC700 close and send again.'));
       return;
     }
-    const sec = (performance.now() - t0) / 1000, rate = ` (${kb} KB in ${sec.toFixed(0)} s, ${(sent.length / 1024 / sec).toFixed(1)} KB/s)`;
+    const sec = (performance.now() - t0) / 1000, rate = ` (${kb} KB, ${sec.toFixed(0)} s)`;
     log(JSON.stringify({send: {bytes: sent.length, ms: Math.round(sec * 1000)}}));
     const list = await dev.routeList();
-    say('dev', list.includes(sentName) ? `Sent as new route ${sentName}${rate}. ${list.length} routes on the unit.${note}`
+    say('dev', list.includes(sentName) ? `Sent: ${sentName}${rate}. ${list.length} routes on the unit.${note}`
       : `Route not in the route list of the CC700: ${sentName}. ${full}`);
   } catch (e) { say('dev', 'Error: ' + e.message); log(e.stack || e.message); } finally {
     $('sendProg').hidden = true;
