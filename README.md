@@ -30,7 +30,7 @@ forest tracks with the climb chart.*
 | Points of interest | none | **S** shop, **+** church, **W** drinking water |
 | Missed a turn | a straight red line to the route | a purple line along the streets back to the route |
 | Elevation | none | a climb chart: whole route, next 3 km enlarged, climb ahead |
-| Route file, 70 km | route only | 2.01 MB at 2 km reach, 2.72 MB at 3 km; the page keeps every file under 4 MB |
+| Route file, 50 km | route only | about 600 KB (way back off) to 1.8 MB (3 km reach); the page keeps every file under 4 MB |
 
 ![Stock firmware on the CC700: turn card, blue route with chevrons, compass, scale and the remaining distance](docs/comparison/onelapfit-user-reference.png)
 
@@ -130,22 +130,23 @@ way back for it.
 
 | Part | Reach | Rule (page code) |
 |---|---|---|
-| **Detailed map** | 300 m | Main roads, rail and tram to 450 m. When a block is too full, only distant context is reduced. |
-| **Far map** | to the way-back reach | Areas and main and minor roads, cycleways, tracks, paths and rivers. |
+| **Detailed map** | 300 m | Main roads, rail and tram to 450 m. No area fills (the far map has them). |
+| **Far map** | to the way-back reach, 700 m with the way back off | Areas and main and minor roads, cycleways, tracks, paths and rivers. |
 | **Way-back data** | 1, 2 or 3 km | Streets in boxes around the route. Above 700 km² the reach steps down. |
-| **File limit** | 4,000,000 B | Over it: far map at 2 km, then no far map, then reach 3 → 2 → 1 km. The climb chart stays. |
+| **File limit** | 4,000,000 B | Over it: far map at 2 km, then reach 3 → 2 → 1 km, then the file of way back off. The climb chart stays. |
 
-**One 70 km route, built by the page on 30 Nov after the 2 m way-back thinning:**
+**File size of a 50 km route** (all layers on). Step 2 of the page shows the same estimate for your choice.
 
-| Reach | File | Route and detailed map | Far map | Way-back data | Climb chart |
-|---|---:|---:|---:|---:|---:|
-| 2 km | **2.01 MB** | 538 KB | 719 KB | 717 KB | 33 KB |
-| 3 km | **2.72 MB** | 540 KB | 1,079 KB | 1,068 KB | 33 KB |
+| Way back | File | Send time (Bluetooth) |
+|---|---:|---:|
+| off (far map 700 m) | about 600 KB | about 2 min |
+| 1 km (default) | about 900 KB | about 3 min |
+| 2 km | about 1.35 MB | about 4 min |
+| 3 km | about 1.8 MB | about 5 min |
 
-A 100 km route at 3 km reach is about 3.90 MB (estimate from the 70 km parts, not built).
-
-**Send time.** Bluetooth from the page: 5.7 KB/s, so the 70 km route takes about 6 minutes at 2 km reach and about 8 minutes
-at 3 km. The unit checks the CRC before it keeps a file. Measured from a Mac, not yet from a phone.
+The figures are the rates of a 70 km test route through towns and fields, scaled to 50 km (2 Dec). The 1–3 km rates are
+measured on the page; the "off" rate is from a host build. A city route is about 1.75 times larger. Bluetooth from the
+page sends 5.7 KB/s (measured from a Mac, not yet from a phone); the unit checks the CRC before it keeps a file.
 
 ## Limits and known gaps
 
