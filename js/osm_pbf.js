@@ -76,7 +76,8 @@ function primitive(data, on) {
     if (f === 1) { const t = b.sub(); while (t.more()) { if (t.key() === 1) { const [s, e] = t.range(); strs.push(utf8.decode(data.subarray(s, e))); } else t.skip(); } }
     else if (f === 2) groups.push(b.range()); else if (f === 17) gran = b.varint(); else if (f === 19) latOff = b.int64(); else if (f === 20) lonOff = b.int64(); else b.skip();
   }
-  const deg7 = (off, v) => { const e9 = off + gran * v; if (e9 % 100) throw new Error('PBF: coordinate finer than 1e-7°'); return e9 / 100; };
+  const deg7 = gran === 100 && !latOff && !lonOff ? (off, v) => v      // the default precision: the value is already in 1e-7°
+    : (off, v) => { const e9 = off + gran * v; if (e9 % 100) throw new Error('PBF: coordinate finer than 1e-7°'); return e9 / 100; };
   const tags = (keys, vals) => { const t = {}; for (let i = 0; i < keys.length; i++) t[strs[keys[i]]] = strs[vals[i]]; return t; };
   for (const [s, e] of groups) {
     const g = new Pb(data, s, e);
@@ -137,6 +138,9 @@ function meets(pts, [s, w, n, e]) {
   return false;
 }
 const key = (r, c) => r + ',' + c;
+const bounds = pts => { let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity; for (const [a, o] of pts) { if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; } return [s, w, n, e]; };
+const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];   // two boxes [s, w, n, e]
+const wayMeets = (w, bx) => overlaps(w.bb, bx) && meets(w.pts, bx);                           // the box test first (2 Dec: 207,000 ways per cell)
 const cellOf = (la7, lo7) => [Math.floor(la7 / 1e7 / DLAT), Math.floor(lo7 / 1e7 / DLON)];
 const box7 = vals => vals.map(v => Math.round(Number(v.toFixed(4)) * 1e7));   // the query box (4 decimals, as js/osm.js)
 
@@ -147,9 +151,10 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   for (const k of cells) { const [r, c] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.add(key(r + i, c + j)); }
   const isNear = (la, lo) => near.has(key(...cellOf(la, lo)));
   const coords = new Coords(), tagged = [], rels = new Map(), blocks = [];
-  let time = null, done = 0;
-  const each = async (want, on) => {           // blocks of the kinds in want (0: all, pass 1)
-    for (const b of want ? blocks.filter(b => b.kinds & want) : blocks) {
+  let time = null, done = 0, cur = null;
+  const each = async (want, on, pick = () => true) => {   // blocks of the kinds in want (0: all, pass 1) that pick accepts
+    for (const b of want ? blocks.filter(b => b.kinds & want && pick(b)) : blocks) {
+      cur = b;
       const kinds = primitive(await blobData(src, b.off, b.size), on);
       if (!want) b.kinds = kinds;
       onProgress?.(++done, Math.max(done, blocks.length * 2));   // pass 1 reads every block, passes 2 and 3 nearly all again
@@ -159,13 +164,15 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   for (let off = 0; off < src.size;) {
     const b = await blob(src, off); off = b.next;
     if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size)).time;
-    else if (b.type === 'OSMData') blocks.push(b);
+    else if (b.type === 'OSMData') blocks.push({...b, lo: Infinity, hi: -Infinity});
   }
   await each(0, {
-    node(id, la, lo, t) { if (!isNear(la, lo)) return; coords.add(id, la, lo); if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t}); },
+    node(id, la, lo, t) { if (id < cur.lo) cur.lo = id; if (id > cur.hi) cur.hi = id;   // the node ids of the block (pass 3 skips blocks)
+      if (!isNear(la, lo)) return; coords.add(id, la, lo); if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t}); },
     rel(id, members, t) { if (mapRel(t) || poi(t)) rels.set(id, {id, members, t}); },
   });
   coords.finish();
+  const t1 = Date.now();
   // pass 2: ways
   const memberOf = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') memberOf.add(m.ref);
   const ways = new Map();
@@ -177,19 +184,23 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   for (const [id, r] of rels) if (!r.members.some(m => (m.type === 'way' && ways.get(m.ref)?.close) || (m.type === 'node' && coords.at(m.ref) >= 0))) rels.delete(id);
   const keep = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') keep.add(m.ref);
   for (const [id, w] of ways) if (!(w.ours && w.close) && !keep.has(id)) ways.delete(id);
+  const t2 = Date.now();
   // pass 3: the other nodes of these ways and relations
   const missing = new Set();
   for (const w of ways.values()) for (const n of w.refs) if (coords.at(n) < 0) missing.add(n);
   for (const r of rels.values()) for (const m of r.members) if (m.type === 'node' && coords.at(m.ref) < 0) missing.add(m.ref);
   const far = new Coords();
-  if (missing.size) await each(1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }});
+  // only the node blocks whose id range holds a missing id (2 Dec: 9 cells, 4.9 s for all node blocks)
+  const ids = Float64Array.from(missing).sort(), holds = b => { let a = 0, z = ids.length; while (a < z) { const m = (a + z) >> 1; if (ids[m] < b.lo) a = m + 1; else z = m; } return a < ids.length && ids[a] <= b.hi; };
+  if (missing.size) await each(1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }}, holds);
   far.finish();
+  const t3 = Date.now();
   const pt = id => { let i = coords.at(id); if (i >= 0) return [coords.la[i], coords.lo[i]]; i = far.at(id); return i >= 0 ? [far.la[i], far.lo[i]] : null; };
   let incomplete = 0;
-  for (const w of ways.values()) { w.pts = w.refs.map(pt); if (w.pts.some(p => !p)) { incomplete++; w.pts = w.pts.filter(Boolean); } }
+  for (const w of ways.values()) { w.pts = w.refs.map(pt); if (w.pts.some(p => !p)) { incomplete++; w.pts = w.pts.filter(Boolean); } w.bb = bounds(w.pts); }
 
   const geom = pts => pts.map(([la, lo]) => ({lat: la / 1e7, lon: lo / 1e7}));
-  const relMeets = (r, bx) => r.members.some(m => (m.type === 'way' && ways.has(m.ref) && meets(ways.get(m.ref).pts, bx)) || (m.type === 'node' && pt(m.ref) && meets([pt(m.ref)], bx)));
+  const relMeets = (r, bx) => r.members.some(m => (m.type === 'way' && ways.has(m.ref) && wayMeets(ways.get(m.ref), bx)) || (m.type === 'node' && pt(m.ref) && meets([pt(m.ref)], bx)));
   const center = pts => { let s = 90e7, w = 180e7, n = -90e7, e = -180e7; for (const [a, o] of pts) { s = Math.min(s, a); n = Math.max(n, a); w = Math.min(w, o); e = Math.max(e, o); }
     const dla = x => (x + 910000000) / 10000000 - 91, dlo = x => x / 10000000;   // as Overpass: its stored lat (+91) and lon, mean in double, 7 places
     return {lat: Number(((dla(s) + dla(n)) / 2).toFixed(7)), lon: Number(((dlo(w) + dlo(e)) / 2).toFixed(7))}; };
@@ -200,17 +211,17 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const relGeom = r => ({type: 'relation', id: r.id, members: r.members.map(m => m.type === 'way' && ways.has(m.ref) ? {...m, geometry: geom(ways.get(m.ref).pts)}
     : m.type === 'node' && pt(m.ref) ? {...m, lat: pt(m.ref)[0] / 1e7, lon: pt(m.ref)[1] / 1e7} : {...m}), tags: r.t});
   return {
-    time, stats: {blocks: blocks.length, nearNodes: coords.n, farNodes: far.n, ways: ways.size, relations: rels.size, taggedNodes: tagged.length, incompleteWays: incomplete, ms: Date.now() - t0},
+    time, stats: {blocks: blocks.length, nearNodes: coords.n, farNodes: far.n, ways: ways.size, relations: rels.size, taggedNodes: tagged.length, incompleteWays: incomplete, ms: Date.now() - t0, passMs: [t1 - t0, t2 - t1, t3 - t2]},
     mapAnswer(r, c) {                          // js/osm.js mapQuery: out geom
       const bx = box7([r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN]);
-      return [...wayList.filter(w => w.ours && mapWay(w.t) && meets(w.pts, bx)).map(wayGeom), ...relList.filter(x => mapRel(x.t) && relMeets(x, bx)).map(relGeom)];
+      return [...wayList.filter(w => w.ours && mapWay(w.t) && wayMeets(w, bx)).map(wayGeom), ...relList.filter(x => mapRel(x.t) && relMeets(x, bx)).map(relGeom)];
     },
     nodesAnswer(r, c) {                        // js/osm.js nodesQuery: out center, then the steps with out geom
       const bx = box7([r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON]);
       return [...nodeList.filter(x => meets([[x.la, x.lo]], bx)).map(x => ({type: 'node', id: x.id, lat: x.la / 1e7, lon: x.lo / 1e7, tags: x.t})),
-        ...wayList.filter(w => w.ours && poi(w.t) && meets(w.pts, bx)).map(w => ({type: 'way', id: w.id, center: center(w.pts), nodes: w.refs, tags: w.t})),
+        ...wayList.filter(w => w.ours && poi(w.t) && wayMeets(w, bx)).map(w => ({type: 'way', id: w.id, center: center(w.pts), nodes: w.refs, tags: w.t})),
         ...relList.filter(x => poi(x.t) && relMeets(x, bx)).map(x => ({type: 'relation', id: x.id, center: center(relPts(x)), members: x.members.map(m => ({...m})), tags: x.t})),
-        ...wayList.filter(w => w.ours && steps(w.t) && meets(w.pts, bx)).map(wayGeom)];
+        ...wayList.filter(w => w.ours && steps(w.t) && wayMeets(w, bx)).map(wayGeom)];
     },
   };
 }
