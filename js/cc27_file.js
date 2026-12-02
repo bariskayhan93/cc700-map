@@ -7,6 +7,7 @@ import {farSection} from './far_map.js';
 
 export const F_OWN = 1, F_TEXT = 2, F_AA = 8, F_CYC = 16, F_PROJ = 64;   // firmware/common/types.h
 export const FILE_LIMIT = 4_000_000;                 // page guard of a route file
+export const OFF_FAR_M = 700;                        // far map reach with the way back off (2 Dec: screen corners stay full)
 
 // The flags of every map block.
 // textSize: 0, 1, 2 = names in 12, 14, 16 px (2 Dec, bits 7-8, F_SIZE_SHIFT in types.h).
@@ -15,10 +16,10 @@ export function cc27Flags({ownLines = true, testText = true, textSize = 0} = {})
 }
 
 // The route file with its sections (2 Dec: one design). routeFile is the handover route (map.handover: detail map near
-// the route only); the far map (type 4) shows the rest out to the reach, 1 km when the way back is off. wayback adds the
+// the route only); the far map (type 4) shows the rest out to the reach, OFF_FAR_M when the way back is off. wayback adds the
 // way-back section (type 1). elevation: the type 3 lens chart; it stays in every case. Over the file limit the far map
 // drops to 2 km, then the reach steps down 3 -> 2 -> 1 km. A failed way back gives the file of way back off (far map
-// 1 km); without a far map the file keeps only the route and the chart.
+// OFF_FAR_M); without a far map the file keeps only the route and the chart.
 // report.waybackError / report.farReason say why a section is missing.
 export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
@@ -29,7 +30,7 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
     onStatus?.(0, 'Way-back data from the map cells');
     try { w = await addWayback(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; if (!wayback) break; wayback = false; r = 'line1k'; continue; }
     const src = cells?.far; let far = null; report.farReason = src ? null : 'no far map data';
-    const reachM = {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach];
+    const reachM = wayback ? {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach] : OFF_FAR_M;
     for (const fm of reachM > 2000 ? [reachM, 2000] : [reachM]) {
       try { far = src && farSection(w, src, undefined, fm); } catch (err) { report.farReason = err.message; far = null; }
       if (!far) { report.farReason ??= 'no far map cell'; break; }

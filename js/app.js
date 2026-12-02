@@ -71,7 +71,7 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['t
 }
 // 2 Dec: file size of a 50 km route, from the measured rate of the 69.8 km test route (KB/km, all layers on): way back off
 // 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
-const KB_PER_KM = {off: 12.7, line1k: 18.0, line2k: 27.1, line3k: 35.8};
+const KB_PER_KM = {off: 11.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
 const reachOn = () => {                                          // the reach only with the way back; the size estimate
   $('waybackReach').disabled = !$('wayback').checked;
   say('sizeEst', `50 km ≈ ${Math.round(50 * KB_PER_KM[$('wayback').checked ? $('waybackReach').value : 'off'] / 50) * 50} KB`);
@@ -120,7 +120,7 @@ async function build() {
     if (needsBuild) return;
     if (gpx.pts.length < 2) throw new Error('GPX has no track points');
     // way-back from the map cells (30 Nov): the cells out to the reach + 200 m, no separate street request
-    const wbMeters = ($('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] : 1000) + 200;   // the far map is 1 km when the way back is off
+    const wbMeters = ($('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] : 1000) + 200;   // way back off: the cells of 1 km (the far map is made from them, 700 m)
     const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, waybackCells, timing: osmTiming } =
       await loadOSM(gpx.pts, (f, text) => { if (!needsBuild) progress(60 * f, text); }, undefined,
         {coverageMeters: 1000, waybackMeters: wbMeters});

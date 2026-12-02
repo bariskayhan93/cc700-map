@@ -96,9 +96,9 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.deepEqual(flat.sections, [3]);   // no way-back without the cells, but the chart section stays
   assert.notEqual(flat.file.length, plain.length);
   assert.match(flat.report.waybackError, /map cells/);
-  // 2 Dec: way back off: the far map at 1 km, no way-back section
+  // 2 Dec: way back off: the far map at 700 m, no way-back section
   const off = await cc27Sections(plain, {cells, reach: 'line3k', wayback: false});
-  assert.deepEqual(off.sections, [4, 3]); assert.equal(off.report.farReachM, 1000);
+  assert.deepEqual(off.sections, [4, 3]); assert.equal(off.report.farReachM, 700);
   assert.equal(readFile(off.file).far?.cells.length, off.report.farCells, 'the preview reads the far map (section 4)');
   const {checkWayback} = await import('../js/wayback.js');
   assert.equal((await checkWayback(c.file)).status, 'ok');
