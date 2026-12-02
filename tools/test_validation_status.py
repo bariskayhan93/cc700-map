@@ -66,7 +66,7 @@ class ZeroTestsAreNotPasses(unittest.TestCase):
 
     def test_the_four_python_files_without_a_main_now_have_one(self):
         tools=Path(__file__).resolve().parent
-        for name in ("test_loop_start.py","test_loop_start_build.py","test_recovery_native.py","test_target_probe_session.py"):
+        for name in ("test_loop_start.py","test_recovery_native.py","test_target_probe_session.py"):   # test_loop_start_build.py: removed in 2f4a443
             self.assertIn('unittest.main()',(tools/name).read_text(),name)
 
 

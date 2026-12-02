@@ -47,11 +47,10 @@ map left a white wedge before (east or south), with a route made after this chan
 symbol images stay below it in the chain (restore-lens, restore-symbols). Still open from the lens image: the
 stationary check of the fixed 96 px window in the final 3 km.
 
-**Open.** Ride test of the current image; stationary check of names and symbols; the page status shows `NaN KB` for the
-way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; the far map is drawn
-about 8 m north of the detail map at latitude 51° (the constant of `far_mu` in `firmware/mapdraw/map.c` is
-5,004,011; 5,004,000 is the exact value; found 29 Nov with the host frame renderer, not yet fixed); decode of the crash
-core of 22 Nov.
+**Open.** Ride test of the current image; the page status shows `NaN KB` for the
+way-back size; N5 and the owner's route without symbols; 70 km routes can pass the 4 MB guard; decode of the crash
+core of 22 Nov. Fixed: the far map was drawn about 13 m north of the detail map at latitude 51° (constant of `far_mu`
+in `firmware/mapdraw/map.c` 5,004,011, exact 5,004,000; fixed in 7b3780b, on the unit since 956e2010).
 
 ## Record of 17 to 20 Nov 2026 (history)
 
