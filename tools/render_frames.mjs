@@ -65,7 +65,7 @@ async function buildRouteFile() {
     const region = opt('--region', null);                 // the .osm.pbf (and its .poly), comma-separated
     if (region) {
       await page.locator('#regionFile').setInputFiles(region.split(','));
-      await page.waitForFunction(() => /^Region map file: [^s]|not saved/.test(document.getElementById('regionInfo').textContent), null, {timeout: 600000});
+      await page.waitForFunction(() => /ready|error/.test(document.getElementById('regionInfo').dataset.state), null, {timeout: 600000});
       console.log(await page.textContent('#regionInfo'));
     }
     await page.evaluate(() => {   // every map layer on; the reach of 3 km (cc27 is the only target)

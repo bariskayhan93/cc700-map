@@ -44,15 +44,16 @@ $('gpx').onchange = () => {
   requestBuild();
 };
 $('speed').onchange = requestBuild;
-// 2 Dec: the region map file (js/region.js) replaces the Overpass servers.
-const regionText = m => m ? `Region map file: ${m.name}, ${(m.size / 1e6).toFixed(0)} MB, data of ${new Date(m.time).toISOString().slice(0, 10)}, border: ${m.poly ? 'polygon' : 'box only'}`
-  : 'No region map file on the phone. Map cells made before stay usable.';
-regionMeta().then(m => { say('regionInfo', regionText(m)); $('regionHelp').open = !m; }).catch(e => say('regionInfo', 'Region map file: ' + e.message));
+// 2 Dec: the map data file on the phone (js/region.js); 1 MB = 2^20 B, as Geofabrik.
+const regionShow = (state, text, sub = '') => { $('regionInfo').dataset.state = state; say('regionInfo', text); say('regionSub', sub); $('regionHelp').open = state !== 'ready'; };
+const regionText = m => [m.name.replace(/(-latest)?\.osm\.pbf$/i, ''), [(m.size / 1048576).toFixed(0) + ' MB',
+  new Date(m.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), m.poly ? 'exact border' : 'box border'].join(' · ')];
+regionMeta().then(m => m ? regionShow('ready', ...regionText(m)) : regionShow('none', 'Not loaded')).catch(e => regionShow('error', e.message));
 $('regionFile').onchange = async () => {
   const files = [...$('regionFile').files]; $('regionFile').value = '';
-  say('regionInfo', 'Region map file: saving on the phone…');
-  try { say('regionInfo', regionText(await saveRegion(files))); $('regionHelp').open = false; if (gpxFile) requestBuild(); }
-  catch (e) { say('regionInfo', 'Region map file not saved: ' + (e.name === 'QuotaExceededError' ? 'not enough storage for the page' : e.message)); }
+  regionShow('saving', 'Saving…');
+  try { regionShow('ready', ...regionText(await saveRegion(files))); if (gpxFile) requestBuild(); }
+  catch (e) { regionShow('error', e.name === 'QuotaExceededError' ? 'Not enough storage on this phone' : e.message); }
 };
 // cc27 switches, each saved: way-back and far map (wayback), own lines (F_OWN), test text (F_TEXT), corner chart (type 3).
 for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['testText', 'cc700-text'], ['elevation', 'cc700-elev']]) {

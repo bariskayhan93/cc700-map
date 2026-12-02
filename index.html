@@ -9,13 +9,25 @@
 <meta name="theme-color" content="#1f6fe0">
 <style>
   :root { --bg:#f6f7f8; --fg:#1b1f24; --mut:#5f6b7a; --acc:#1f6fe0; --card:#fff; --bd:#dde2e8; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --fg:#e8ebef; --mut:#9aa5b1; --card:#1d2126; --bd:#2c323a; } }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --fg:#e8ebef; --mut:#9aa5b1; --card:#1d2126; --bd:#2c323a; --acc:#4d8ff0; } }
   body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width:520px; margin:0 auto; padding:16px; }
   h1 { font-size:20px; margin:4px 0 12px; }
   section { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:14px; margin-bottom:12px; }
-  button, .btn { display:block; box-sizing:border-box; width:100%; font:inherit; text-align:center; padding:12px 14px; border-radius:9px; border:0; background:var(--acc); color:#fff; }
-  .btn + .btn { margin-top:8px; }
+  button, .btn { display:block; box-sizing:border-box; width:100%; font:inherit; text-align:center; padding:12px 14px; border-radius:9px; border:0; background:#1f6fe0; color:#fff; }
+  .region-row { display:flex; align-items:center; gap:12px; }
+  .region-row > div { flex:1; min-width:0; }
+  a { color:var(--acc); }
+  .sub { font-size:13px; color:var(--mut); }
+  .k { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--mut); }
+  #regionInfo { font-weight:600; overflow-wrap:anywhere; }
+  #regionInfo[data-state="none"], #regionInfo[data-state="error"] { font-weight:400; color:var(--mut); }
+  #regionInfo[data-state="error"] { color:#b4231b; }
+  .btn.ghost { width:auto; padding:8px 18px; background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .steps { margin:8px 0 0; padding-inline-start:20px; font-size:14px; }
+  .steps li { margin:6px 0; }
+  .steps code { font-size:12px; }
+  .fine { margin:10px 0 0; font-size:12px; color:var(--mut); }
   button:disabled { opacity:.45; }
   #previewTitle { font-weight:600; }
   .warning { margin:0 0 14px; padding:8px 10px; border-inline-start:3px solid #c7821a; background:var(--bg); font-size:13px; }
@@ -73,26 +85,25 @@
 <body>
 <main>
   <h1>CC700 Map</h1>
+  <section class="region">
+    <div class="region-row">
+      <div><div class="k">Map data</div><div id="regionInfo" data-state="none">Not loaded</div><div id="regionSub" class="sub"></div></div>
+      <label class="btn ghost">Load<input id="regionFile" type="file" multiple hidden></label>
+    </div>
+    <details id="regionHelp">
+      <summary>How to get map data</summary>
+      <ol class="steps">
+        <li><a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a>: open your region (250 MB or less). Download <code>…-latest.osm.pbf</code> and <code>….poly</code>.</li>
+        <li>Or <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">BBBike</a>: draw a box, format <i>Protocol Buffer (PBF)</i>. The link comes by e-mail.</li>
+        <li>Push <b>Load</b> and choose the files. Once: they stay on this phone.</li>
+      </ol>
+      <p class="fine">© OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ODbL</a> · Free to use. Name the source when you share maps made from it.</p>
+    </details>
+  </section>
   <section>
     <p class="warning">Only for the CC700 with the cc27 patch on firmware V1.415.</p>
-    <label class="btn">Region map file<input id="regionFile" type="file" multiple hidden></label>
     <label class="btn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
     <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Map build progress"></progress>
-    <div id="regionInfo" class="mut"></div>
-    <details id="regionHelp">
-      <summary>Where to get a region map file</summary>
-      <div class="mut">
-        <p>The page needs OpenStreetMap data of the area you ride in, as one <b>.osm.pbf</b> file. Both sources below are free and legal to use. Download on Wi-Fi, once; the file stays on the phone.</p>
-        <p><b>1. Geofabrik (ready regions, updated every day).</b> Open <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">download.geofabrik.de</a> and go down to the smallest region that holds your rides, for example Europe → Germany → Nordrhein-Westfalen → Regierungsbezirk Düsseldorf. On that page download:</p>
-        <ul>
-          <li><b>[region]-latest.osm.pbf</b>: the map data. Choose a region of 250 MB or less: a larger file takes longer on the phone.</li>
-          <li>the <b>.poly</b> file of the same region (under "Other Formats and Auxiliary Files"): its exact border. Without it the page uses the box around the region and leaves out cells near the border.</li>
-        </ul>
-        <p><b>2. BBBike extract (your own area).</b> Open <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">extract.bbbike.org</a>, move the box over your riding area, choose the format <b>Protocol Buffer (PBF)</b>, enter your e-mail address and push "extract". You get a download link by e-mail after some minutes. No .poly file is needed: the page uses the box.</p>
-        <p>Then push <b>Region map file</b> and choose the .osm.pbf file (on Geofabrik choose it together with the .poly file). To ride in another area, or to get newer map data, choose a new file; the page then makes the cells near the next route again.</p>
-        <p><b>Licence.</b> The data is © OpenStreetMap contributors under the <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Open Database License (ODbL)</a>. You can use it free of charge. If you publish maps, route files or data made from it, name "© OpenStreetMap contributors" and keep the ODbL terms. Download a file only when you need it: do not download the same file again and again with a script.</p>
-      </div>
-    </details>
     <div id="sum" class="mut" role="status">Turns a GPX into a CC700 route with turn instructions, street names and a map.</div>
     <div id="out" hidden>
       <h2 id="previewTitle">Map preview</h2>
@@ -149,7 +160,7 @@
         <label><input id="testText" type="checkbox"> Test text top left</label>
         <label><input id="elevation" type="checkbox"> Elevation of the next kilometre, bottom right corner on the route</label>
       </fieldset>
-      <div class="mut">Map data comes from a region map file on the phone: an OpenStreetMap extract (.osm.pbf), for example a region of <a href="https://download.geofabrik.de/">download.geofabrik.de</a> with its .poly file (exact border), or an area of <a href="https://extract.bbbike.org/">extract.bbbike.org</a>. Choose it once with "Region map file"; it stays on the phone. The build makes only the cells of about 5 km near the route and keeps them. No map server is asked. Choose a newer file to update the map data.</div>
+      <div class="mut">Map data: OpenStreetMap, from the file on this phone. The page asks no map server.</div>
     </details>
   </section>
   <section>

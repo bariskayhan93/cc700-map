@@ -37,14 +37,14 @@ export function regionCovers(meta, r, c) {
 // files: the chosen files (one .osm.pbf, and/or one .poly). A .poly alone adds the border to the file on the phone.
 export async function saveRegion(files) {
   const pbf = files.find(f => /\.pbf$/i.test(f.name)), polyFile = files.find(f => /\.poly$/i.test(f.name));
-  if (!pbf && !polyFile) throw new Error('Choose a .osm.pbf file (and its .poly file)');
+  if (!pbf && !polyFile) throw new Error('Choose a .osm.pbf file');
   const cache = await caches.open(CACHE);
   let meta = pbf ? null : await (await cache.match(META))?.json();
-  if (!pbf && !meta) throw new Error('Choose the .osm.pbf file first');
+  if (!pbf && !meta) throw new Error('Load the .osm.pbf file first');
   const poly = polyFile ? parsePoly(await polyFile.text()) : null;
   if (pbf) {
     const info = await pbfInfo(blobSource(pbf));
-    if (!info.bbox && !poly) throw new Error('The file has no area box; add its .poly file');
+    if (!info.bbox && !poly) throw new Error('The file has no area box: load its .poly file too');
     await navigator.storage?.persist?.().catch(() => false);              // ask the browser not to remove it
     await cache.put(FILE, new Response(pbf));
     meta = {name: pbf.name, size: pbf.size, time: info.time ? info.time * 1000 : pbf.lastModified, bbox: info.bbox, poly};
@@ -64,15 +64,15 @@ export async function openRegion() {
     meta, time: meta.time, covers: (r, c) => regionCovers(meta, r, c),
     async convert(keys, onProgress) {
       const res = await (await caches.open(CACHE)).match(FILE);
-      if (!res) throw new Error('The region map file is not on the phone any more; choose it again');
+      if (!res) throw new Error('The map data file is gone from this phone. Load it again.');
       const blob = await res.blob(), worker = new Worker(new URL('./region_worker.js', import.meta.url), {type: 'module'}), out = new Map();
       try {
         return await new Promise((ok, fail) => {
           worker.onmessage = ({data}) => {
             if (data.key) out.set(data.key, data); else if ('progress' in data) onProgress?.(data.progress);
-            else if (data.error) fail(new Error('Region file: ' + data.error)); else if (data.stats) { out.stats = data.stats; ok(out); }
+            else if (data.error) fail(new Error('Map data: ' + data.error)); else if (data.stats) { out.stats = data.stats; ok(out); }
           };
-          worker.onerror = e => fail(new Error('Region file: the converter stopped (' + (e.message || 'memory?') + ')'));
+          worker.onerror = e => fail(new Error('Map data: the converter stopped (' + (e.message || 'out of memory?') + ')'));
           worker.postMessage({blob, keys});
         });
       } finally { worker.terminate(); }

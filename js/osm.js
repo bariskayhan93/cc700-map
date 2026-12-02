@@ -275,9 +275,9 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   const rc = key => key.split(',').map(Number);
   const cellDue = x => !x || x.v !== NAMES_V || (region && x.t < region.time), nodesDue = x => !x || !(x.v >= NODES_V) || (region && x.t < region.time);
   const outside = [...required].filter(k => !have.get(k).cell && !region?.covers(...rc(k)));
-  if (outside.length) throw new Error(`Map data not loaded: ${outside.length} cell(s) near the route are ${region ? 'outside the region file' : 'not on the phone'} (first: ${outside[0]}). Load a region map file (.osm.pbf) that covers the route.`);
+  if (outside.length) throw new Error(region ? `Map data not loaded: the route leaves the loaded area (${outside.length} cell${outside.length > 1 ? 's' : ''}, first ${outside[0]}). Load map data that covers it.` : 'Map data not loaded: no map data on this phone. Load it under Map data.');
   const due = keys.filter(k => region?.covers(...rc(k)) && (cellDue(have.get(k).cell) || nodesDue(have.get(k).nc)));
-  const made = due.length ? await timed('convertMs', region.convert(due, f => onProgress?.(f * 0.95, `Map data from the region file (${due.length} cells)`))) : new Map();
+  const made = due.length ? await timed('convertMs', region.convert(due, f => onProgress?.(f * 0.95, `Map data: ${due.length} new cells`))) : new Map();
   for (const key of keys) {
     const extra = wbOnly.has(key);
     onProgress?.(0.95 + 0.05 * n++ / total, 'Map data');
@@ -285,7 +285,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     const got = made.get(key);
     if (got && cellDue(cell)) { cell = { ...got.cell, t: region.time, v: NAMES_V }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; }
     if (got && nodesDue(nc)) { nc = { ...got.nodes, t: region.time }; await timed('cacheMs', store.put('n' + key, nc)); }
-    if (!cell && required.has(key)) throw new Error('Map data not loaded: cell ' + key + ' was not made from the region file');
+    if (!cell && required.has(key)) throw new Error('Map data not loaded: cell ' + key + ' was not made');
     if (!cell) { if (extra) wayback.missing++; else coverage.missingCells++; continue; }   // optional: outside the region file
     farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)
     if (extra) {                                                            // a way-back cell: street data only
