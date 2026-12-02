@@ -45,16 +45,18 @@ forest tracks with the climb chart.*
 | The patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
 | Map data | An OpenStreetMap extract (`.osm.pbf`): a city file from the [BBBike city list](https://download.bbbike.org/osm/bbbike/) (no sign-up), an own area from [extract.bbbike.org](https://extract.bbbike.org/), or a region from [download.geofabrik.de](https://download.geofabrik.de/). The page keeps it and asks no map server. |
 
-## Start in six steps
+## Start in four steps
 
-1. Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.
-2. Under **Map data**, push **Load** and choose the `.osm.pbf` file. Do this once; choose a newer file to update the map data.
-3. Under **Settings**, pick the map layers and the **Way-back reach**: 1, 2 or 3 km.
-4. Push **Choose GPX**, or share a GPX file to the page from another app. The page makes the route at once. The first
-   route in a new area makes its map cells from the region file (Mac, 9 cells: 32 s; the phone takes longer).
-5. **Play** shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.
-6. Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push **Send to CC700**.
-   The route menu of the CC700 shows the GPX name. The unit lists 5 routes.
+Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android. The page has four numbered steps:
+
+1. **Map data:** push **Load** and choose the `.osm.pbf` file. Once; it stays on the phone. A newer file updates it.
+2. **Map:** text size (12, 14 or 16 px), way back (1, 2 or 3 km), names, climb chart. **More layers** has the rest.
+   The page keeps these choices.
+3. **Route:** push **Choose GPX**, or share a GPX file to the page. The page makes the route and shows it as the unit
+   will: **Play** at 1×, 4× or 8×, or move the slider. The first route in a new area makes its map cells from the
+   map data file (Mac, 9 cells: 17 s; a phone takes longer).
+4. **Send:** close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700, push
+   **Send to CC700**. The route menu shows the GPX name. The unit lists 5 routes.
 
 The unit draws what the file holds. After a page update, make the route again to get the new map parts.
 
@@ -70,8 +72,8 @@ with the climb chart.*
 |---|---|
 | **Coloured map** | Roads by class with edge and core, built-up areas, green, water, rail, tram, cycleways, paths, bridges and tunnels. |
 | **Far map** | Areas and streets beyond the detailed map, out to the way-back reach. |
-| **Names** | Upright, in the stock font, at most 24 for each frame, never on top of each other. Streets black, water blue, parks and forest green, POI dark red. |
-| **POI symbols** | **S**, **+**, **W**. A symbol stays when its name has no room. |
+| **Names** | Upright, in a stock font of 12, 14 or 16 px, at most 24 for each frame, never on top of each other or of the overlays. Streets black, water blue, parks and forest green, POI dark red. |
+| **POI symbols** | **S**, **+**, **W** in a 17 px disc. A symbol stays when its name has no room or is near the route. |
 | **Signals and tram stops** | Amber dots for traffic signals, violet dots for tram stops. |
 | **Rough tracks** | Unpaved ways, only where OpenStreetMap has surface or track data. |
 | **Way-back line** | Off the route, a purple line along the streets back to the route. |
@@ -148,7 +150,7 @@ at 3 km. The unit checks the CRC before it keeps a file. Measured from a Mac, no
 ## Limits and known gaps
 
 - **Patch install: tested on one unit only** (1 Dec 2026). See [The patch](#the-patch).
-- **No ride test of the current image.** Boot and stationary checks are not a ride.
+- **No ride test of the current image** (956e2010). Boot and a stationary check (2 Dec) are not a ride.
 - **Turns on noisy or sparse tracks** can give a missed or a false prompt (noisy GPS recordings, planner exports with
   few points).
 - **The way-back line** needs a street within 15 m and complete street data for the area. Forest tracks without a
@@ -167,11 +169,10 @@ hook words and the version text. The stock partition `ota_0` is never written.
 | map line | `0x4205bd98` | `cc_line` (`firmware/mapdraw/map.c`) | own line drawer for the map entries |
 | route | `0x420496b8` | `wb_rt` (`firmware/wayback/wb_device.c`) | way-back line, then the stock route line |
 
-| Item | Value (1 Dec 2026) |
+| Item | Value (2 Dec 2026) |
 |---|---|
-| Release image | `956e2010`, from source `ed0a460` (text size 12/14/16 px, 17 px POI symbols, names clear of the bottom overlays). Not yet on the test unit |
-| Image on the test unit | `67a516d1`, from source `237f190`, in `ota_1` (flash `0x440000`): same code, far map about 8 m north |
-| Code room (real limit) | area 2: 17,320 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
+| Release image | `956e2010`, from source `ed0a460`. On the test unit in `ota_1` (flash `0x440000`) since 2 Dec |
+| Code room (real limit) | area 2: 17,448 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
 | Version text in the image | `CC700_V1.414-cc27-…` (the unit menu shows V1.415) |
 | Builder | `tools/patch_build.py` with the patch in `tools/patch/release/`. It writes files only and never writes to a unit. |
 
