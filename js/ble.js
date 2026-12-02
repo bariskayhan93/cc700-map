@@ -63,9 +63,12 @@ export class CC700 {
   }
   // one lost ack must not lose the route: the device CRC-checks TMP/TEMP_<name> before it moves it into NAVIGATION,
   // so a failed attempt never becomes a route. Retry the whole transfer (known commands only).
+  // 2 Dec: the unit keeps the part of a failed transfer (TMP/TEMP_<name>, "continue trans") and appends a restart to it:
+  // the size check then fails. So a retry sends under a new name (route_x_2.bin); the result is the name the unit keeps.
   async sendFile(name, file, ts, onProgress, tries = 3) {
     for (let t = 1; ; t++) {
-      try { return await this.sendOnce(name, file, ts, onProgress, t === 1 ? WINDOW : 1); }   // a retry waits for each ack
+      const as = t === 1 ? name : name.replace(/\.bin$/, `_${t}.bin`);
+      try { await this.sendOnce(as, file, ts, onProgress, t === 1 ? WINDOW : 1); return as; }   // a retry waits for each ack
       catch (e) { if (t >= tries || !this.dev.gatt.connected) throw e; this.log(`attempt ${t} failed: ${e.message}; retry`); await sleep(2000); }
     }
   }
