@@ -1,4 +1,5 @@
 import { loadOSM } from './osm.js';
+import { saveRegion, regionMeta } from './region.js';
 import { parseGPX, buildRoute } from './route.js';
 import { nameImage, nameImageWidth } from './names.js';
 import { readFile, draw } from './preview.js';
@@ -12,7 +13,7 @@ function say(id, text) {
   const node = $(id);
   if (node.textContent !== text) node.textContent = text;
 }
-// 30 Nov: the build shows its phase and an overall percent (bar and status line), also while a server is busy.
+// 30 Nov: the build shows its phase and an overall percent (bar and status line).
 // Weights: map cells 0-60 %, route 60-75 %, handover map 75-80 %, way-back and far map 80-99 %.
 let barPct = 0, barText = '';
 function progress(pct, text) {
@@ -20,7 +21,6 @@ function progress(pct, text) {
   const bar = $('buildBar'); bar.hidden = false; bar.value = barPct;
   say('sum', `${text} · ${barPct} %`);
 }
-const busy = text => say('sum', `${barText} · ${barPct} % · ${text}`);   // the Overpass client waits or changes server
 const barDone = () => { $('buildBar').hidden = true; };
 const Q = new URLSearchParams(location.search), DEBUG = Q.has('debug');   // ?debug: Bluetooth log + remote DevTools access
 const log = s => { if (DEBUG) say('log', (new Date().toLocaleTimeString() + ' ' + s + '\n' + $('log').textContent).slice(0, 20000)); };
@@ -44,6 +44,16 @@ $('gpx').onchange = () => {
   requestBuild();
 };
 $('speed').onchange = requestBuild;
+// 2 Dec: the region map file (js/region.js) replaces the Overpass servers.
+const regionText = m => m ? `Region map file: ${m.name}, ${(m.size / 1e6).toFixed(0)} MB, data of ${new Date(m.time).toISOString().slice(0, 10)}, border: ${m.poly ? 'polygon' : 'box only'}`
+  : 'No region map file on the phone. Map cells made before stay usable.';
+regionMeta().then(m => say('regionInfo', regionText(m))).catch(e => say('regionInfo', 'Region map file: ' + e.message));
+$('regionFile').onchange = async () => {
+  const files = [...$('regionFile').files]; $('regionFile').value = '';
+  say('regionInfo', 'Region map file: saving on the phone…');
+  try { say('regionInfo', regionText(await saveRegion(files))); if (gpxFile) requestBuild(); }
+  catch (e) { say('regionInfo', 'Region map file not saved: ' + (e.name === 'QuotaExceededError' ? 'not enough storage for the page' : e.message)); }
+};
 // cc27 switches, each saved: way-back and far map (wayback), own lines (F_OWN), test text (F_TEXT), corner chart (type 3).
 for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['testText', 'cc700-text'], ['elevation', 'cc700-elev']]) {
   $(k).checked = true;   // default on
@@ -91,8 +101,8 @@ async function build() {
     // way-back from the map cells (30 Nov): the cells out to the reach + 200 m, no separate street request
     const wbMeters = $('wayback').checked ? {line1k: 1000, line2k: 2000, line3k: 3000}[$('waybackReach').value] + 200 : 0;
     const { lines, areas, water, rails, green, trams, wlines, signals, stops, landmarks, coverage, navigationLines, waybackCells, timing: osmTiming } =
-      await loadOSM(gpx.pts, (i, n) => { if (!needsBuild) progress(60 * i / n, `Map data ${i + 1}/${n}`); }, undefined,
-        {coverageMeters: 1000, waybackMeters: wbMeters, onWait: busy});
+      await loadOSM(gpx.pts, (f, text) => { if (!needsBuild) progress(60 * f, text); }, undefined,
+        {coverageMeters: 1000, waybackMeters: wbMeters});
     if (needsBuild) return;
     const tOsm = performance.now();
     progress(60, 'Building the route');
@@ -150,7 +160,7 @@ async function build() {
     built = { ...r, model, speedKmh, name: `route_${id}.bin` };
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
-    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), plain: Math.round(tPlain - tOsm), handover: Math.round(tRoute - tPlain), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), serverMs: Math.round(osmTiming.serverMs), cacheMs: Math.round(osmTiming.cacheMs)}}));
+    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), plain: Math.round(tPlain - tOsm), handover: Math.round(tRoute - tPlain), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
     say('sum', `${gpx.name} → CC700 Route ${id} · ${(r.distance / 1000).toFixed(1)} km · ${(r.file.length / 1024).toFixed(0)} KB` +
       wayback + timing +
       (lines.length ? '' : ' · no street data: no map and no street names') +

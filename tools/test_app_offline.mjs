@@ -9,21 +9,20 @@ globalThis.fetch=async()=>{requests++;throw Error('network disabled by audit')};
 Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});
 const track=[[0.025,0.04],[0.026,0.041]];
 const empty=()=>({v:7,t:Date.now(),lines:[],areas:[],water:[],rails:[]});
+// 2 Dec: map cells come from the region file on the phone (js/region.js), never from the network.
 for(const [label,cell] of [['fresh',empty()],['stale',{...empty(),t:0,v:1}]]){
  requests=0;
- await loadOSM(track,null,{get:async k=>k.startsWith('n')?{t:Date.now(),sig:[],stop:[]}:cell,put:async()=>{throw Error('unexpected write')}});
- assert.equal(requests,0);console.log('PASS offline '+label+' cached cells retained');
+ await loadOSM(track,null,{get:async k=>k.startsWith('n')?{t:Date.now(),sig:[],stop:[]}:cell,put:async()=>{throw Error('unexpected write')}},{region:null});
+ assert.equal(requests,0);console.log('PASS no region file: '+label+' cached cells retained');
 }
 requests=0;
-await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}}),/Map data not loaded/);
-assert(requests>0);console.log('PASS missing mandatory cell rejects when fetch fails');
+await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}},{region:null}),/Map data not loaded.*not on the phone/);
+assert.equal(requests,0);console.log('PASS missing mandatory cell without a region file rejects, no network');
+await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}},{region:{time:1,covers:()=>false,convert:async()=>{throw Error('not called')}}}),/outside the region file/);
+console.log('PASS missing mandatory cell outside the region file rejects before conversion');
 requests=0;
-await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:empty(),put:async()=>{throw Error('unexpected write')}});
-assert.equal(requests,0);console.log('PASS missing optional nodes stays offline');
-Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});
-requests=0;
-await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:{...empty(),v:8},put:async()=>{throw Error('unexpected write')}});
-assert(requests>0);console.log('PASS online optional nodes tolerates fetch failure');
+await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:empty(),put:async()=>{throw Error('unexpected write')}},{region:null});
+assert.equal(requests,0);console.log('PASS missing optional nodes without a region file');
 Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});
 {
  const r=buildRoute({name:'Synthetic 70km',pts:[[0,0,0],[0.63,0,0]]},[],{id:'synthetic',speedKmh:18,nameImage:()=>new Uint8Array(42)});

@@ -1,14 +1,14 @@
-// Roads and built-up areas on demand. The page asks the Overpass API for OpenStreetMap data per grid cell
-// (0.05° x 0.08°, about 5.5 km; the server sees cells, not the route), generalizes it and keeps the result on
-// the phone (Cache API). Rules: OSRM bicycle profile access, OpenMapTiles zoom-13 selection.
+// Roads and built-up areas on demand. The page reads OpenStreetMap data per grid cell (0.05° x 0.08°, about 5.5 km)
+// from the region file on the phone (js/region.js; 2 Dec, before: the Overpass API), generalizes it and keeps the
+// result on the phone (Cache API). Rules: OSRM bicycle profile access, OpenMapTiles zoom-13 selection.
 import { frame, rdp, lineLen, hav } from './geo.js';
 import { captureNavigationSource, mergeNavigationSources } from './navsource.js';
-import { overpassJSON } from './overpass_client.js';
+import { openRegion } from './region.js';
+import { pbfRegion } from './osm_pbf.js';
 import { DLAT, DLON, MARGIN, HIGHWAY, WATER_LU, BUILT, GREEN_LU, GREEN_LEI, GREEN_NAT, WATERWAY, RAILWAY, POIS, ACCESS_KEY, ACCESS_KEY_RE } from './osm_filter.js';
-let overpassWait = null;                             // loadOSM: the page's status line while the client waits for a server
 const REACH = 0.005;                                // cells within ~550 m of the route are loaded
 const CELL_V = 9, NAMES_V = 11;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov); 11: reservoir and basin areas (1 Dec)
-const CACHE = 'cc700-osm-v3', MAX_AGE = 30 * 864e5; // a cell is loaded again after 30 days
+const CACHE = 'cc700-osm-v3';                       // a cell is made again from a newer region file (its time: the data time)
 const isBuilt = t => new RegExp('^(' + BUILT + ')$').test(t.landuse || ''), isGreen = t => new RegExp('^(' + GREEN_LU + ')$').test(t.landuse || '') || new RegExp('^(' + GREEN_LEI + ')$').test(t.leisure || '') || new RegExp('^(' + GREEN_NAT + ')$').test(t.natural || '');
 // line flags for the styled map (patched firmware): bit 0 bridge, bit 1 tunnel, bits 2-4 layer + 2, bit 5 cycleway, bit 6 positively tagged unpaved/rough surface
 const lflags = t => { const L = Math.max(-2, Math.min(2, parseInt(t.layer) || 0)), br = /^(yes|viaduct|boardwalk)$/.test(t.bridge || ''), tu = /^(yes|culvert)$/.test(t.tunnel || '') || L < 0;
@@ -188,12 +188,8 @@ export function mapQuery(r, c) {                     // the map query of a cell 
   const box = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN].map(v => v.toFixed(4)).join(',');
   return `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[landuse~"^(${WATER_LU})$"];rel[landuse~"^(${WATER_LU})$"];way[waterway~"^(${WATERWAY})$"];way[railway~"^(${RAILWAY})$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
 }
-async function overpass(r, c) {
-  const q = mapQuery(r, c);
-  return (await overpassJSON(q, {timeoutMs: 100000, onWait: overpassWait})).json.elements;   // js/overpass_client.js: servers, 429 wait
-}
-// cc27: node cells of version 2 have the landmarks; 28 Nov: version 3 has the conveniences too. An older cell is loaded
-// again when the phone is online.
+// cc27: node cells of version 2 have the landmarks; 28 Nov: version 3 has the conveniences too. An older cell is made
+// again from the region file.
 // 30 Nov: version 4 also has what the way-back tree needs besides the map cells (js/wayback.js cellAnswer): the nodes with
 // an access tag that the block rule reads (js/recovery_transitions.js nodeBlock; only those tags are kept) and the steps
 // ways (the map cells do not ask for steps). With them the way-back bytes equal those of the large street request
@@ -213,11 +209,7 @@ export function nodesQuery(r, c) {                   // traffic signals, tram st
     `node[~"${ACCESS_KEY_RE}"~"."];);out center;` +
     `way[highway=steps];out geom;`;
 }
-async function overpassNodes(r, c) {
-  const q = nodesQuery(r, c);
-  return (await overpassJSON(q, {timeoutMs: 70000, onWait: overpassWait})).json.elements;
-}
-export function nodeCell(els) {                             // a node cell from the answer of overpassNodes
+export function nodeCell(els) {                             // a node cell from the answer of nodesQuery
   const node = e => e.type === undefined || e.type === 'node';
   return { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
         stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
@@ -227,6 +219,22 @@ export function nodeCell(els) {                             // a node cell from 
         steps: els.filter(e => e.type === 'way' && e.tags?.highway === 'steps' && Array.isArray(e.nodes) && Array.isArray(e.geometry))
           .map(e => ({id: e.id, nodes: e.nodes, pts: e.geometry.map(p => [p.lat, p.lon]), tags: e.tags})) };
 }
+// The cells of keys from a region file (src: js/osm_pbf.js source), in parts of BATCH cells: the memory of a part grows
+// with its area (Mac, Duesseldorf 2 Dec: 5 cells 250 MB, 30 cells 450 MB heap; the phone is not measured).
+// onCell(key, {cell, nodes}) for each cell; onProgress(fraction). Returns the stats of each part. The page runs it in
+// js/region_worker.js.
+const BATCH = 16;
+export async function convertCells(src, keys, {onCell, onProgress = null} = {}) {
+  const parts = [], stats = [];
+  for (let i = 0; i < keys.length; i += BATCH) parts.push(keys.slice(i, i + BATCH));
+  for (const [i, part] of parts.entries()) {
+    const region = await pbfRegion(src, part, {onProgress: (d, n) => onProgress?.((i + Math.min(1, d / n)) / parts.length)});
+    for (const key of part) { const [r, c] = key.split(',').map(Number);
+      onCell(key, {cell: buildCell(region.mapAnswer(r, c), r, c), nodes: nodeCell(region.nodesAnswer(r, c))}); }
+    stats.push(region.stats);
+  }
+  return stats;
+}
 const phone = {                                       // processed cells on the phone
   get: async k => (await (await caches.open(CACHE)).match('osm/' + k))?.json(),
   put: async (k, v) => (await caches.open(CACHE)).put('osm/' + k, new Response(JSON.stringify(v))),
@@ -234,14 +242,15 @@ const phone = {                                       // processed cells on the 
 // roads { kind, name, pts }, built-up areas and water [outer ring, ...holes], railways [points] around a track [[lat, lon]]
 // waybackMeters (30 Nov): the cells out to this distance are loaded too, but only for the street data of the way-back tree
 // (waybackCells); they add nothing to the map, so the map part of the file does not change.
-export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, waybackMeters = 0, onWait = null} = {}) {
-  overpassWait = onWait;
+// region (2 Dec): {time (ms), covers(r, c), convert(keys, onProgress) -> Map key -> {cell, nodes}}; default: the region
+// file on the phone (js/region.js), none in Node. onProgress(fraction, text).
+export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, waybackMeters = 0, region} = {}) {
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
   if (!Number.isFinite(waybackMeters) || waybackMeters < 0 || waybackMeters > 3500) throw new RangeError('Invalid way-back coverage');
   const cells = new Set(), lines = new Map(), areas = new Map(), water = new Map(), rails = new Map(), green = new Map(), trams = new Map(), wlines = new Map(); let n = 0;
   const farCells = [], access = new Map(), steps = new Map(), wayback = {oldNodes: 0, missing: 0, t: Infinity, nav: []}, wbOnly = new Set();
   const signals = new Map(), stops = new Map(), landmarks = new Map(), navigationCells = [], legacyLines = new Set(), navigationLines = new Map();
-  const timing = { serverMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
+  const timing = { convertMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
   // Preserve the baseline mandatory cells (and their native-navigation input).
   // Interpolated samples and outer cells supply optional display context only.
   for (const [la, lo] of track) for (const a of [la - REACH, la + REACH]) for (const o of [lo - REACH * 1.6, lo + REACH * 1.6]) cells.add(Math.floor(a / DLAT) + ',' + Math.floor(o / DLON));
@@ -259,27 +268,28 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   } };
   around(coverageMeters,cells);
   if(waybackMeters>coverageMeters){around(waybackMeters,wbOnly);for(const k of cells)wbOnly.delete(k);}
-  const total=cells.size+wbOnly.size;
-  for (const key of [...cells, ...wbOnly]) {
+  const total=cells.size+wbOnly.size, keys=[...cells, ...wbOnly], have=new Map();
+  for (const key of keys) have.set(key, {cell: await timed('cacheMs', store.get(key)), nc: await timed('cacheMs', store.get('n' + key))});
+  // the cells to make from the region file: missing, of an older version, or older than the file
+  if (region === undefined) region = await openRegion();
+  const rc = key => key.split(',').map(Number);
+  const cellDue = x => !x || x.v !== NAMES_V || (region && x.t < region.time), nodesDue = x => !x || !(x.v >= NODES_V) || (region && x.t < region.time);
+  const outside = [...required].filter(k => !have.get(k).cell && !region?.covers(...rc(k)));
+  if (outside.length) throw new Error(`Map data not loaded: ${outside.length} cell(s) near the route are ${region ? 'outside the region file' : 'not on the phone'} (first: ${outside[0]}). Load a region map file (.osm.pbf) that covers the route.`);
+  const due = keys.filter(k => region?.covers(...rc(k)) && (cellDue(have.get(k).cell) || nodesDue(have.get(k).nc)));
+  const made = due.length ? await timed('convertMs', region.convert(due, f => onProgress?.(f * 0.95, `Map data from the region file (${due.length} cells)`))) : new Map();
+  for (const key of keys) {
     const extra = wbOnly.has(key);
-    onProgress?.(n++, total);
-    let cell = await timed('cacheMs', store.get(key));
-    if(!cell && extra && navigator.onLine === false){wayback.missing++;continue;}
-    if(!cell && !required.has(key) && navigator.onLine === false){coverage.missingCells++;continue;}
-    let nc = await timed('cacheMs', store.get('n' + key));                // nodes: optional, a failed load only drops the dots and landmarks
-    const [r, c] = key.split(',').map(Number);
-    const waysDue = !cell || cell.v !== NAMES_V && navigator.onLine !== false || (Date.now() - cell.t > MAX_AGE && navigator.onLine !== false);   // an older cell has no area names
-    const nodesDue = navigator.onLine !== false && (!nc || !(nc.v >= NODES_V) || Date.now() - nc.t > MAX_AGE);
-    // the ways and nodes requests of one cell start together; each cell ends before the next one starts (at most two at a time)
-    const waysP = waysDue ? timed('serverMs', overpass(r, c)) : null, nodesP = nodesDue ? timed('serverMs', overpassNodes(r, c)) : null;
-    nodesP?.catch(() => {});                                              // a failed nodes request is ignored below
-    let waysErr = null;
-    if (waysP) try { cell = { t: Date.now(), v: NAMES_V, ...buildCell(await waysP, r, c) }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; } catch (e) { waysErr = e; }
-    if (waysErr && !cell) { await nodesP?.catch(() => {}); if(extra){wayback.missing++;continue;} if(!required.has(key)){coverage.missingCells++;continue;} throw new Error('Map data not loaded (' + waysErr.message + '). A new region needs internet.'); }   // old cell: still good
+    onProgress?.(0.95 + 0.05 * n++ / total, 'Map data');
+    let {cell, nc} = have.get(key);
+    const got = made.get(key);
+    if (got && cellDue(cell)) { cell = { ...got.cell, t: region.time, v: NAMES_V }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; }
+    if (got && nodesDue(nc)) { nc = { ...got.nodes, t: region.time }; await timed('cacheMs', store.put('n' + key, nc)); }
+    if (!cell && required.has(key)) throw new Error('Map data not loaded: cell ' + key + ' was not made from the region file');
+    if (!cell) { if (extra) wayback.missing++; else coverage.missingCells++; continue; }   // optional: outside the region file
     farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)
     if (extra) {                                                            // a way-back cell: street data only
       wayback.nav.push({ key, source: cell.navigationSource });
-      if (nodesP) try { nc = nodeCell(await nodesP); await timed('cacheMs', store.put('n' + key, nc)); } catch {}
       if (nc?.v >= 4) { for (const [id, t] of nc.acc) access.set(id, t); for (const w of nc.steps) steps.set(w.id, w); } else wayback.oldNodes++;
       wayback.t = Math.min(wayback.t, cell.t);
       continue;
@@ -297,10 +307,6 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     for (const [id, rings, name] of cell.green || []) if (!green.has(id)) green.set(id, named(rings.map(unflat), name));
     for (const [id, f, fl] of cell.trams || []) if (!trams.has(id)) trams.set(id, Object.assign(unflat(f), { fl: fl || 0 }));
     for (const [id, f, name] of cell.wlines || []) if (!wlines.has(id)) wlines.set(id, named(unflat(f), name));
-    if (nodesP) try {
-      nc = nodeCell(await nodesP);
-      await timed('cacheMs', store.put('n' + key, nc));
-    } catch {}
     // way-back from the cells (30 Nov): a cell counts only with its node cell of version 4 (access nodes and steps)
     if (nc?.v >= 4) { for (const [id, t] of nc.acc) access.set(id, t); for (const w of nc.steps) steps.set(w.id, w); } else wayback.oldNodes++;
     wayback.t = Math.min(wayback.t, cell.t);

@@ -74,8 +74,10 @@
   <h1>CC700 Map</h1>
   <section>
     <p class="warning">Only for the CC700 with the cc27 patch on firmware V1.415.</p>
+    <label class="btn">Region map file<input id="regionFile" type="file" multiple hidden></label>
     <label class="btn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
     <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Map build progress"></progress>
+    <div id="regionInfo" class="mut"></div>
     <div id="sum" class="mut" role="status">Turns a GPX into a CC700 route with turn instructions, street names and a map.</div>
     <div id="out" hidden>
       <h2 id="previewTitle">Map preview</h2>
@@ -132,7 +134,7 @@
         <label><input id="testText" type="checkbox"> Test text top left</label>
         <label><input id="elevation" type="checkbox"> Elevation of the next kilometre, bottom right corner on the route</label>
       </fieldset>
-      <div class="mut">Street data comes from OpenStreetMap (Overpass servers) during the build. Only coarse tiles of about 5 km around the route are requested; the result stays on the phone.</div>
+      <div class="mut">Map data comes from a region map file on the phone: an OpenStreetMap extract (.osm.pbf), for example a region of <a href="https://download.geofabrik.de/">download.geofabrik.de</a> with its .poly file (exact border), or an area of <a href="https://extract.bbbike.org/">extract.bbbike.org</a>. Choose it once with "Region map file"; it stays on the phone. The build makes only the cells of about 5 km near the route and keeps them. No map server is asked. Choose a newer file to update the map data.</div>
     </details>
   </section>
   <section>

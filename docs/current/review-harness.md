@@ -63,7 +63,7 @@ Read each changed file of the range. Answer each question with a finding (one cl
 ### F. Security (public repo, phone page, unit)
 
 1. Does the page write outside data (GPX, OSM names, device answers) only as text (`textContent`), never as HTML?
-2. Does the page send data only to the listed hosts (the three Overpass servers) and the unit? No new host, no
+2. Does the page send data only to the unit (2 Dec: map data from the region file, no map server)? No new host, no
    personal data in a request.
 3. Does `js/ble.js` send only commands that a capture or a reviewed decode proves? An unknown command is a device
    experiment: hypothesis, observation, duration, restore, and the owner's yes.

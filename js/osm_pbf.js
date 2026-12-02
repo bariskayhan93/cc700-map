@@ -47,12 +47,25 @@ async function blobData(src, off, size) {
   }
   throw new Error('PBF: empty blob');
 }
-function header(data) {                        // required features, replication time
-  const h = new Pb(data), need = []; let time = null;
-  while (h.more()) { const f = h.key(); if (f === 4) { const [s, e] = h.range(); need.push(utf8.decode(data.subarray(s, e))); } else if (f === 32) time = h.int64(); else h.skip(); }
+function header(data) {                        // required features, replication time (s), box [s, w, n, e] (degrees)
+  const h = new Pb(data), need = []; let time = null, bbox = null;
+  while (h.more()) {
+    const f = h.key();
+    if (f === 4) { const [s, e] = h.range(); need.push(utf8.decode(data.subarray(s, e))); }
+    else if (f === 32) time = h.int64();
+    else if (f === 1) { const b = h.sub(), x = {}; while (b.more()) { const k = b.key(); if (k >= 1 && k <= 4) x[k] = b.sint() / 1e9; else b.skip(); }   // left, right, top, bottom
+      bbox = [x[4], x[1], x[3], x[2]]; }
+    else h.skip();
+  }
   const unknown = need.filter(x => x !== 'OsmSchema-V0.6' && x !== 'DenseNodes');
   if (unknown.length) throw new Error('PBF: feature not supported: ' + unknown.join(', '));
-  return time;
+  return {time, bbox};
+}
+// The header of a file: {time (s, or null), bbox [s, w, n, e] (or null)}. Reads only the first block.
+export async function pbfInfo(src) {
+  const b = await blob(src, 0);
+  if (b.type !== 'OSMHeader') throw new Error('Not an OSM PBF file');
+  return header(await blobData(src, b.off, b.size));
 }
 // A primitive block. on.node(id, lat7, lon7, tags), on.way(id, refs, tags), on.rel(id, members, tags); tags: an object
 // or null for a node without tags. Returns the kinds in the block. Coordinates in 1e-7 degrees (the OSM precision).
@@ -110,7 +123,7 @@ class Coords {
 }
 
 // Does the polyline pts ([[lat7, lon7]]) meet the box [s, w, n, e] (inclusive)? A point inside or a segment across.
-function meets(pts, [s, w, n, e]) {
+export function meets(pts, [s, w, n, e]) {
   const inside = p => p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e;
   if (pts.some(inside)) return true;
   for (let i = 1; i < pts.length; i++) {            // Liang-Barsky
@@ -139,13 +152,13 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
     for (const b of want ? blocks.filter(b => b.kinds & want) : blocks) {
       const kinds = primitive(await blobData(src, b.off, b.size), on);
       if (!want) b.kinds = kinds;
-      onProgress?.(++done);
+      onProgress?.(++done, Math.max(done, blocks.length * 2));   // pass 1 reads every block, passes 2 and 3 nearly all again
     }
   };
   // pass 1: the block list, near node coordinates, tagged nodes, relations with our tags
   for (let off = 0; off < src.size;) {
     const b = await blob(src, off); off = b.next;
-    if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size));
+    if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size)).time;
     else if (b.type === 'OSMData') blocks.push(b);
   }
   await each(0, {

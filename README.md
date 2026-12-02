@@ -43,15 +43,18 @@ forest tracks with the climb chart.*
 | A CC700 with firmware **V1.415** | Other versions: not tested. The patch addresses fixed code positions of V1.415. |
 | An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. |
 | The patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
-| Internet for a new region | The page loads OpenStreetMap data once per grid cell and keeps it 30 days. |
+| A region map file | An OpenStreetMap extract (`.osm.pbf`) of your region, for example from [download.geofabrik.de](https://download.geofabrik.de/) (a German Regierungsbezirk is 130–220 MB) with its `.poly` file, or from [extract.bbbike.org](https://extract.bbbike.org/). The page keeps it and asks no map server. |
 
-## Start in five steps
+## Start in six steps
 
 1. Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android.
-2. Under **Settings**, pick the map layers and the **Way-back reach**: 1, 2 or 3 km.
-3. Push **Choose GPX**, or share a GPX file to the page from another app. The page makes the route at once.
-4. **Play** shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.
-5. Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push **Send to CC700**.
+2. Push **Region map file** and choose the `.osm.pbf` file (on Geofabrik also choose its `.poly` file: the exact
+   border). Do this once; choose a newer file to update the map data.
+3. Under **Settings**, pick the map layers and the **Way-back reach**: 1, 2 or 3 km.
+4. Push **Choose GPX**, or share a GPX file to the page from another app. The page makes the route at once. The first
+   route in a new area makes its map cells from the region file (Mac, 9 cells: 32 s; the phone takes longer).
+5. **Play** shows the ride on the phone at 1×, 4× or 8×. The slider goes to any point.
+6. Close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700 and push **Send to CC700**.
    The route menu of the CC700 shows the GPX name. The unit lists 5 routes.
 
 The unit draws what the file holds. After a page update, make the route again to get the new map parts.
@@ -203,7 +206,7 @@ measured 485 s for the full 4.3 MB partition).
 | Step | Code | What happens |
 |---|---|---|
 | 1 | `js/route.js` | GPX to route file: sections, turns, name images, geohash index |
-| 2 | `js/osm.js` | OpenStreetMap data from Overpass, one query for each grid cell of about 5.5 km |
+| 2 | `js/osm.js`, `js/osm_pbf.js`, `js/region.js` | OpenStreetMap data from the region file on the phone, for each grid cell of about 5.5 km |
 | 3 | `js/mapsec.js`, `js/map_codec.js` | Detailed map in the compact block coding |
 | 4 | `js/map_labels.js` | Names and POI symbols: which, where, in which order |
 | 5 | `js/far_map.js`, `js/wayback.js`, `js/elevation_section.js` | Far map, way-back data and climb chart as extra sections at the end of the file |
@@ -211,8 +214,7 @@ measured 485 s for the full 4.3 MB partition).
 | 7 | `js/ble.js` | Bluetooth file transfer, CRC-16/XMODEM |
 | 8 | `firmware/` | The patch code that draws it all on the unit |
 
-- **Privacy.** The GPX stays on the phone. The Overpass server sees grid cells and boxes around the route, never the
-  track.
+- **Privacy.** The GPX and the map data stay on the phone. The page sends no map request.
 - **File format.** nanopb 0.3 protobuf (as the stock app writes it) with extra sections at the end.
 - **Checks.** `python3 -I -B tools/validate_local.py` runs the Python and Node tests, the offline page and a ride
   replay, and writes a report to `.local/validation/`. It needs no ride file and no unit. The result stays
@@ -220,7 +222,7 @@ measured 485 s for the full 4.3 MB partition).
 - **Unit pictures.** `node tools/render_frames.mjs OUT --gpx FILE --at '400:;1200:'` runs the unit's drawing code
   (`tools/frame_host.c`) on the PC for a route file that the real page made. Real: map, far map, names, symbols,
   climb chart, way-back line, fonts. Modelled: the stock projection, route line, rider mark, compass and scale bar.
-  From the page: the turn card and the bottom panel. Needs Chromium, the stock image for the fonts and Overpass access.
+  From the page: the turn card and the bottom panel. Needs Chromium, the stock image for the fonts and map cells on the phone (a region map file).
 - **Debug.** Add `?debug` to the page address to see the Bluetooth log.
 - **This page.** `node tools/build_readme_html.mjs` makes `readme.html` from `README.md`.
 - **Rules and records.** [AGENTS.md](AGENTS.md) (implementation rules), [docs/README.md](docs/README.md) (every
