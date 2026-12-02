@@ -132,15 +132,15 @@ async function build() {
 
     const d = new Date(), z = n => String(n).padStart(2, '0');
     const id = z(d.getMonth() + 1) + z(d.getDate()) + z(d.getHours()) + z(d.getMinutes());
-    const routeOpt = mapExtra => ({
+    const routeOpt = () => ({
       speedKmh, id, label: gpx.name, title: gpx.name, nameImage, measureName: nameImageWidth, areas, water, rails, green, wlines, navigationLines,
       trams: layers.trams ? trams : [], signals: layers.signals ? signals : [], stops: layers.stops ? stops : [],
       landmarks: landmarks || [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)
-      map: { ...layers, blockFlags: cc27Flags(sw), ...mapExtra },
+      map: { ...layers, blockFlags: cc27Flags(sw) },
     });
     // 2 Dec, one design: the detail map near the route (map.handover, 300/450 m) and the far map beyond it, out to the
     // way-back reach or 1 km. cc27 sections go after the check, so the route part of the file is the verified one.
-    let r = buildRoute(gpx, lines, routeOpt({ handover: true }));
+    let r = buildRoute(gpx, lines, routeOpt());
     let model = r.model = readFile(r.file); const check = verify(r, model); if (check) throw new Error('Check failed: ' + check);
     const tRoute = performance.now();
     let wayback = '', wbWarn = [];

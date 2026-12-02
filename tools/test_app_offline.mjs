@@ -48,7 +48,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /blockFlags: cc27Flags\(sw\)/);
   assert.match(app, /cc27Sections\(r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value,\s+cells: waybackCells,/);
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
-  assert.match(app, /routeOpt\(\{ handover: true \}\)/, '2 Dec: one design, the handover detail map in every file');
+  assert.doesNotMatch(app, /plain\(\)/, '2 Dec: one design, no plain build');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
   assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
   assert.match(app, /'No far map: ' \+ c\.report\.farReason/);   // review finding 4: the warning says why (far map, 23 Nov)
@@ -104,7 +104,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.equal((await checkWayback(c.file)).status, 'ok');
   console.log('PASS retained sections, native elevation, block switches, way back off');
 }
-// Review finding 2: at the file guard the page drops the far map first, then steps the reach down. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
+// Review finding 2 (2 Dec: new order): at the file guard the reach steps down, the far map stays, then the file of way back off. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
 {
   const {cc27Sections} = await import('../js/cc27_file.js');
   const {readSections, embedSections} = await import('../js/wayback_embed.js');
@@ -135,7 +135,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const {elevationSection} = await import('../js/elevation_section.js');   // cc29: the chart section is the floor
   const elevFloor = embedSections(plain, [{type: 3, bytes: elevationSection(plain)}]).length;
   const withElev = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor});
-  assert.deepEqual(withElev.sections, [3]);
+  assert.equal(withElev.sections.at(-1), 3); assert(!withElev.sections.includes(1), 'no way back: the file of way back off');
   assert.match(withElev.report.waybackError, /file over/);
   await assert.rejects(cc27Sections(plain, {cells, reach: 'line3k', fileLimit: elevFloor - 1}), /too large/);
   console.log('PASS at the file guard the reach steps down, the far map stays');

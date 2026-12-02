@@ -138,14 +138,5 @@ export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', ce
     snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {reach: r, maxBytes}};
 }
 
-// WP 6: the same way-back data for another file of the same route (the handover detail map). The section carries the id
-// of its route part and grey flags from its map blocks, so it is made again from the loaded snapshot.
-export async function waybackForRoute(w, routeBytes) {
-  const {reach, ...o} = w.made;
-  const made = waybackFromSnapshot(w.snapshot, w.route, await routeIdentity(routeBytes), {...o, routeBytes, reach}, w.graph);
-  if (!made) throw new Error('way-back data exceeds ' + o.maxBytes + ' bytes');
-  return made.bytes;
-}
-
 // The sections of addWayback for embedSections.
 export const waybackSections = w => [{type: SECTION.WAYBACK, bytes: w.wayback}];
