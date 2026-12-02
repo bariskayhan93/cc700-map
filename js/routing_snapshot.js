@@ -7,7 +7,7 @@ const sorted=a=>a.sort((a,b)=>a.id-b.id);
 const issueSort=a=>[...new Map(a.map(i=>[JSON.stringify(i),i])).values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 const boxArea=([s,w,n,e])=>(n-s)*111.32*(e-w)*111.32*Math.cos((s+n)/2*Math.PI/180);
 // Area of the union of boxes (km²), counted on a 0.01 degree grid (cells whose centre is inside a box).
-// Owner 24 Nov: query bound 700 km² (was 600), so a 70 km route keeps the 3 km reach.
+// Owner 24 Nov: query bound 700 km² (was 600). Only the Overpass tool path (routingQuery); the page uses fromCells (30 Nov).
 export const MAX_QUERY_KM2=700;
 export function unionArea(boxes){
  const G=0.01,cells=new Set();let a=0;
