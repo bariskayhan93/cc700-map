@@ -1,9 +1,10 @@
 // js/ble.js sendOnce with a fake unit: every packet arrives in order, each ack window is waited for, and two windows
-// are in flight (WINDOW = 2); window 1 sends no packet past an unacked window; a missing ack fails the send.
+// are in flight (WINDOW = 2); window 1 sends no packet past an unacked window; an ack covers the packets before it;
+// no ack at all fails the send.
 import assert from 'node:assert/strict';
 import {CC700, WINDOW} from '../js/ble.js';
 
-function fake({drop = -1} = {}) {
+function fake({drop = () => false} = {}) {
   const d = new CC700(), got = [], CMD = 'c', DATA = 'd';
   let unacked = 0, maxAhead = 0;
   d.cmd = CMD; d.data = DATA; d.ch = {[CMD]: {}, [DATA]: {}};
@@ -12,7 +13,7 @@ function fake({drop = -1} = {}) {
     const s = b[4] | b[5] << 8; got.push(s); unacked++;
     if (s % 10 === 0 || b[6] < 200) {
       maxAhead = Math.max(maxAhead, unacked);
-      if (s !== drop) setTimeout(() => { unacked = Math.max(0, unacked - 10); d.onNote(DATA, new Uint8Array([0xb0, 0xf4, 1, 0x26, s & 255, s >> 8])); }, 3);
+      if (!drop(s)) setTimeout(() => { unacked = Math.max(0, unacked - 10); d.onNote(DATA, new Uint8Array([0xb0, 0xf4, 1, 0x26, s & 255, s >> 8])); }, 3);
     }
   };
   d.log = () => {};
@@ -34,8 +35,14 @@ await test('window 1 waits for each ack', async () => {
   await f.d.sendOnce('route_1.bin', file, 1, null, 1);
   assert.ok(f.ahead() <= 10, String(f.ahead()));
 });
-await test('a missing ack fails the send', async () => {
-  const f = fake({drop: 30});
+await test('a lost ack is covered by the next one (2 Dec unit log: ack 260 lost, ack 270 came)', async () => {
+  const f = fake({drop: s => s === 30}), prog = [];
+  await f.d.sendOnce('route_1.bin', file, 1, (i, n) => prog.push(i));
+  assert.deepEqual(f.got, Array.from({length: 96}, (_, i) => i + 1));
+  assert.ok(!prog.includes(30) && prog.includes(40));
+});
+await test('no ack at all from a packet on fails the send', async () => {
+  const f = fake({drop: s => s >= 30});
   await assert.rejects(f.d.sendOnce('route_1.bin', file, 1, null), /no ack for packet 30/);
 });
 console.log(`${pass} pass`);

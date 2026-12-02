@@ -85,9 +85,12 @@ export class CC700 {
       if (s % 10 === 0 || s === n) {
         pending.push(s);
         while (pending.length >= window || (s === n && pending.length)) {
-          const w = pending.shift(), a = await this.wait(v => v[0] === 0xb0 && v[1] === 0xf4 && (v[4] | v[5] << 8) === w, 5000);
+          // 2 Dec: an ack covers every packet before it. Unit log: it got packet 270 and acked it, the page waited for
+          // the lost ack of 260 and the unit stopped after 4 s. So any ack >= w counts and clears the older windows.
+          const w = pending[0], a = await this.wait(v => v[0] === 0xb0 && v[1] === 0xf4 && (v[4] | v[5] << 8) >= w, 5000);
           if (!a) throw new Error('no ack for packet ' + w);
-          onProgress && onProgress(w, n);
+          const got = a[4] | a[5] << 8; while (pending.length && pending[0] <= got) pending.shift();
+          onProgress && onProgress(got, n);
         }
       }
     }
