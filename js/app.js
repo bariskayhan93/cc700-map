@@ -169,7 +169,8 @@ async function build() {
     const ev = r.navigationEvidence.warnings, g = r.navigationEvidence.streetGap;
     const warn = [...wbWarn, lines.length ? '' : 'No street data: no map and no street names.',
       ev.includes('no-street-data') ? `No street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: no turn instructions there. Load map data that covers the route.` : '',
-      ev.includes('sparse-unmatched-route') ? 'The GPX track has few points and does not follow the streets: turn instructions can be missing.' : ''].filter(Boolean);
+      ev.includes('sparse-unmatched-route') ? 'The GPX track has few points and does not follow the streets: turn instructions can be missing.' : '',
+      sw.elevation && !gpx.pts.some(p => p[2] != null) ? 'This GPX has no heights: no climb chart. Export it with heights (Komoot, Strava, RideWithGPS).' : ''].filter(Boolean);
     say('sum', [gpx.name, `${(r.distance / 1000).toFixed(1)} km`, `${(r.file.length / 1024).toFixed(0)} KB`, wayback, `${s(tEnd - t0)} s`].filter(Boolean).join(' · '));
     say('warn', warn.join('\n')); $('warn').hidden = !warn.length;
     log(`route ${id}${timing} · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
