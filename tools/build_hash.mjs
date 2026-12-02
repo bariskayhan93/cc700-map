@@ -1,4 +1,4 @@
-// node tools/build_hash.mjs: builds the 7 north routes (plain and handover) from the cached cells
+// node tools/build_hash.mjs: builds the 7 north routes from the cached cells
 // in .local/study/m90/cells and prints one line per route: SHA-256 of each file, bytes 0-3 skipped
 // (header timestamp, route.js). Timing goes to stderr so stdout stays comparable with diff.
 import fs from 'node:fs';
@@ -31,10 +31,8 @@ for (const name of ROUTES) {
   const base = {speedKmh: 18, id: 'timing', label: gpx.name, title: gpx.name, nameImage, areas: osm.areas, water: osm.water, rails: osm.rails,
     green: osm.green, wlines: osm.wlines, navigationLines: osm.navigationLines, trams: osm.trams, signals: osm.signals, stops: osm.stops,
     landmarks: osm.landmarks, map: {blockFlags: cc27Flags(), names: true, signals: true, stops: true, trams: true, rough: true, paths: true, details: true, lanes: true}};
-  const t0 = performance.now(); const r1 = buildRoute(gpx, osm.lines, base);
-  const t1 = performance.now(); const r2 = buildRoute(gpx, osm.lines, {...base, map: {...base.map, handover: true}});
-  const t2 = performance.now();
-  console.log(`${name}\tplain ${sha(r1.file)}\thandover ${sha(r2.file)}\tbytes ${r1.file.length} ${r2.file.length}`);
-  console.error(`${name} server ${Math.round(osm.timing.serverMs)} ms cache ${Math.round(osm.timing.cacheMs)} ms plain ${Math.round(t1 - t0)} ms handover ${Math.round(t2 - t1)} ms`);
+  const t0 = performance.now(); const r = buildRoute(gpx, osm.lines, base), t1 = performance.now();
+  console.log(`${name}\t${sha(r.file)}\tbytes ${r.file.length}`);
+  console.error(`${name} server ${Math.round(osm.timing.serverMs)} ms cache ${Math.round(osm.timing.cacheMs)} ms build ${Math.round(t1 - t0)} ms`);
 }
 if (fetchCalls) { console.error(`build_hash: ${fetchCalls} fetch call(s) attempted`); process.exitCode = 1; }

@@ -11,12 +11,6 @@ test('styled route keeps a crossing road whose endpoints are outside the old rou
   {id:'test',nameImage:()=>new Uint8Array(42),map:{names:false}});
  assert(readFile(r.file).blocks[0].some(e=>(e.style&15)===6));
 });
-test('styled route keeps a containing polygon even with all vertices outside the old grid',()=>{
- const ring=[p(-4000,-4000),p(4000,-4000),p(4000,4000),p(-4000,4000)];
- const r=buildRoute({name:'Containing area',pts:[p(0,0),p(0,500)]},[],
-  {id:'test',nameImage:()=>new Uint8Array(42),green:[[ring]],map:{names:false}});
- assert(readFile(r.file).blocks[0].some(e=>(e.style&15)===2));
-});
 const empty=()=>({v:9,t:Date.now(),lines:[],areas:[],water:[],rails:[],green:[],trams:[],wlines:[]});
 async function cached(track,options,missingOuter=false){
  const nav=Object.getOwnPropertyDescriptor(globalThis,'navigator'),fetch=globalThis.fetch;

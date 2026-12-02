@@ -92,9 +92,8 @@ export { frame };
 // An entry is a polyline (roads, rails, tram, rivers) or an area [outer ring, holes...] as [centre = first point, points...].
 const S = { BUILT: 1, GREEN: 2, WATER: 3, WLINE: 4, MAJ: 5, MIN: 6, SRV: 7, PTH: 8, RAIL: 9, CYC: 10, TRAM: 11, LABEL: 12, SIG: 13, STOP: 14 };
 export { S as MAP_CLASS };
-const SR = { [S.MAJ]: 1000, [S.MIN]: 550, [S.SRV]: 350, [S.PTH]: 300, [S.CYC]: 350, [S.RAIL]: 450, [S.TRAM]: 450, [S.WLINE]: 600 };   // range from the route (m); WLINE = AREA_R: rivers reach as far as the water fills (20 Nov)
-const AREA_R = 600, MAXPTS = 60, BLOCK_LEN = 1500;
-// WP 6 handover (24 Nov, docs/research/map-layers-2026-11-24.md): with a far map in the file the detail map keeps only the
+const MAXPTS = 60, BLOCK_LEN = 1500;
+// WP 6 handover (24 Nov, docs/research/map-layers-2026-11-24.md; 2 Dec: the only detail map): the detail map keeps only the
 // near part. No area fills (the far map owns them), no widening to 1 km. Main roads, rails and trams end at
 // HANDOVER_LONG_M, every other line class at HANDOVER_M (25 Nov, option a: trams in the middle of big city roads stay in
 // view; rails and trams have no far class, so beyond 450 m they are not drawn). js/far_map.js starts each far line at
@@ -128,16 +127,6 @@ export function flagsEntry(flags) { return [...fu(2, 15), ...fs(3, BLK_FLAGS_MAG
 function sentry(style, pts) {
   const [c, ...ps] = pts;
   return [...fu(2, style), ...fs(3, sc(c[0])), ...fs(4, sc(c[1])), ...fu(5, ps.length), ...ps.flatMap(q => fb(6, [...fs(1, sc(q[0])), ...fs(2, sc(q[1]))]))];
-}
-function clipRing(r, [x0, y0, x1, y1]) {                 // Sutherland-Hodgman, local metres
-  let P = r;
-  for (const [ax, lim, keep] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]]) {
-    const o = [];
-    for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], ia = (A[ax] - lim) * keep >= 0, ib = (B[ax] - lim) * keep >= 0;
-      if (ia) o.push(A); if (ia !== ib) { const t = (lim - A[ax]) / (B[ax] - A[ax]); o.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } }
-    P = o; if (P.length < 3) return null;
-  }
-  return P;
 }
 // A2 (25 Nov: split, was whole runs only): the run cut where it crosses FAR m from the route, sampled every 15 m, so a
 // road steps down near -> A2 -> far map (main 10/7 -> 6/4 at 300 m -> 4 px at 450 m) instead of one jump at the handover. A piece under
@@ -176,28 +165,15 @@ function lineIndex(data, o, F) {
     return [...got].sort((a, b) => a - b); };
   const made = {F, lines, near}; memo.set(key, made); return made;
 }
-function styledEntries(data, cor, o = {}, coverageFloor = 0, contextRadiusCap = 1000) {
-  const F = cor.F, out = [], [bx0, by0, bx1, by1] = cor.box, reach = cls => o.handover ? Math.min(SR[cls], LONG.has(cls) ? HANDOVER_LONG_M : HANDOVER_M) : SR[cls];
+function styledEntries(data, cor, o = {}, contextRadiusCap = 1000) {
+  const F = cor.F, out = [], [bx0, by0, bx1, by1] = cor.box, reach = cls => Math.min(contextRadiusCap, LONG.has(cls) ? HANDOVER_LONG_M : HANDOVER_M);
   const nearBox = (b, m) => !(b[2] < bx0 - m || b[0] > bx1 + m || b[3] < by0 - m || b[1] > by1 + m);
-  // areas: built-up, green, water; each [outer, holes...] clipped to the window, holes joined by a doubled edge (even-odd fill)
-  // Fills use the 600 m window. A block with a context cap below 600 m cuts its fills at the cap (D1, 18 Nov). A cut ring has no outline (bit 10).
-  const areaR = contextRadiusCap < AREA_R ? contextRadiusCap : Math.max(AREA_R, Math.min(contextRadiusCap, coverageFloor));
-  const win = [bx0 - areaR, by0 - areaR, bx1 + areaR, by1 + areaR];
-  for (const [cls, list] of o.handover ? [] : [[S.BUILT, data.areas], [S.GREEN, data.green], [S.WATER, data.water]]) for (const A of list || []) {
-    if (!nearBox(A.box, areaR)) continue;
-    const outer = clipRing(A.m[0], win); if (!outer) continue;
-    const rings = [outer, ...A.m.slice(1).map(r => clipRing(r, win)).filter(Boolean)];
-    const o = rings[0], pts = [...o, o[0]];
-    for (const h of rings.slice(1)) pts.push(...h, h[0], o[0]);
-    const cut = rings[0].length !== A.m[0].length || rings[0].some((q, i) => q !== A.m[0][i]);   // F3: clipped at the window
-    out.push(sentry(styleOf(cls) | (rings.length > 1 || cut ? 0x400 : 0), pts.map(p => F.g(...p))));   // bit 10: no outline   // bit 10: has holes (no outline: the join edge would show)
-  }
   // lines
   const {lines, near: nearLines} = lineIndex(data, o, F);
   const groups = new Map();
-  for (const i of nearLines([bx0 - contextRadiusCap, by0 - contextRadiusCap, bx1 + contextRadiusCap, by1 + contextRadiusCap])) {
+  for (const i of nearLines([bx0 - HANDOVER_LONG_M, by0 - HANDOVER_LONG_M, bx1 + HANDOVER_LONG_M, by1 + HANDOVER_LONG_M])) {
     const { L, cls, fl } = lines[i];
-    if (!cls) continue; const lim = Math.min(contextRadiusCap, Math.max(reach(cls), coverageFloor)), b = L.box; if (!nearBox(b, lim)) continue;
+    if (!cls) continue; const lim = reach(cls), b = L.box; if (!nearBox(b, lim)) continue;
     for (const run of clipDisplayLine(L, q => cor.within1(...F.m(...q), lim))) {
       for (const { pts, far } of cls === S.MAJ ? splitFar(run, cor, FAR_MAJ) : cls === S.MIN || cls === S.SRV ? splitFar(run, cor) : [{ pts: run, far: false }]) {
         const st = styleOf(cls, fl | (far ? 128 : 0));
@@ -274,31 +250,31 @@ export function buildStyledSection(sections, data, F) {
       throw new Error('Cannot increase or invalidate map budget: ' + key);
     limits[key] = value;
   }
-  const make = (i,j,floor=0,cap=1000) => {
+  const make = (i,j,cap=1000) => {
     const cor = new Corridor(win(i,j),F,1000);
-    const es = styledEntries(D,cor,data.opt || {},floor,cap);
+    const es = styledEntries(D,cor,data.opt || {},cap);
     const a=sections[i][0][2]-BEHIND*100,b=sections[j].at(-1)[2]+AHEAD*100;
     for (const r of rough) if(a<=r.b && b>=r.a) es.push(r.entry);
     const entries=canonicalEntries(es);
     if (Number.isInteger(data.opt?.blockFlags)) entries.push(flagsEntry(data.opt.blockFlags));   // cc27: always the last entry
     const cost=estimateBlock(entries);
-    return {i,j,entries,cost,coverageFloor:floor,contextRadiusCap:cap,omittedProtectedEntries:0,stoppedBy:[]};
+    return {i,j,entries,cost,contextRadiusCap:cap,omittedProtectedEntries:0,stoppedBy:[]};
   };
   const groups=[];
   for(let i=0;i<sections.length;) {
     let g=make(i,i),fail=budgetFailures(g.cost,limits),contextLimitedBy=[];
     // A native section is indivisible. Preserve all geometry within 300 m;
     // reduce only distant context when splitting sections cannot make it fit.
-    for (const cap of [800,600,450,350,300]) {
+    for (const cap of [350,300]) {
       if(!fail.length)break;
       contextLimitedBy=[...new Set([...contextLimitedBy,...fail])];
-      g=make(i,i,0,cap);fail=budgetFailures(g.cost,limits);
+      g=make(i,i,cap);fail=budgetFailures(g.cost,limits);
     }
     if(fail.length)throw new Error(`Map section ${i+1} exceeds protected 300 m context budget: ${fail.join(', ')}`);
     g.contextLimitedBy=contextLimitedBy;
     while(g.j+1<sections.length) {
       if((sections[g.j+1].at(-1)[2]-sections[i][0][2])/100>BLOCK_LEN){g.stoppedBy=['routeSpan'];break;}
-      const candidate=make(i,g.j+1,0,g.contextRadiusCap),failures=budgetFailures(candidate.cost,limits);
+      const candidate=make(i,g.j+1,g.contextRadiusCap),failures=budgetFailures(candidate.cost,limits);
       if(failures.length){g.stoppedBy=failures;break;}
       g={...candidate,contextLimitedBy:g.contextLimitedBy};
     }
@@ -307,16 +283,6 @@ export function buildStyledSection(sections, data, F) {
   if(transitionPeak(groups.map(g=>g.cost))>TRANSITION_BUDGET)
     throw new Error('Map protected baseline exceeds any-block transition budget');
   // Geometry inside the protected minimum is never pruned or simplified to fit.
-  // Admit outer context only with spare capacity in every independent budget.
-  for(let n=0;n<groups.length;n++) {
-    for(const floor of data.opt?.handover ? [] : [600,800,1000].filter(r=>r<=groups[n].contextRadiusCap)) {
-      const g=groups[n],candidate=make(g.i,g.j,floor,g.contextRadiusCap),failures=budgetFailures(candidate.cost,limits);
-      const costs=groups.map((b,i)=>i===n?candidate.cost:b.cost);
-      if(transitionPeak(costs)>TRANSITION_BUDGET)failures.push('transitionBytes');
-      if(failures.length){g.expansionStoppedBy=failures;break;}
-      groups[n]={...candidate,stoppedBy:g.stoppedBy,contextLimitedBy:g.contextLimitedBy};
-    }
-  }
   // Fit optional symbols after block boundaries and road coverage are settled.
   const symbols=(data.opt?.poiSymbols===false ? [] : D.landmarks).filter(p=>POI_TYPE[p.type]).map(p=>({p,m:F.m(...p.q)}))
     .sort((a,b)=>a.m[0]-b.m[0] || a.m[1]-b.m[1] || POI_TYPE[a.p.type]-POI_TYPE[b.p.type]);
@@ -361,7 +327,7 @@ export function buildStyledSection(sections, data, F) {
     g.poiSymbols=count;
   }
   const stat={styled:true,budgetVersion:BUDGET_VERSION,limits,transitionLimitBytes:TRANSITION_BUDGET,
-    transitionPeakBytes:transitionPeak(groups.map(g=>g.cost)),minimumContextMeters:300,handover:data.opt?.handover?HANDOVER_M:0,omittedProtectedEntries:0,
+    transitionPeakBytes:transitionPeak(groups.map(g=>g.cost)),minimumContextMeters:300,handover:HANDOVER_M,omittedProtectedEntries:0,
     reducedContextBlocks:groups.filter(g=>g.contextRadiusCap<1000).length,
     blocks:groups.map(({entries,...report})=>report)};
   const body = new Bytes(), offs = new Array(sections.length).fill(0);

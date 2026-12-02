@@ -41,13 +41,11 @@ function render(model, distance = 40, options = {}) {
   assert(calls.positions.every(point => point.every(Number.isInteger)));
   return calls;
 }
-test('patched route reads encoded areas, lines, street names and signals', () => {
+test('patched route reads encoded lines, street names and signals (2 Dec: areas only in the far map)', () => {
   const built = generate();
   const model = readFile(built.file);
   assert.equal(model.blocks.length, built.sections.length);
   const calls = render(model);
-  assert(calls.rectangles.some(([colour]) => colour === rgb565('#82cbd5')));
-  assert(calls.rectangles.some(([colour]) => colour === rgb565('#a2d683')));
   assert(calls.stroke.includes(rgb565('#ffc640')));
   assert(calls.stroke.includes(rgb565('#3b1f6e')));
   assert(calls.stroke.includes(rgb565('#ffb300')));
@@ -102,15 +100,6 @@ test('scanline fill clips to the native canvas and samples pixel centres', () =>
     [2, 2], [2, 4], [4, 4], [4, 2], [2, 2], [0, 0]];
   assert.deepEqual([...scanlineSpans(joinedRings, 240, 256)].filter(([, y]) => y === 2),
     [[0, 2, 2], [4, 2, 2]]);
-});
-
-test('encoded area outlines retain the closing segment without browser polygon fill', () => {
-  const calls = render(readFile(generate().file));
-  const outline = calls.paths.find(p => p.color === rgb565('#378b98') && p.width === 1);
-  assert(outline);
-  assert.deepEqual(outline.points[0], outline.points.at(-1));
-  assert(calls.rectangles.filter(([, , , , height]) => height === 1).length > 10);
-  assert(calls.fill.every(([, rule]) => rule !== 'evenodd'));
 });
 
 test('all eligible encoded curved shafts render; index and distance bounds exclude others', () => {
@@ -236,10 +225,9 @@ test('replay keeps a nearby preferred block and changes to the closer block outs
   assert.equal(replayMapSection(sections, at(80, 50), 0), 1);
 });
 
-test('a c5 frame finishes green fills and skips road levels 3/4, signals and names', () => {
+test('a c5 frame skips road levels 3/4, signals and names', () => {
   const model = readFile(generate().file);
   const result = render(model, 40, { mapCut: 5 });
-  assert(result.rectangles.some(([color]) => color === rgb565('#a2d683')));
   assert(!result.stroke.includes(rgb565('#ffb300')));
   assert.deepEqual(result.labels, []);
   assert(result.stroke.includes(rgb565('#d62828')));
