@@ -47,11 +47,11 @@ $('speed').onchange = requestBuild;
 // 2 Dec: the region map file (js/region.js) replaces the Overpass servers.
 const regionText = m => m ? `Region map file: ${m.name}, ${(m.size / 1e6).toFixed(0)} MB, data of ${new Date(m.time).toISOString().slice(0, 10)}, border: ${m.poly ? 'polygon' : 'box only'}`
   : 'No region map file on the phone. Map cells made before stay usable.';
-regionMeta().then(m => say('regionInfo', regionText(m))).catch(e => say('regionInfo', 'Region map file: ' + e.message));
+regionMeta().then(m => { say('regionInfo', regionText(m)); $('regionHelp').open = !m; }).catch(e => say('regionInfo', 'Region map file: ' + e.message));
 $('regionFile').onchange = async () => {
   const files = [...$('regionFile').files]; $('regionFile').value = '';
   say('regionInfo', 'Region map file: saving on the phone…');
-  try { say('regionInfo', regionText(await saveRegion(files))); if (gpxFile) requestBuild(); }
+  try { say('regionInfo', regionText(await saveRegion(files))); $('regionHelp').open = false; if (gpxFile) requestBuild(); }
   catch (e) { say('regionInfo', 'Region map file not saved: ' + (e.name === 'QuotaExceededError' ? 'not enough storage for the page' : e.message)); }
 };
 // cc27 switches, each saved: way-back and far map (wayback), own lines (F_OWN), test text (F_TEXT), corner chart (type 3).

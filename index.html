@@ -15,6 +15,7 @@
   h1 { font-size:20px; margin:4px 0 12px; }
   section { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:14px; margin-bottom:12px; }
   button, .btn { display:block; box-sizing:border-box; width:100%; font:inherit; text-align:center; padding:12px 14px; border-radius:9px; border:0; background:var(--acc); color:#fff; }
+  .btn + .btn { margin-top:8px; }
   button:disabled { opacity:.45; }
   #previewTitle { font-weight:600; }
   .warning { margin:0 0 14px; padding:8px 10px; border-inline-start:3px solid #c7821a; background:var(--bg); font-size:13px; }
@@ -78,6 +79,20 @@
     <label class="btn">Choose GPX<input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></label>
     <progress id="buildBar" max="100" value="0" hidden style="width:100%" aria-label="Map build progress"></progress>
     <div id="regionInfo" class="mut"></div>
+    <details id="regionHelp">
+      <summary>Where to get a region map file</summary>
+      <div class="mut">
+        <p>The page needs OpenStreetMap data of the area you ride in, as one <b>.osm.pbf</b> file. Both sources below are free and legal to use. Download on Wi-Fi, once; the file stays on the phone.</p>
+        <p><b>1. Geofabrik (ready regions, updated every day).</b> Open <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">download.geofabrik.de</a> and go down to the smallest region that holds your rides, for example Europe → Germany → Nordrhein-Westfalen → Regierungsbezirk Düsseldorf. On that page download:</p>
+        <ul>
+          <li><b>[region]-latest.osm.pbf</b>: the map data. Choose a region of 250 MB or less: a larger file takes longer on the phone.</li>
+          <li>the <b>.poly</b> file of the same region (under "Other Formats and Auxiliary Files"): its exact border. Without it the page uses the box around the region and leaves out cells near the border.</li>
+        </ul>
+        <p><b>2. BBBike extract (your own area).</b> Open <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">extract.bbbike.org</a>, move the box over your riding area, choose the format <b>Protocol Buffer (PBF)</b>, enter your e-mail address and push "extract". You get a download link by e-mail after some minutes. No .poly file is needed: the page uses the box.</p>
+        <p>Then push <b>Region map file</b> and choose the .osm.pbf file (on Geofabrik choose it together with the .poly file). To ride in another area, or to get newer map data, choose a new file; the page then makes the cells near the next route again.</p>
+        <p><b>Licence.</b> The data is © OpenStreetMap contributors under the <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Open Database License (ODbL)</a>. You can use it free of charge. If you publish maps, route files or data made from it, name "© OpenStreetMap contributors" and keep the ODbL terms. Download a file only when you need it: do not download the same file again and again with a script.</p>
+      </div>
+    </details>
     <div id="sum" class="mut" role="status">Turns a GPX into a CC700 route with turn instructions, street names and a map.</div>
     <div id="out" hidden>
       <h2 id="previewTitle">Map preview</h2>
