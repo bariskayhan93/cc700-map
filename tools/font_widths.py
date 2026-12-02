@@ -44,13 +44,14 @@ def widths(base_bytes):
     return out
 
 
-def name_digits(base_bytes):
-    """95 widths in px of the name font, ASCII 32..126, one hex digit each (10 = A): the tables of the page and of the host."""
-    u32, glyph, first, start = ascii_records(base_bytes, NAME_FONT)
+def name_digits(base_bytes, font=NAME_FONT):
+    """95 widths in px of a name font, ASCII 32..126, one hex digit each (10 = A): the tables of the page and of the host."""
+    u32, glyph, first, start = ascii_records(base_bytes, font)
     return ''.join('%X' % ((u32(glyph + 16 * (first + c - start) + 4) + 8) >> 4) for c in range(32, 127))
 
 
-BLOB_FONTS = (('name', NAME_FONT), ('label', 0x3c1e6f98), ('num', 0x3c2a54d8), ('unit', 0x3c29188c))   # lines 12, 16, 20, 18 px
+NAME_FONTS = (NAME_FONT, 0x3c308410, 0x3c29188c)   # 2 Dec: the text sizes 0, 1, 2 (12, 14, 16 px), map.c NAME_FONT_OF
+BLOB_FONTS = (('name', NAME_FONT), ('label', 0x3c1e6f98), ('num', 0x3c2a54d8), ('unit', 0x3c29188c), ('name14', NAME_FONTS[1]))   # lines 14, 16, 20, 18, 16
 
 
 def glyph_blob(base_bytes):

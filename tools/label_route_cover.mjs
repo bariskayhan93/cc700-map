@@ -2,7 +2,7 @@
 // For each route file: a heading-up frame every STEP m along the route at the stock level 15 (2.99 m per px), the names
 // and symbols placed as map.c draw_names() places them (js/map_labels.js placeLabels), then the route stroke over them
 // (js/preview.js draw: 10 px behind the rider, 8 px ahead). A name or symbol is covered when the stroke touches its box
-// (a name: its text box; a symbol: its 13 px disc).
+// (a name: its text box; a symbol: its 17 px disc).
 // usage: node tools/label_route_cover.mjs route.bin [route.bin ...]
 import fs from 'node:fs';
 import {readFile} from '../js/preview.js';
@@ -47,7 +47,7 @@ export function cover(file) {
     out.frames++;
     for (const l of placeLabels(labels, true)) {
       const [x, y] = l.points[0];
-      const covered = hits(l.icon ? [x - 6, y - 6, x + 7, y + 7] : l.box);   // the disc: centre x + 0.5, radius 6.5
+      const covered = hits(l.icon ? [x - 8, y - 8, x + 9, y + 9] : l.box);   // the disc: centre x + 0.5, radius 8.5
       if (!l.icon && poiSymbol(l.style)) { out.symbolNames++; if (covered) out.symbolNamesCovered++; }
       if (l.icon) { out.icons++; if (covered) out.iconsCovered++; } else { out.names++; if (covered) out.namesCovered++; }
       if (covered) { const t = (l.icon ? 'icon ' : '') + (l.label || ''); out.coveredText.set(t, (out.coveredText.get(t) || 0) + 1); }

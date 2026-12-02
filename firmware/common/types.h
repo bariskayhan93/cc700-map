@@ -18,6 +18,7 @@ typedef void (*proj_cb_t)(const float *latlon, uint32_t n);  // the stock projec
 #define F_CYC   16u                  /* cc28: cycleway casing; cc28b: ignored (the casing broke the line at entry ends) */
                                      /* 32: F_NODRAW, a cc28 test switch, retired (23 Nov): ignored */
 #define F_PROJ  64u                  /* cc28b: own projection (firmware/mapdraw/proj.c); stock probes only */
+#define F_SIZE_SHIFT 7               /* 2 Dec: bits 7-8, the text size of the names: 0 (and 3) 12 px, 1 14 px, 2 16 px */
 static __attribute__((unused)) uint32_t blk_flags(const ent_t *E, uint32_t cnt) {
   const ent_t *e;
   if (!E || !cnt) return 0;

@@ -100,23 +100,27 @@ static void dash(const pt_t *p, uint32_t n, uint16_t col, int w, uint8_t opa, in
 }
 // Placement and collision rules execute identically in HOST and target builds.
 typedef struct { int16_t x0,y0,x1,y1; } label_box_t;
-typedef struct { label_box_t boxes[24]; uint8_t count; } label_state_t;
+typedef struct { label_box_t boxes[24]; uint8_t count, size; } label_state_t;   // size: the text size 0..2
 #ifdef HOST
 void host_text(int, int, const char *, uint16_t);
 void host_icon(void);                                          // renderer_host.c: counts the symbol letters
-unsigned host_name_adv(unsigned c);                            // renderer_host.c: widths in px of the name font
+unsigned host_name_adv(void *font, unsigned c);                // renderer_host.c: widths in px of the name fonts
 #define NAME_FONT ((void *)3)                                  // host: FW_FONT_NUM is 1 and FW_FONT_UNIT is 2 (fw.h)
-#define NAME_ADV(c) (host_name_adv(c) * 16u)
+#define NAME_FONT14 ((void *)4)
+#define NAME_ADV(f,c) (host_name_adv((f),(c)) * 16u)
 #else
-// Names in the stock 12 px text font (FW_NAME_FONT, line 14), upright (28 Nov: a smaller name shows where the street
+// Names in a stock text font, upright: 12 px (FW_NAME_FONT, line 14), 14 px (line 16) or 16 px (FW_FONT_UNIT, line 18) by the
+// text size of the block flags (2 Dec, F_SIZE_SHIFT) (28 Nov: a smaller name shows where the street
 // is; the direction bytes of the file are not read). The width of a name is the sum of the advances of its glyphs as
 // the stock text draws them: the stock glyph function returns (advance + 8) >> 4 of the glyph record, and the font has
 // no kerning. The records are stock data: 16 B each, ASCII 32..126 with glyph ids from 1. No table here: the second
 // code area has no data.
 #define NAME_FONT FW_NAME_FONT
-#define NAME_REC (*(const uint8_t *const *)(*(const uint8_t *const *)((const uint8_t *)NAME_FONT + 16) + 4))   // the font's data: glyph records at +4 of the descriptor at +16
-#define NAME_ADV(c) (*(const uint32_t *)(NAME_REC + 16u * ((c) - 31u) + 4u))
+#define NAME_FONT14 FW_NAME_FONT14
+#define NAME_REC(f) (*(const uint8_t *const *)(*(const uint8_t *const *)((const uint8_t *)(f) + 16) + 4))   // the font's data: glyph records at +4 of the descriptor at +16
+#define NAME_ADV(f,c) (*(const uint32_t *)(NAME_REC(f) + 16u * ((c) - 31u) + 4u))
 #endif
+#define NAME_FONT_OF(s) ((s)==1u?NAME_FONT14:(s)==2u?FW_FONT_UNIT:NAME_FONT)
 static int label_add(label_state_t *s, label_box_t b) {   // 0 on overlap; else the box is kept
   for (unsigned j = 0; j < s->count; j++) { label_box_t o = s->boxes[j]; if (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0) return 0; }
   s->boxes[s->count++] = b; return 1;
@@ -125,9 +129,9 @@ static unsigned poi_symbol(uint32_t style) {
   unsigned type=style>>16;
   return (style&0x700fu)==0x400cu && type<=3 ? type : 0;
 }
-static void paint_name(int x, int y, const char *t, uint16_t col) {
+static void paint_name(int x, int y, const char *t, uint16_t col, void *f) {
   void *font = FW_LABEL_FONT;                                 // the stock label font: set back after the name
-  FW_LABEL_FONT = NAME_FONT;
+  FW_LABEL_FONT = f;
 #ifdef HOST
   if (col == 0xffffu) host_icon(); else host_text(x,y,t,col);   // the host records names apart from the white symbol letters
 #else
@@ -139,26 +143,26 @@ static void paint_name(int x, int y, const char *t, uint16_t col) {
 #endif
   FW_LABEL_FONT = font;
 }
-// A name is upright and centred on its anchor: one line of the 12 px font, its top at y - 7. Its box is the text, its
+// A name is upright and centred on its anchor: one line of h px (14, 16, 18), its top at y - h / 2. Its box is the text, its
 // 1 px halo and a 3 px margin. Characters other than ASCII 32..126 count 6 px (the page writes ASCII only).
 static __attribute__((noinline)) void text(pt_t p, uint32_t i, uint16_t col, label_state_t *state) {
   if (state->count >= 24 || (uint32_t)i >= FW_BLK_CNT) return;
   const ent_t *e=&FW_BLK_ENTS[i]; const char *t=(const char *)e->pts;
-  uint32_t max=e->cnt*8, nb=0, w=4;
+  uint32_t max=e->cnt*8, nb=0, w=4; void *f=NAME_FONT_OF(state->size); int h=14+2*state->size;
   if (!t || !max) return;
-  while (nb<max && t[nb]) { uint32_t c=(uint8_t)t[nb]; if ((c&0xc0)!=0x80) w += c-32u<95u ? ((NAME_ADV(c)+8u)>>4) : 6u; nb++; }   // a UTF-8 continuation byte adds nothing
+  while (nb<max && t[nb]) { uint32_t c=(uint8_t)t[nb]; if ((c&0xc0)!=0x80) w += c-32u<95u ? ((NAME_ADV(f,c)+8u)>>4) : 6u; nb++; }   // a UTF-8 continuation byte adds nothing
   if (nb>=max || w<=4) return;                                // not terminated, or no character
-  int iw=(int)w, x=p.x-iw/2, y=p.y-7;
-  if (iw>FW_CANVAS_W || y<1 || y+14>FW_CANVAS_H-1) return;
+  int iw=(int)w, x=p.x-iw/2, y=p.y-h/2;
+  if (iw>FW_CANVAS_W || y<1 || y+h>FW_CANVAS_H-1) return;
   unsigned symbol=poi_symbol(e->style);
-  if (symbol) x=p.x+10;                                       // its box starts at the right edge of the symbol box
+  if (symbol) x=p.x+12;                                       // its box starts at the right edge of the symbol box
   for (;;) {
-    if (x<FW_CANVAS_W && x+iw>0 && !(x<90 && y+14>FW_CANVAS_H-100) &&
-        label_add(state,(label_box_t){x-3,y-3,x+iw+3,y+17})) break;
-    if (!symbol || x!=p.x+10) return;
-    x=p.x-10-iw;
+    if (x<FW_CANVAS_W && x+iw>0 && !(x<90 && y+h>FW_CANVAS_H-100) &&
+        label_add(state,(label_box_t){x-3,y-3,x+iw+3,y+h+3})) break;
+    if (!symbol || x!=p.x+12) return;
+    x=p.x-12-iw;
   }
-  paint_name(x,y,t,col);
+  paint_name(x,y,t,col,f);
 }
 
 // replaces the stock line function (pts, n, width, mode); called by the projection callback with screen points
@@ -384,9 +388,9 @@ static __attribute__((noinline)) uint32_t name_rgb(uint32_t style) {
   return style & F_WATER ? 0x1f6fd0u : style & F_GREEN ? 0x2a8f2au : style & F_POI ? 0xa52a2au : OPS[23].rgb;
 }
 // Pass 8: names of streets, water, green areas and POIs: anchor only, text from the entry, colour from its kind.
-static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P) {
-  label_state_t labels; labels.count = 0;
-  // 30 Nov: the symbols first, each a disc of 13 px in its colour with a white letter and a 14 x 14 px box among the 24
+static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, const entry_range_t *r, const proj_t *P, unsigned size) {
+  label_state_t labels; labels.count = 0; labels.size = (uint8_t)(size > 2u ? 0u : size);
+  // 30 Nov: the symbols first, each a disc in its colour with a white letter (2 Dec: 17 px, the 14 px font, an 18 x 18 px box) among the 24
   // boxes; the names then avoid the symbols. A symbol whose box overlaps an earlier symbol is not painted.
   for (int icons=1;icons>=0;icons--) for (uint32_t i=r->first;i<r->end;i++) {
     unsigned style=E[i].style, type=poi_symbol(style);
@@ -396,11 +400,11 @@ static __attribute__((noinline)) void draw_names(proj_cb_t cb, const ent_t *E, c
     uint16_t col=fw_color_hex(name_rgb(icons && type==3 ? F_WATER : style));
     if (!icons) text(q,i,col,&labels);
     else if (q.x>=-5 && q.x<FW_CANVAS_W+5 && q.y>=-7 && q.y<FW_CANVAS_H+7 && labels.count<24 &&
-             label_add(&labels,(label_box_t){q.x-7,q.y-7,q.x+7,q.y+7})) {
+             label_add(&labels,(label_box_t){q.x-9,q.y-9,q.x+9,q.y+9})) {
       unsigned g=type==1?'S':type==2?'+':'W';
       char glyph[2]={(char)g,0};
-      rs_canvas c=canvas(); rs_disk(&c,q.x,q.y,13,col);
-      paint_name(q.x-(int)(((NAME_ADV(g)+8u)>>4)/2),q.y-7,glyph,0xffffu);
+      rs_canvas c=canvas(); rs_disk(&c,q.x,q.y,17,col);
+      paint_name(q.x-(int)(((NAME_ADV(NAME_FONT14,g)+8u)>>4)/2),q.y-8,glyph,0xffffu,NAME_FONT14);
     }
   }
 }
@@ -443,7 +447,7 @@ void cc_iter(proj_cb_t cb) {
         if (k == 1u) draw_fills(cb, E, ranges, own, buf, P);
         else if (k <= 6u) draw_level(cb, E, ranges, own, buf, P, (int)k - 2);
         else if (k == 7u) draw_stops(cb, E, &ranges[39], own, buf, P);
-        else draw_names(cb, E, &ranges[40], P);
+        else draw_names(cb, E, &ranges[40], P, flags >> F_SIZE_SHIFT & 3u);
       }
       if (buf) fw_free(buf);
     }

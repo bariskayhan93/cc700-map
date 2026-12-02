@@ -1,16 +1,17 @@
 import {MAP_BUDGET} from './map_budget.js';
 // Map-space candidates are chosen once for a route, before block clipping.
-// Screen-space placement mirrors map.c (28 Nov: the 12 px stock font of the unit, exact widths); v18 retains its
-// original eligibility.
-// Widths in px of that font, one hex digit for each ASCII character 32..126. The base image holds them; tools/font_widths.py
-// checks this table against it and against the table of tools/renderer_host.c.
-const NAME_ADV='23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346';
+// Screen-space placement mirrors map.c (28 Nov: the stock fonts of the unit, exact widths); v18 retains its
+// original eligibility. 2 Dec: text size 0, 1, 2 = the stock fonts 12, 14, 16 px, lines 14, 16, 18 px (block flags bits 7-8).
+// Widths in px of those fonts, one hex digit for each ASCII character 32..126. The base image holds them; tools/font_widths.py
+// checks these tables against it and against the tables of tools/renderer_host.c.
+const NAME_ADV=['23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346','34677B94446744457777777777447776C788877894787A998987797B777444777786874773374B878856577A6764347','35788DA4557845458888888888448887E999A88AA4898CAB9B999A8D889555889897985894484D999967698C7875458'];
+const lineH=size=>14+2*size;
 // The width rule of text() in map.c: 4 px and one advance for each character; any other character counts 6 px.
-function nameWidth(label) {
+function nameWidth(label,size=0) {
   let width = 4;
   for (const ch of label) {
     const index = ch.charCodeAt(0) - 32;
-    width += index >= 0 && index < NAME_ADV.length ? parseInt(NAME_ADV[index], 16) : 6;
+    width += index >= 0 && index < 95 ? parseInt(NAME_ADV[size][index], 16) : 6;
   }
   return width;
 }
@@ -19,27 +20,27 @@ export function labelName(name) {
   return String(name ?? '').replace(/[^\x20-\x7e]/gu, ch => ASCII[ch] ?? '')
     .replace(/([Ss])trasse\b/g, '$1tr.').trim().slice(0,23);
 }
-export function labelBox(label, x, y, width=240, height=256, side=0) {
+export function labelBox(label, x, y, width=240, height=256, side=0, size=0) {
   if (!label.length || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-  const w=nameWidth(label), left=side>0?x+10:side<0?x-10-w:x-Math.trunc(w/2), top=y-7;   // one line of 14 px, its top at y - 7
-  if (w>width || left>=width || left+w<=0 || top<1 || top+14>height-1) return null;
-  if (left<90 && top+14>height-100) return null;
-  return [left,top,left+w,top+14];
+  const w=nameWidth(label,size), h=lineH(size), left=side>0?x+12:side<0?x-12-w:x-Math.trunc(w/2), top=y-h/2;   // one line of h px, its top at y - h / 2
+  if (w>width || left>=width || left+w<=0 || top<1 || top+h>height-1) return null;
+  if (left<90 && top+h>height-100) return null;
+  return [left,top,left+w,top+h];
 }
-// As draw_names() in map.c: the POI symbols first (a 14 x 14 px box each, icon: true), then the names; 24 boxes in all.
-export function placeLabels(labels, collision=true) {
+// As draw_names() in map.c: the POI symbols first (a 17 px disc, an 18 x 18 px box each, icon: true), then the names; 24 boxes in all.
+export function placeLabels(labels, collision=true, size=0) {
   const accepted=[], rectangles=[];
   for (const label of labels) {
     const type=poiSymbol(label.style), [x,y]=label.points?.[0] ?? [];
     if (!type || !(x>=-5 && x<245 && y>=-7 && y<263)) continue;
-    const rect=[x-7,y-7,x+7,y+7];
+    const rect=[x-9,y-9,x+9,y+9];
     if (collision && (rectangles.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
     accepted.push({...label,icon:true,box:rect}); rectangles.push(rect);
   }
   for (const label of labels) {
     if (!label.label || !label.points?.length) continue;
     for (const side of poiSymbol(label.style) ? [1,-1] : [0]) {
-      const box=labelBox(label.label,...label.points[0],240,256,side);
+      const box=labelBox(label.label,...label.points[0],240,256,side,size);
       if (!box) continue;
       const rect=[box[0]-3,box[1]-3,box[2]+3,box[3]+3];
       if (collision && (rectangles.length>=24 || rectangles.some(r=>rect[0]<r[2] && rect[2]>r[0] && rect[1]<r[3] && rect[3]>r[1]))) continue;
@@ -70,18 +71,18 @@ const ORDER={route:0,water:1,landmark:2,green:3,street:4,supply:5,path:6};
 const STEP=10, CLEAR=20, REACH=300, TOUCH=5, ROOM=60;   // ROOM: room to the edge that is enough for a name
 // 1 Dec: the unit draws the route over the map, so a name or a symbol on the route line is hidden. The map turns with the
 // rider: keep out of a circle round the anchor. Stock level 15 = 2.99 m per px; the route line is 10 px (5 px each side
-// of its centre), a 2 px gap. A name: half its width and half its 14 px line; a symbol: its 13 px disc (radius 6.5 px).
+// of its centre), a 2 px gap. A name: half its width and half its line; a symbol: its 17 px disc (radius 8.5 px).
 const PX_M=2.99, ROUTE_PX=5+2;
-export const SYMBOL_CLEAR=Math.ceil((6.5+ROUTE_PX)*PX_M);   // 41 m
-export const nameClear=name=>Math.max(CLEAR,Math.ceil((Math.hypot(nameWidth(name)/2,7)+ROUTE_PX)*PX_M));
+export const SYMBOL_CLEAR=Math.ceil((8.5+ROUTE_PX)*PX_M);   // 47 m
+export const nameClear=(name,size=0)=>Math.max(CLEAR,Math.ceil((Math.hypot(nameWidth(name,size)/2,lineH(size)/2)+ROUTE_PX)*PX_M));
 // Direction (unit vector) from the route line to the point x, y in metres, and its distance; on the line: to the right
 // of the route heading (the unit writes the name of a symbol to its right).
 function away(x,y,near,lim) {
   const [d,h]=near(x,y,lim), gx=near(x+0.5,y,lim)[0]-near(x-0.5,y,lim)[0], gy=near(x,y+0.5,lim)[0]-near(x,y-0.5,lim)[0], g=Math.hypot(gx,gy);
   return g<0.5 ? {d,u:[Math.sin(h),-Math.cos(h)]} : {d,u:[gx/g,gy/g]};
 }
-// The name of a symbol: the unit writes it to the right of the symbol (map.c text(): x + 10 to x + 10 + width, y - 7 to
-// y + 7). A rider at each RIDE m of the route (heading-up, as js/preview.js draw()): true when the route line (ROUTE_PX
+// The name of a symbol: the unit writes it to the right of the symbol (map.c text(): x + 12 to x + 12 + width, y - h / 2 to
+// y + h / 2). A rider at each RIDE m of the route (heading-up, as js/preview.js draw()): true when the route line (ROUTE_PX
 // px from its centre) meets that name in more than BESIDE_SHARE of the frames that show the symbol. route: [[x, y] in
 // metres, ...]; near: the route corridor. Simulation of 4 routes (tools/label_route_cover.mjs, 1 Dec): 0 drops too many names (home route 0.24
 // names beside a symbol per frame), 0.5 leaves 19 % of them covered; 0.25: 0.42 per frame, 1.2 % covered.
@@ -93,14 +94,14 @@ const segBox=(a,b,r)=>{   // segment a-b meets the rectangle r = [x0, y0, x1, y1
   }
   return true;
 };
-export function besideCovered(m,name,route,near) {
-  const w=nameWidth(name), reach=(10+w+ROUTE_PX)*PX_M+30, view=700;
+export function besideCovered(m,name,route,near,size=0) {
+  const w=nameWidth(name,size), h=lineH(size)/2, reach=(12+w+ROUTE_PX)*PX_M+30, view=700;
   if(near(...m,reach)[0]>=reach)return false;   // no route point within reach (points 20 m apart; the 30 m margin)
   const local=[];   // route segments that can reach the name
   for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i];
     if(Math.min(a[0],b[0])-reach<m[0] && Math.max(a[0],b[0])+reach>m[0] && Math.min(a[1],b[1])-reach<m[1] && Math.max(a[1],b[1])+reach>m[1])local.push([a,b]);}
   if(!local.length)return false;
-  const box=[10-ROUTE_PX,-7-ROUTE_PX,10+w+ROUTE_PX,7+ROUTE_PX];
+  const box=[12-ROUTE_PX,-h-ROUTE_PX,12+w+ROUTE_PX,h+ROUTE_PX];
   let along=0,shown=0,hit=0;
   for(let i=1;i<route.length;i++) {
     const a=route[i-1],b=route[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -185,7 +186,7 @@ function areaPosition(rings,box,rbox,near,clear) {
 // the route (other streets: the longer first). kind: the kind bits of the name.
 // lines: { name, cls, pts }; cls 4 is a water line, 8 a path, 10 a cycleway. landmarks: { q, type, name } (osm.js).
 // areas: { m: [outer ring, holes...] in metres, box, name, cls, kind }. rbox: the box of the route in metres.
-export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landmarks=[],areas=[],rbox=null}={}) {
+export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landmarks=[],areas=[],rbox=null,size=0}={}) {
   const owner=new Map();
   lines.forEach((L,k)=>{for(const p of L.pts||[]){const key=p[0]+','+p[1],o=owner.get(key);if(o===undefined)owner.set(key,k);else if(o!==k)owner.set(key,-1);}});
   const junction=p=>owner.get(p[0]+','+p[1])===-1;
@@ -200,7 +201,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
       P=compare(a[0],b[0]) || compare(a[1],b[1]);
     }
     const pts=P>0?[...L.pts].reverse():L.pts, M=pts.map(p=>F.m(...p));
-    const {touch,length,pos}=namePosition(pts,M,junction,near,group==='street',nameClear(name));
+    const {touch,length,pos}=namePosition(pts,M,junction,near,group==='street',nameClear(name,size));
     if(length<8 || !pos)continue;
     const id=`${name}:${cls}:${Math.round(pos.q[0]*1e7)},${Math.round(pos.q[1]*1e7)}`;
     const route=routeNames.has(L.name) || touch;
@@ -213,7 +214,7 @@ export function prepareLabelCandidates(lines,F,near,routeNames=new Set(),{landma
     candidates.push({name,landmark:k,supermarket:k.type==='supermarket',cls:12,d,q:k.q,m,id:`${name}:12:${Math.round(k.q[0]*1e7)},${Math.round(k.q[1]*1e7)}`,len:0,priority:SUPPLY_TEXT[k.type]!==undefined?ORDER.supply:ORDER.landmark,kind:NAME_KIND.poi});
   }
   for (const a of areas) {
-    const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near,nameClear(name));
+    const name=labelName(a.name), p=name && areaPosition(a.m,a.box,rbox,near,nameClear(name,size));
     if(!p)continue;
     const q=F.g(p.x,p.y);
     candidates.push({name,cls:a.cls,d:p.d,q,m:[p.x,p.y],id:`${name}:${a.cls}:${Math.round(q[0]*1e7)},${Math.round(q[1]*1e7)}`,len:0,priority:a.cls===3?ORDER.water:ORDER.green,kind:a.kind});

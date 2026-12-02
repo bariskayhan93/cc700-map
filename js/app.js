@@ -65,6 +65,11 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['t
   };
 }
 try { const r = localStorage.getItem('cc700-reach'); if (r === 'line1k' || r === 'line2k' || r === 'line3k') $('waybackReach').value = r; } catch {}
+try { const t = localStorage.getItem('cc700-text-size'); if (t === '1' || t === '2') $('textSize').value = t; } catch {}
+$('textSize').onchange = () => {
+  try { localStorage.setItem('cc700-text-size', $('textSize').value); } catch {}
+  requestBuild();
+};
 $('waybackReach').onchange = () => {
   try { localStorage.setItem('cc700-reach', $('waybackReach').value); } catch {}
   requestBuild();
@@ -92,7 +97,7 @@ async function build() {
   if (!gpxFile) return;
   building = true;
   const t0 = performance.now();
-  const file = gpxFile, sw = { ownLines: $('ownLines').checked, testText: $('testText').checked, elevation: $('elevation').checked };
+  const file = gpxFile, sw = { ownLines: $('ownLines').checked, testText: $('testText').checked, elevation: $('elevation').checked, textSize: +$('textSize').value };
   const speedKmh = Math.max(8, Math.min(45, +$('speed').value || 18));
   const layers = Object.fromEntries(LAYERS.map(k => [k, $(k).checked]));
   try {
@@ -152,7 +157,7 @@ async function build() {
         log(e.stack || e.message);
       }
     }
-    built = { ...r, model, speedKmh, name: `route_${id}.bin` };
+    built = { ...r, model, speedKmh, textSize: sw.textSize, name: `route_${id}.bin` };
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
@@ -196,7 +201,7 @@ function verify(r, model) {
 
 function show(distance = +$('pos').value) {
   if (!built) return;
-  const { section, entries, heading } = draw($('cv'), built.model, distance);
+  const { section, entries, heading } = draw($('cv'), built.model, distance, { textSize: built.textSize });
   $('cv').title = `Abschnitt ${section + 1}, ${entries} Kartenelemente`;
   say('playDistance', `${km.format(distance / 1000)} / ${km.format(built.distance / 1000)} km`);
   showRide(distance, heading);

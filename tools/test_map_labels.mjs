@@ -31,6 +31,10 @@ test('the box is the exact width of the 12 px name font',()=>{
  assert.equal(labelBox('',120,80),null);
  assert.deepEqual(labelBox('A\tB',120,80),labelBox('AÖB',120,80));
  assert.equal(labelBox('Öl',120,80)[2]-labelBox('Öl',120,80)[0],13);   // outside ASCII: 6 px for "Ö", then 3 px, and 4 px
+ // 2 Dec: text size 1 (14 px font, line 16) and 2 (16 px font, line 18); a POI name starts 12 px right of the symbol
+ assert.deepEqual(labelBox('mm',120,80,240,256,0,1),[107,72,133,88]);   // 11 px each, and 4 px
+ assert.deepEqual(labelBox('mm',120,80,240,256,0,2),[105,71,135,89]);   // 13 px each, and 4 px
+ assert.deepEqual(labelBox('mm',120,80,240,256,1,0),[132,73,154,87]);
 });
 test('collision includes halo margin and is bounded to 24 accepted labels',()=>{
  const make=(label,x,y)=>({label,points:[[x,y]]});
@@ -211,14 +215,14 @@ test('an unnamed area, an unnamed water line and a line on the route get no name
   assert.deepEqual(c, []);
 });
 
-test('a POI symbol takes its box first; its text tries the right side, then the left, 10 px from the anchor',()=>{
+test('a POI symbol takes its box first; its text tries the right side, then the left, 12 px from the anchor',()=>{
  const shop={style:0x1402c,label:'PENNY',points:[[120,80]]};
  const blocker={label:'Road',points:[[160,80]]};
  const [icon,road,placed]=placeLabels([blocker,shop]);
- assert.deepEqual([icon.icon,icon.box],[true,[113,73,127,87]]);   // 14 x 14 px around the anchor
+ assert.deepEqual([icon.icon,icon.box],[true,[111,71,129,89]]);   // 2 Dec: 18 x 18 px around the anchor (the 17 px disc)
  assert.equal(road.label,'Road');
- assert.equal(placed.box[2],110);                                 // left side: ends 10 px left of the anchor
- assert.equal(placeLabels([shop])[1].box[0],130);                 // right side: starts 10 px right of the anchor
+ assert.equal(placed.box[2],108);                                 // left side: ends 12 px left of the anchor
+ assert.equal(placeLabels([shop])[1].box[0],132);                 // right side: starts 12 px right of the anchor
  assert.equal(placeLabels([{label:'Road',points:[[125,80]]},shop]).map(l=>l.label).join(),'PENNY,PENNY');   // a name on the symbol yields
  assert.deepEqual(placeLabels([{...shop,style:0x4402c}])[0].box,labelBox('PENNY',120,80));   // unknown subtype: no symbol, centred
 });

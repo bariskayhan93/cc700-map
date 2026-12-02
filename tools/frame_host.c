@@ -42,7 +42,7 @@ float host_map_head; int host_proj_zoom, host_proj_rot; void *host_label_font;
 
 /* ---------- glyphs of the stock fonts ---------- */
 typedef struct { uint8_t adv, w, h; int8_t ox, oy; uint32_t off; } glyph_t;
-enum { F_NAME, F_LABEL, F_NUM, F_UNIT, F_COUNT };
+enum { F_NAME, F_LABEL, F_NUM, F_UNIT, F_NAME14, F_COUNT };
 static struct { uint16_t line_h, base; uint8_t bpp; const glyph_t *g; const uint8_t *bits; } font[F_COUNT];
 static void font_load(const char *path) {
   FILE *f = fopen(path, "rb"); uint8_t *b; long n; uint32_t cnt, i, off;
@@ -85,13 +85,14 @@ static void halo_text(unsigned f, int x, int y, int right, uint16_t col, const c
   for (unsigned k = 0; k < 4; k++) text_blit(f, x0 + dx[k], y + dy[k], s, 0xffffu);
   text_blit(f, x0, y, s, col);
 }
-unsigned host_name_adv(unsigned c) { return c - 32u < 95u ? font[F_NAME].g[c - 32u].adv : 6; }
+static unsigned name_font(void) { return host_label_font == (void *)4 ? F_NAME14 : host_label_font == (void *)2 ? F_UNIT : F_NAME; }   /* map.c NAME_FONT_OF */
+unsigned host_name_adv(void *f, unsigned c) { unsigned k = f == (void *)4 ? F_NAME14 : f == (void *)2 ? F_UNIT : F_NAME; return c - 32u < 95u ? font[k].g[c - 32u].adv : 6; }
 static char row6[64], row24[64] = "m", scale_text[32] = "100 m";
 static int32_t rejoin_lat, rejoin_lon; static uint32_t has_rejoin;
 static uint32_t stat_names, stat_icons, stat_far, stat_cells; static fm_stat stat_st; static int stat_view;   /* the map time row: white shadow at (7, y + 1), then black (tx_row) */
 void host_text(int x, int y, const char *t, uint16_t col) {
   if (x == 6 && y == 24) return;                                   /* the map time row: ROW24 draws it (the same text) */
-  halo_text(F_NAME, x, y, 0, col, t);
+  halo_text(name_font(), x, y, 0, col, t);
   if (t[0] && !t[1]) stat_icons++; else stat_names++;
 }
 void host_icon(void) { stat_icons++; }                             /* map.c (fb81e92): the white symbol letter of a POI disc */

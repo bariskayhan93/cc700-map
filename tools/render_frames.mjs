@@ -4,7 +4,7 @@
 //   2. For each rider position: the map block, the far map and the elevation section of that file go to frame_host,
 //      which draws the 240 x 256 map canvas. Its raw pixels go into the page's device frame (turn card, bottom panel).
 //   3. OUT/device-<at>.png: each frame at --scale; OUT/sheet.png: all frames side by side.
-// usage: node tools/render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 2] [--per-row 3] [--zoom 15] [--north-up] [--gpx FILE] [--region FILE.osm.pbf]
+// usage: node tools/render_frames.mjs OUT --at '400:caption;1200:caption' [--scale 2] [--per-row 3] [--zoom 15] [--north-up] [--gpx FILE] [--region FILE.osm.pbf] [--text-size 0|1|2]
 //   on route: --at are metres along the route.
 //   --detour: off route. --at are metres from the route (the stored street nearest to each) or 'lat,lon' positions.
 //        The unit draws no turn card, the stock red line to the route, the way-back line (real core) and two test rows.
@@ -68,11 +68,12 @@ async function buildRouteFile() {
       await page.waitForFunction(() => /ready|error/.test(document.getElementById('regionInfo').dataset.state), null, {timeout: 600000});
       console.log(await page.textContent('#regionInfo'));
     }
-    await page.evaluate(() => {   // every map layer on; the reach of 3 km (cc27 is the only target)
+    await page.evaluate(size => {   // every map layer on; the reach of 3 km (cc27 is the only target); the text size 0, 1, 2 (12, 14, 16 px)
       for (const k of ['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes', 'ground', 'water', 'rails', 'elevation', 'wayback', 'ownLines', 'testText']) { const b = document.getElementById(k); if (b) b.checked = true; }
       document.getElementById('waybackReach').value = 'line3k';
+      document.getElementById('textSize').value = size;
       document.getElementById('gpx').dispatchEvent(new Event('change'));
-    });
+    }, opt('--text-size', '0'));
     await page.locator('#gpx').setInputFiles(gpxFile);
     await page.waitForFunction(() => window.cc700.built === null, null, {timeout: 15000}).catch(() => {});
     let last = '', end = Date.now() + 900000;

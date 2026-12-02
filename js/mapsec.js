@@ -122,6 +122,8 @@ function lentry(c, name, dir = [0, 0], kind = 0) {
 // cc27 block switches (firmware/common/types.h): the last entry of each block, class 15, no points, lat = 0x7F434346 (above
 // 2^30: never a latitude), lon = the flags (F_OWN 1, F_TEXT 2, legacy strip flag 4). The stock code skips it.
 export const BLK_FLAGS_MAGIC = 0x7F434346;
+// The text size of the names in the block flags (bits 7-8: 0 12 px, 1 14 px, 2 16 px; 3 and no flags: 12 px).
+export const textSize = flags => { const s = (flags | 0) >> 7 & 3; return s > 2 ? 0 : s; };
 export function flagsEntry(flags) { return [...fu(2, 15), ...fs(3, BLK_FLAGS_MAGIC), ...fs(4, flags | 0), ...fu(5, 0)]; }
 function sentry(style, pts) {
   const [c, ...ps] = pts;
@@ -244,17 +246,17 @@ export function buildStyledSection(sections, data, F) {
   // 1 Dec: a symbol or a landmark name within reach of the route line moves off it (the unit draws the route on top), on
   // its own side of the route; a symbol keeps SYMBOL_CLEAR, a name its nameClear. A symbol keeps its name only when the
   // route line does not cross the name in any frame on the route (besideCovered); else the symbol only.
-  const rnear = (...q) => routeCor.near(...q), routeM = all.map(p => F.m(p[0], p[1]));
+  const rnear = (...q) => routeCor.near(...q), routeM = all.map(p => F.m(p[0], p[1])), size = textSize(data.opt?.blockFlags);
   D.landmarks = D.landmarks.map(p => {
-    const m = F.m(...p.q), sym = POI_TYPE[p.type], c = clearOfRoute(m, sym ? SYMBOL_CLEAR : nameClear(landmarkName(p.type, p.name)), rnear);
+    const m = F.m(...p.q), sym = POI_TYPE[p.type], c = clearOfRoute(m, sym ? SYMBOL_CLEAR : nameClear(landmarkName(p.type, p.name), size), rnear);
     const name = sym && labelName(p.name) && labelName(p.name) !== LANDMARK_TEXT[p.type] ? labelName(p.name) : '';
-    const drop = name && besideCovered(c, name, routeM, rnear);
+    const drop = name && besideCovered(c, name, routeM, rnear, size);
     return c === m && !drop ? p : { ...p, q: F.g(...c), ...(drop ? { name: '' } : {}) }; });
   // Names: the lines of the map, rivers and canals with a name (water lines), the POIs, and the named green and water areas.
   const namedLines = [...D.lines.map(L => ({...L, cls: lineClass(L)})), ...(data.wlines || []).filter(w => w.name).map(w => ({ name: w.name, cls: S.WLINE, pts: w }))];
   const namedAreas = [...D.green, ...D.water].filter(a => a.name);
   D.labelCandidates = data.opt?.names === false ? [] : prepareLabelCandidates(namedLines, F, (...q) => routeCor.near(...q), data.routeNames || new Set(),
-    { landmarks: D.landmarks, areas: namedAreas, rbox: routeCor.box });
+    { landmarks: D.landmarks, areas: namedAreas, rbox: routeCor.box, size });
   if (data.opt?.poiSymbols!==false) D.labelCandidates=D.labelCandidates.filter(({landmark:p})=>
     !POI_TYPE[p?.type] || (labelName(p.name) && labelName(p.name)!==LANDMARK_TEXT[p.type]));
   const win = (i, j) => { const a = sections[i][0][2] - BEHIND * 100, b = sections[j].at(-1)[2] + AHEAD * 100; return all.filter(p => p[2] >= a && p[2] <= b); };

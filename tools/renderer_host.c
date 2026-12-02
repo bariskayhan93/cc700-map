@@ -8,6 +8,9 @@
 #ifndef BLK_FLAGS_MAGIC                 /* the v21 fw.h (6bacafc) has no block flags */
 #define BLK_FLAGS_MAGIC 0x7F434346
 #endif
+#ifndef F_SIZE_SHIFT                    /* fw.h before 2 Dec: no text size */
+#define F_SIZE_SHIFT 7
+#endif
 
 void cc_iter(proj_cb_t);
 void cc_line(const pt_t *, uint32_t, int32_t, int32_t);
@@ -18,7 +21,7 @@ uint32_t host_cnt, host_selection_checks;
 ent_t *host_ents;
 static unsigned locks, unlocks, held, callbacks, draws, allocations, fail_alloc, projected_points;
 static unsigned live_bytes, peak_bytes;
-static unsigned failed_projection, labels, label_mode, probe_far, icons;
+static unsigned failed_projection, labels, label_mode, probe_far, icons, label_size;
 void host_icon(void) { icons++; }
 int host_proj_zoom = 15, host_proj_rot = 1; float host_map_head = 30.0f;
 static pt_t input_anchors[256];
@@ -37,18 +40,22 @@ uint32_t host_clock(void) {clock_now+=clock_step;return clock_now;}   /* microse
 void *host_label_font = (void *)7;   /* the label font outside the names (any value but NAME_FONT) */
 static unsigned font_errors;         /* names drawn while another font was set */
 static uint16_t name_cols[24];       /* the colour of each drawn name: the kind of its entry decides */
-/* Widths in px of the stock 12 px name font, ASCII 32..126, one hex digit each. The base image holds them (glyph
- * records of font 0x3c2fb97c); map.c reads them on the unit. tools/font_widths.py checks this table and the one of
- * js/map_labels.js against the image. */
-static const char name_adv[] = "23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346";
-unsigned host_name_adv(unsigned c) {
+/* Widths in px of the stock name fonts 12, 14 and 16 px (text size 0, 1, 2), ASCII 32..126, one hex digit each. The base
+ * image holds them (glyph records of fonts 0x3c2fb97c, 0x3c308410, 0x3c29188c); map.c reads them on the unit.
+ * tools/font_widths.py checks these tables and those of js/map_labels.js against the image. */
+static const char *const name_adv[3] = {
+  "23566973445634346666666666336665A67676677367687878766769666343666665663663363966664546585554346",
+  "34677B94446744457777777777447776C788877894787A998987797B777444777786874773374B878856577A6764347",
+  "35788DA4557845458888888888448887E999A88AA4898CAB9B999A8D889555889897985894484D999967698C7875458"};
+static unsigned name_size(void *font) { return font == (void *)4 ? 1u : font == (void *)2 ? 2u : 0u; }   /* map.c NAME_FONT_OF */
+unsigned host_name_adv(void *font, unsigned c) {
   if (c - 32u >= 95u) return 6;                 /* as map.c: any other character counts 6 px */
-  char h = name_adv[c - 32u];
+  char h = name_adv[name_size(font)][c - 32u];
   return h <= '9' ? (unsigned)(h - '0') : (unsigned)(h - 'A' + 10);
 }
-static unsigned name_w(const char *t, unsigned max) {   /* the width rule of text() in map.c */
+static unsigned name_w(void *font, const char *t, unsigned max) {   /* the width rule of text() in map.c */
   unsigned nb = 0, w = 4;
-  while (nb < max && t[nb]) { unsigned c = (unsigned char)t[nb]; if ((c & 0xc0) != 0x80) w += host_name_adv(c); nb++; }
+  while (nb < max && t[nb]) { unsigned c = (unsigned char)t[nb]; if ((c & 0xc0) != 0x80) w += host_name_adv(font, c); nb++; }
   return w;
 }
 void host_text(int x,int y,const char *t,uint16_t col) {
@@ -59,9 +66,10 @@ void host_text(int x,int y,const char *t,uint16_t col) {
   label_trace=(label_trace^(unsigned)x)*1099511628211ULL; label_trace=(label_trace^(unsigned)y)*1099511628211ULL;
   label_trace=(label_trace^k)*1099511628211ULL;
   accepted_boxes[slot][0]=x-3;accepted_boxes[slot][1]=y-3;
-  accepted_boxes[slot][2]=x+(int)name_w(t, k<host_cnt ? host_ents[k].cnt*8 : (unsigned)strlen(t)+1u)+3;accepted_boxes[slot][3]=y+17;
+  accepted_boxes[slot][2]=x+(int)name_w(host_label_font, t, k<host_cnt ? host_ents[k].cnt*8 : (unsigned)strlen(t)+1u)+3;
+  accepted_boxes[slot][3]=y+14+2*(int)name_size(host_label_font)+3;
   name_cols[slot]=col;
-  font_errors += host_label_font != NAME_FONT;   /* every name in the name font */
+  font_errors += name_size(host_label_font) != label_size || (label_size == 0 && host_label_font != NAME_FONT);   /* every name in the font of its size */
   labels++;
 }
 static void hash(unsigned v) {trace=(trace^v)*1099511628211ULL;}
@@ -172,7 +180,7 @@ int main(int argc, char **argv) {
   unsigned frames = 1, n = 0;
   if(!strcmp(which,"labels_json")) {
     char row[600];
-    label_mode=6;require(fgets(row,sizeof row,stdin) && sscanf(row,"%u",&n)==1 && n<=256,"labels input");
+    label_mode=6;require(fgets(row,sizeof row,stdin) && sscanf(row,"%u %u",&n,&label_size)>=1 && n<=256 && label_size<=2,"labels input");   /* "n [text size]" */
     for(unsigned i=0;i<n;i++) {
       int x,y,kind=0;char hex[511];
       require(fgets(row,sizeof row,stdin) && sscanf(row,"%d%d%510s%d",&x,&y,hex,&kind)>=3 && strlen(hex)%2==0,"label input");   /* "x y hex [kind]" */
@@ -237,6 +245,10 @@ int main(int argc, char **argv) {
     if(!strcmp(which,"labels_unterminated")) names[0]=names[1]=0x41414141;
     if(label_mode==6) for(unsigned i=0;i<n;i++) {host_ents[i].pts=input_names[i];host_ents[i].cnt=32;host_ents[i].style|=input_kinds[i];}
     if(label_mode==6) {unsigned k=0;for(unsigned i=0;i<n;i++) if(input_kinds[i]>>16) input_order[k++]=i;for(unsigned i=0;i<n;i++) input_order[k++]=i;}
+    if(label_size) {                                         /* 2 Dec: the text size in the flags entry, last (bits 7-8) */
+      ent_t *e=realloc(host_ents,(n+1)*sizeof(ent_t));require(e!=0,"entry allocation");host_ents=e;
+      host_ents[n]=(ent_t){n,15,BLK_FLAGS_MAGIC,(int32_t)(label_size<<F_SIZE_SHIFT),0,0};host_cnt=n+1;
+    }
   }
   if (!strcmp(which,"geometry60")) {
     for (unsigned i=0;i<60;i++) {

@@ -201,10 +201,11 @@ function drawStyled(g, entries, project, mapCut = 0) {
   return layers.get(C.LABEL) ?? [];
 }
 
-function drawLabels(g, labels) {
-  // Firmware font is not bundled in the web app; approximate its 12 px glyphs while retaining its box and halos.
+function drawLabels(g, labels, size = 0) {
+  // Firmware font is not bundled in the web app; approximate its 12, 14 or 16 px glyphs while retaining its box and halos.
   // The colour is that of the kind of the name (street, water, green, POI), as the unit draws it.
-  g.font = '12px Arial, sans-serif';
+  const font = px => { g.font = `${px}px Arial, sans-serif`; };
+  font(12 + 2 * size);
   g.textAlign = 'left';
   g.textBaseline = 'top';
   function paint(label, left, top, colour) {
@@ -213,14 +214,14 @@ function drawLabels(g, labels) {
     g.fillStyle = rgb565(colour);
     g.fillText(label, left, top);
   }
-  // As the unit: a POI symbol is a disc of 13 px in its colour with a white letter (map.c draw_names), placed before the names.
-  for (const { label, style, icon, points: [[x, y]], box: [left, top] } of placeLabels(labels, true)) {
-    if (!icon) { paint(label, left, top, NAME_COLOUR[nameKind(style)]); continue; }
+  // As the unit: a POI symbol is a disc of 17 px in its colour with a white 14 px letter (map.c draw_names), placed before the names.
+  for (const { label, style, icon, points: [[x, y]], box: [left, top] } of placeLabels(labels, true, size)) {
+    if (!icon) { font(12 + 2 * size); paint(label, left, top, NAME_COLOUR[nameKind(style)]); continue; }
     const type = poiSymbol(style), letter = ['', 'S', '+', 'W'][type];
     g.fillStyle = rgb565(type === 3 ? '#1f6fd0' : '#a52a2a');
-    g.beginPath(); g.arc(x + 0.5, y + 0.5, 6.5, 0, 2 * Math.PI); g.fill();
-    g.fillStyle = rgb565('#ffffff');
-    g.fillText(letter, x - Math.trunc(g.measureText(letter).width / 2), y - 7);
+    g.beginPath(); g.arc(x + 0.5, y + 0.5, 8.5, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = rgb565('#ffffff'); font(14);
+    g.fillText(letter, x - Math.trunc(g.measureText(letter).width / 2), y - 8);
   }
 }
 
@@ -300,7 +301,7 @@ export function draw(canvas, model, distM, options = {}) {
   if (options.riderPosition) section = replayMapSection(secs, me, section);
   const entries = blocks[section] ?? [];
   if (model.far && !options.noFar) drawFar(g, model.far, me, heading, project);
-  drawLabels(g, drawStyled(g, entries.filter(entry => entry.style), project, options.mapCut)); // Map labels precede the firmware route and turn overlays.
+  drawLabels(g, drawStyled(g, entries.filter(entry => entry.style), project, options.mapCut), options.textSize | 0); // Map labels precede the firmware route and turn overlays.
   g.lineCap = g.lineJoin = 'round';
   // Route widths follow the device: the styled route is the red core the patch draws
   // 2 px narrower than its near-black edge (arrow.c cc_seg), matching the main-road

@@ -26,7 +26,7 @@ class FontWidths(unittest.TestCase):
         import struct
         blob = fw.glyph_blob((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())
         count = struct.unpack('<I', blob[4:8])[0]
-        self.assertEqual(blob[:4], b'CCGF'); self.assertEqual(count, 4)
+        self.assertEqual(blob[:4], b'CCGF'); self.assertEqual(count, 5)
         at, fonts = 8, []
         for _ in range(count):
             line_h, base, bpp, zero = struct.unpack('<HHBB', blob[at:at + 6]); at += 6
@@ -35,7 +35,7 @@ class FontWidths(unittest.TestCase):
             self.assertEqual(zero, 0)
             fonts.append((line_h, base, bpp, recs))
         self.assertEqual(at, len(blob))
-        self.assertEqual([f[:3] for f in fonts], [(14, 3, 2), (16, 3, 4), (20, 4, 2), (18, 4, 2)])   # name, label, number, unit
+        self.assertEqual([f[:3] for f in fonts], [(14, 3, 2), (16, 3, 4), (20, 4, 2), (18, 4, 2), (16, 3, 2)])   # name, label, number, unit, name 14 px
         name = fonts[0][3]
         self.assertEqual(''.join('%X' % r[0] for r in name), fw.name_digits((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes()))   # advances as the width table
         self.assertEqual([(name[ord(c) - 32][1], name[ord(c) - 32][2]) for c in ' A'], [(0, 0), (7, 8)])   # space: no bitmap; A: 7 x 8
@@ -43,12 +43,15 @@ class FontWidths(unittest.TestCase):
     def test_the_name_font_tables_match_the_base(self):
         # 28 Nov: map.c reads the widths of the street name font on the unit (NAME_FONT); the page placement and the host
         # renderer hold them as one hex digit for each ASCII character.
-        digits = fw.name_digits((ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes())
-        self.assertEqual(len(digits), 95)
+        base = (ROOT / '.local/cc25/ota_1_cc25.bin').read_bytes()
+        digits = [fw.name_digits(base, f) for f in fw.NAME_FONTS]   # 2 Dec: the text sizes 12, 14, 16 px
+        self.assertEqual([len(d) for d in digits], [95] * 3)
         self.assertRegex((ROOT / 'firmware/common/fw.h').read_text(), r'#define FW_NAME_FONT \(\(void \*\)%#x\)' % fw.NAME_FONT)
         self.assertIn('#define NAME_FONT FW_NAME_FONT', (ROOT / 'firmware/mapdraw/map.c').read_text())   # G8: the address lives in fw.h
-        self.assertIn("const NAME_ADV='" + digits + "';", (ROOT / 'js/map_labels.js').read_text())
-        self.assertIn('name_adv[] = "' + digits + '";', (ROOT / 'tools/renderer_host.c').read_text())
+        self.assertRegex((ROOT / 'firmware/common/fw.h').read_text(), r'#define FW_NAME_FONT14 \(\(void \*\)%#x\)' % fw.NAME_FONTS[1])
+        self.assertRegex((ROOT / 'firmware/common/fw.h').read_text(), r'#define FW_FONT_UNIT +\(\(void \*\)%#x\)' % fw.NAME_FONTS[2])
+        self.assertIn("const NAME_ADV=['" + "','".join(digits) + "'];", (ROOT / 'js/map_labels.js').read_text())
+        self.assertIn('name_adv[3] = {\n  "' + '",\n  "'.join(digits) + '"};', (ROOT / 'tools/renderer_host.c').read_text())
 
 
 if __name__ == '__main__':

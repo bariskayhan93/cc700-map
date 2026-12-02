@@ -136,6 +136,7 @@ extern int host_proj_zoom, host_proj_rot;
 #define FW_FONT_NUM   ((void *)0x3c2a54d8)                    // stock map font, line 20 (the remaining-distance number)
 #define FW_FONT_UNIT  ((void *)0x3c29188c)                    // stock map font, line 18 ("(km)")
 #define FW_NAME_FONT ((void *)0x3c2fb97c)                    // stock text font, line 14: the street names (28 Nov, upright; exact widths from its glyph records)
+#define FW_NAME_FONT14 ((void *)0x3c308410)                  // stock text font 14 px, line 16: text size 1 and the POI symbol letters (2 Dec)
 #define fw_km_overlay ((void (*)(int32_t, int32_t, int32_t, int32_t))0x4205bf0c)   // stock remaining-distance overlay (left, total, bar_w, show_text)
 // v21 tables that the second code area reads from the base (no data in the second code area)
 #define FW_V21_OPS    0x3c1ddf40

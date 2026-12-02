@@ -9,8 +9,9 @@ export const F_OWN = 1, F_TEXT = 2, F_AA = 8, F_CYC = 16, F_PROJ = 64;   // firm
 export const FILE_LIMIT = 4_000_000;                 // page guard of a route file
 
 // The flags of every map block.
-export function cc27Flags({ownLines = true, testText = true} = {}) {
-  return (ownLines ? F_OWN | F_AA | F_PROJ : 0) | (testText ? F_TEXT : 0);   // cc28b: own lines smooth; 23 Nov: own projection (map.c needs F_OWN)
+// textSize: 0, 1, 2 = names in 12, 14, 16 px (2 Dec, bits 7-8, F_SIZE_SHIFT in types.h).
+export function cc27Flags({ownLines = true, testText = true, textSize = 0} = {}) {
+  return (ownLines ? F_OWN | F_AA | F_PROJ : 0) | (testText ? F_TEXT : 0) | (textSize & 3) << 7;   // cc28b: own lines smooth; 23 Nov: own projection (map.c needs F_OWN)
 }
 
 // The route file with its sections. wayback: the way-back section (the reach steps down 3 -> 2 -> 1 km when the query area
