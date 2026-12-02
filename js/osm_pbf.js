@@ -1,0 +1,206 @@
+// Map data from an OpenStreetMap extract on the phone (2 Dec). The page reads a .osm.pbf file (for example a region
+// of download.geofabrik.de) in parts and gives, for each map cell, the same elements as the two Overpass queries of
+// js/osm.js (mapQuery, nodesQuery): the same tags (js/osm_filter.js), the same box rules, full geometry, the order
+// type then id. buildCell and nodeCell then make the cells as before. tools/pbf_parity.mjs compares both.
+//
+// Passes over the file (the file is never in memory as a whole; src.read gives one part):
+// 1. every block: the coordinates of the nodes near the selected cells, the tagged nodes, the relations we keep;
+// 2. the way blocks: the ways we keep (our tags and a node near the cells, or a member of a relation we keep);
+// 3. the node blocks: the coordinates of the other nodes of these ways (a way keeps its full geometry, as in Overpass).
+// "Near" is the cell or one of its 8 neighbours (>= 5.5 km): a way that crosses a cell has a node near it, unless one
+// of its segments is longer than 5.5 km.
+import {DLAT, DLON, MARGIN, mapWay, mapRel, poi, nodeOnly, steps} from './osm_filter.js';
+
+// --- protobuf (only what the OSM PBF format uses) ---
+class Pb {
+  constructor(b, p = 0, e = b.length) { this.b = b; this.p = p; this.e = e; this.w = 0; }
+  more() { return this.p < this.e; }
+  varint() { const b = this.b; let x = 0, s = 1, c; do { c = b[this.p++]; x += (c & 127) * s; s *= 128; } while (c & 128); return x; }
+  int64() { const x = this.varint(); return x >= 2 ** 63 ? x - 2 ** 64 : x; }
+  sint() { const x = this.varint(); return x % 2 ? -(x + 1) / 2 : x / 2; }
+  key() { const k = this.varint(); this.w = k % 8; return Math.floor(k / 8); }
+  range() { const n = this.varint(), s = this.p; this.p += n; return [s, this.p]; }
+  sub() { const [s, e] = this.range(); return new Pb(this.b, s, e); }
+  skip() { if (this.w === 0) this.varint(); else if (this.w === 1) this.p += 8; else if (this.w === 2) this.range(); else if (this.w === 5) this.p += 4; else throw new Error('PBF: wire type ' + this.w); }
+  packed(zig, delta) { const q = this.sub(), o = []; let v = 0; while (q.more()) { const x = zig ? q.sint() : q.varint(); v = delta ? v + x : x; o.push(v); } return o; }
+}
+const utf8 = new TextDecoder();
+async function inflate(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+}
+
+// The blocks of the file: [offset, length of the blob, kinds (1 nodes, 2 ways, 4 relations)].
+async function blob(src, off) {
+  const x = await src.read(off, 4), hl = new DataView(x.buffer, x.byteOffset, 4).getUint32(0); off += 4;
+  const h = new Pb(await src.read(off, hl)); let type = '', size = 0;
+  while (h.more()) { const f = h.key(); if (f === 1) { const [s, e] = h.range(); type = utf8.decode(h.b.subarray(s, e)); } else if (f === 3) size = h.varint(); else h.skip(); }
+  return {type, off: off + hl, size, next: off + hl + size};
+}
+async function blobData(src, off, size) {
+  const b = new Pb(await src.read(off, size));
+  while (b.more()) {
+    const f = b.key();
+    if (f === 1) { const [s, e] = b.range(); return b.b.subarray(s, e); }
+    if (f === 3) { const [s, e] = b.range(); return inflate(b.b.subarray(s, e)); }
+    if (f === 4 || f === 6 || f === 7) throw new Error('PBF: compression not supported (' + f + ')');
+    b.skip();
+  }
+  throw new Error('PBF: empty blob');
+}
+function header(data) {                        // required features, replication time
+  const h = new Pb(data), need = []; let time = null;
+  while (h.more()) { const f = h.key(); if (f === 4) { const [s, e] = h.range(); need.push(utf8.decode(data.subarray(s, e))); } else if (f === 32) time = h.int64(); else h.skip(); }
+  const unknown = need.filter(x => x !== 'OsmSchema-V0.6' && x !== 'DenseNodes');
+  if (unknown.length) throw new Error('PBF: feature not supported: ' + unknown.join(', '));
+  return time;
+}
+// A primitive block. on.node(id, lat7, lon7, tags), on.way(id, refs, tags), on.rel(id, members, tags); tags: an object
+// or null for a node without tags. Returns the kinds in the block. Coordinates in 1e-7 degrees (the OSM precision).
+function primitive(data, on) {
+  const b = new Pb(data), strs = [], groups = []; let gran = 100, latOff = 0, lonOff = 0, kinds = 0;
+  while (b.more()) {
+    const f = b.key();
+    if (f === 1) { const t = b.sub(); while (t.more()) { if (t.key() === 1) { const [s, e] = t.range(); strs.push(utf8.decode(data.subarray(s, e))); } else t.skip(); } }
+    else if (f === 2) groups.push(b.range()); else if (f === 17) gran = b.varint(); else if (f === 19) latOff = b.int64(); else if (f === 20) lonOff = b.int64(); else b.skip();
+  }
+  const deg7 = (off, v) => { const e9 = off + gran * v; if (e9 % 100) throw new Error('PBF: coordinate finer than 1e-7°'); return e9 / 100; };
+  const tags = (keys, vals) => { const t = {}; for (let i = 0; i < keys.length; i++) t[strs[keys[i]]] = strs[vals[i]]; return t; };
+  for (const [s, e] of groups) {
+    const g = new Pb(data, s, e);
+    while (g.more()) {
+      const f = g.key();
+      if (f === 1) { kinds |= 1; const n = g.sub(); let id = 0, la = 0, lo = 0, k = [], v = [];
+        while (n.more()) { const x = n.key(); if (x === 1) id = n.sint(); else if (x === 2) k = n.packed(); else if (x === 3) v = n.packed(); else if (x === 8) la = n.sint(); else if (x === 9) lo = n.sint(); else n.skip(); }
+        on.node?.(id, deg7(latOff, la), deg7(lonOff, lo), k.length ? tags(k, v) : null); }
+      else if (f === 2) { kinds |= 1; const d = g.sub(); let ids = [], la = [], lo = [], kv = [];
+        while (d.more()) { const x = d.key(); if (x === 1) ids = d.packed(true, true); else if (x === 8) la = d.packed(true, true); else if (x === 9) lo = d.packed(true, true); else if (x === 10) kv = d.packed(); else d.skip(); }
+        if (!on.node) continue;
+        for (let i = 0, j = 0; i < ids.length; i++) {
+          let t = null;
+          if (kv.length) { while (kv[j] !== 0) { (t ??= {})[strs[kv[j]]] = strs[kv[j + 1]]; j += 2; } j++; }
+          on.node(ids[i], deg7(latOff, la[i]), deg7(lonOff, lo[i]), t);
+        } }
+      else if (f === 3) { kinds |= 2; const w = g.sub(); if (!on.way) continue; let id = 0, k = [], v = [], refs = [];
+        while (w.more()) { const x = w.key(); if (x === 1) id = w.varint(); else if (x === 2) k = w.packed(); else if (x === 3) v = w.packed(); else if (x === 8) refs = w.packed(true, true); else w.skip(); }
+        on.way(id, refs, tags(k, v)); }
+      else if (f === 4) { kinds |= 4; const r = g.sub(); if (!on.rel) continue; let id = 0, k = [], v = [], roles = [], mem = [], types = [];
+        while (r.more()) { const x = r.key(); if (x === 1) id = r.varint(); else if (x === 2) k = r.packed(); else if (x === 3) v = r.packed(); else if (x === 8) roles = r.packed(); else if (x === 9) mem = r.packed(true, true); else if (x === 10) types = r.packed(); else r.skip(); }
+        on.rel(id, mem.map((ref, i) => ({type: ['node', 'way', 'relation'][types[i]], ref, role: strs[roles[i]]})), tags(k, v)); }
+      else g.skip();
+    }
+  }
+  return kinds;
+}
+
+// Node coordinates by id: sorted typed arrays (16 B per node), binary search.
+class Coords {
+  constructor() { this.n = 0; this.id = new Float64Array(1024); this.la = new Int32Array(1024); this.lo = new Int32Array(1024); this.sorted = true; }
+  add(id, la, lo) {
+    if (this.n === this.id.length) for (const k of ['id', 'la', 'lo']) { const a = new this[k].constructor(this.n * 2); a.set(this[k]); this[k] = a; }
+    if (this.n && id <= this.id[this.n - 1]) this.sorted = false;
+    this.id[this.n] = id; this.la[this.n] = la; this.lo[this.n++] = lo;
+  }
+  finish() {                                   // sort when the file is not sorted by id
+    if (this.sorted) return;
+    const o = [...Array(this.n).keys()].sort((a, b) => this.id[a] - this.id[b]);
+    for (const k of ['id', 'la', 'lo']) { const a = new this[k].constructor(this.n); o.forEach((j, i) => { a[i] = this[k][j]; }); this[k] = a; }
+    this.sorted = true;
+  }
+  at(id) { let a = 0, b = this.n - 1; while (a <= b) { const m = (a + b) >> 1, x = this.id[m]; if (x === id) return m; if (x < id) a = m + 1; else b = m - 1; } return -1; }
+}
+
+// Does the polyline pts ([[lat7, lon7]]) meet the box [s, w, n, e] (inclusive)? A point inside or a segment across.
+function meets(pts, [s, w, n, e]) {
+  const inside = p => p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e;
+  if (pts.some(inside)) return true;
+  for (let i = 1; i < pts.length; i++) {            // Liang-Barsky
+    const [y0, x0] = pts[i - 1], dy = pts[i][0] - y0, dx = pts[i][1] - x0; let t0 = 0, t1 = 1, ok = true;
+    for (const [p, q] of [[-dx, x0 - w], [dx, e - x0], [-dy, y0 - s], [dy, n - y0]]) {
+      if (p === 0) { if (q < 0) { ok = false; break; } continue; }
+      const t = q / p; if (p < 0) { if (t > t1) { ok = false; break; } if (t > t0) t0 = t; } else { if (t < t0) { ok = false; break; } if (t < t1) t1 = t; }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+const key = (r, c) => r + ',' + c;
+const cellOf = (la7, lo7) => [Math.floor(la7 / 1e7 / DLAT), Math.floor(lo7 / 1e7 / DLON)];
+const box7 = vals => vals.map(v => Math.round(Number(v.toFixed(4)) * 1e7));   // the query box (4 decimals, as js/osm.js)
+
+// src: {size, read(offset, length) -> Promise<Uint8Array>}. cellKeys: the 'r,c' keys of the cells to convert.
+// Returns {time, mapAnswer(r, c), nodesAnswer(r, c), stats}: the answers are Overpass elements.
+export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
+  const cells = new Set(cellKeys), near = new Set(), t0 = Date.now();
+  for (const k of cells) { const [r, c] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.add(key(r + i, c + j)); }
+  const isNear = (la, lo) => near.has(key(...cellOf(la, lo)));
+  const coords = new Coords(), tagged = [], rels = new Map(), blocks = [];
+  let time = null, done = 0;
+  const each = async (want, on) => {           // blocks of the kinds in want (0: all, pass 1)
+    for (const b of want ? blocks.filter(b => b.kinds & want) : blocks) {
+      const kinds = primitive(await blobData(src, b.off, b.size), on);
+      if (!want) b.kinds = kinds;
+      onProgress?.(++done);
+    }
+  };
+  // pass 1: the block list, near node coordinates, tagged nodes, relations with our tags
+  for (let off = 0; off < src.size;) {
+    const b = await blob(src, off); off = b.next;
+    if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size));
+    else if (b.type === 'OSMData') blocks.push(b);
+  }
+  await each(0, {
+    node(id, la, lo, t) { if (!isNear(la, lo)) return; coords.add(id, la, lo); if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t}); },
+    rel(id, members, t) { if (mapRel(t) || poi(t)) rels.set(id, {id, members, t}); },
+  });
+  coords.finish();
+  // pass 2: ways
+  const memberOf = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') memberOf.add(m.ref);
+  const ways = new Map();
+  await each(2, {way(id, refs, t) {
+    const ours = mapWay(t) || poi(t) || steps(t), close = (ours || memberOf.has(id)) && refs.some(n => coords.at(n) >= 0);
+    if ((ours && close) || memberOf.has(id)) ways.set(id, {id, refs, t, ours, close});
+  }});
+  // the relations near the cells keep all their member ways; the others go
+  for (const [id, r] of rels) if (!r.members.some(m => (m.type === 'way' && ways.get(m.ref)?.close) || (m.type === 'node' && coords.at(m.ref) >= 0))) rels.delete(id);
+  const keep = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') keep.add(m.ref);
+  for (const [id, w] of ways) if (!(w.ours && w.close) && !keep.has(id)) ways.delete(id);
+  // pass 3: the other nodes of these ways and relations
+  const missing = new Set();
+  for (const w of ways.values()) for (const n of w.refs) if (coords.at(n) < 0) missing.add(n);
+  for (const r of rels.values()) for (const m of r.members) if (m.type === 'node' && coords.at(m.ref) < 0) missing.add(m.ref);
+  const far = new Coords();
+  if (missing.size) await each(1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }});
+  far.finish();
+  const pt = id => { let i = coords.at(id); if (i >= 0) return [coords.la[i], coords.lo[i]]; i = far.at(id); return i >= 0 ? [far.la[i], far.lo[i]] : null; };
+  let incomplete = 0;
+  for (const w of ways.values()) { w.pts = w.refs.map(pt); if (w.pts.some(p => !p)) { incomplete++; w.pts = w.pts.filter(Boolean); } }
+
+  const geom = pts => pts.map(([la, lo]) => ({lat: la / 1e7, lon: lo / 1e7}));
+  const relMeets = (r, bx) => r.members.some(m => (m.type === 'way' && ways.has(m.ref) && meets(ways.get(m.ref).pts, bx)) || (m.type === 'node' && pt(m.ref) && meets([pt(m.ref)], bx)));
+  const center = pts => { let s = 90e7, w = 180e7, n = -90e7, e = -180e7; for (const [a, o] of pts) { s = Math.min(s, a); n = Math.max(n, a); w = Math.min(w, o); e = Math.max(e, o); }
+    const dla = x => (x + 910000000) / 10000000 - 91, dlo = x => x / 10000000;   // as Overpass: its stored lat (+91) and lon, mean in double, 7 places
+    return {lat: Number(((dla(s) + dla(n)) / 2).toFixed(7)), lon: Number(((dlo(w) + dlo(e)) / 2).toFixed(7))}; };
+  const relPts = r => r.members.flatMap(m => m.type === 'way' ? ways.get(m.ref)?.pts ?? [] : m.type === 'node' && pt(m.ref) ? [pt(m.ref)] : []);
+  const byId = (a, b) => a.id - b.id;
+  const wayList = [...ways.values()].sort(byId), relList = [...rels.values()].sort(byId), nodeList = tagged.sort(byId);
+  const wayGeom = w => ({type: 'way', id: w.id, nodes: w.refs, geometry: geom(w.pts), tags: w.t});
+  const relGeom = r => ({type: 'relation', id: r.id, members: r.members.map(m => m.type === 'way' && ways.has(m.ref) ? {...m, geometry: geom(ways.get(m.ref).pts)}
+    : m.type === 'node' && pt(m.ref) ? {...m, lat: pt(m.ref)[0] / 1e7, lon: pt(m.ref)[1] / 1e7} : {...m}), tags: r.t});
+  return {
+    time, stats: {blocks: blocks.length, nearNodes: coords.n, farNodes: far.n, ways: ways.size, relations: rels.size, taggedNodes: tagged.length, incompleteWays: incomplete, ms: Date.now() - t0},
+    mapAnswer(r, c) {                          // js/osm.js mapQuery: out geom
+      const bx = box7([r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN]);
+      return [...wayList.filter(w => w.ours && mapWay(w.t) && meets(w.pts, bx)).map(wayGeom), ...relList.filter(x => mapRel(x.t) && relMeets(x, bx)).map(relGeom)];
+    },
+    nodesAnswer(r, c) {                        // js/osm.js nodesQuery: out center, then the steps with out geom
+      const bx = box7([r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON]);
+      return [...nodeList.filter(x => meets([[x.la, x.lo]], bx)).map(x => ({type: 'node', id: x.id, lat: x.la / 1e7, lon: x.lo / 1e7, tags: x.t})),
+        ...wayList.filter(w => w.ours && poi(w.t) && meets(w.pts, bx)).map(w => ({type: 'way', id: w.id, center: center(w.pts), nodes: w.refs, tags: w.t})),
+        ...relList.filter(x => poi(x.t) && relMeets(x, bx)).map(x => ({type: 'relation', id: x.id, center: center(relPts(x)), members: x.members.map(m => ({...m})), tags: x.t})),
+        ...wayList.filter(w => w.ours && steps(w.t) && meets(w.pts, bx)).map(wayGeom)];
+    },
+  };
+}
+// A source for pbfRegion from a File or Blob (the page) or from bytes (tests).
+export const blobSource = blob => ({size: blob.size, read: async (off, len) => new Uint8Array(await blob.slice(off, off + len).arrayBuffer())});
+export const bytesSource = bytes => ({size: bytes.length, read: async (off, len) => bytes.subarray(off, off + len)});

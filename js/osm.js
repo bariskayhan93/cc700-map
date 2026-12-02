@@ -4,15 +4,11 @@
 import { frame, rdp, lineLen, hav } from './geo.js';
 import { captureNavigationSource, mergeNavigationSources } from './navsource.js';
 import { overpassJSON } from './overpass_client.js';
+import { DLAT, DLON, MARGIN, HIGHWAY, WATER_LU, BUILT, GREEN_LU, GREEN_LEI, GREEN_NAT, WATERWAY, RAILWAY, POIS, ACCESS_KEY, ACCESS_KEY_RE } from './osm_filter.js';
 let overpassWait = null;                             // loadOSM: the page's status line while the client waits for a server
-const DLAT = 0.05, DLON = 0.08, MARGIN = 0.004;     // cell size; context around a cell for generalization (~400 m)
 const REACH = 0.005;                                // cells within ~550 m of the route are loaded
 const CELL_V = 9, NAMES_V = 11;                     // 9: rough flag requires explicit original surface/tracktype evidence; 10: areas and water lines carry their names (28 Nov); 11: reservoir and basin areas (1 Dec)
 const CACHE = 'cc700-osm-v3', MAX_AGE = 30 * 864e5; // a cell is loaded again after 30 days
-const HIGHWAY = 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|road|service|track|cycleway|path|footway|pedestrian|bridleway';
-const WATER_LU = 'reservoir|basin';   // water areas tagged as land use (1 Dec)
-const BUILT = 'residential|commercial|retail|industrial|garages|railway|construction';
-const GREEN_LU = 'forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield', GREEN_LEI = 'park|garden|playground|pitch|golf_course|nature_reserve', GREEN_NAT = 'wood|scrub|grassland|heath|wetland';
 const isBuilt = t => new RegExp('^(' + BUILT + ')$').test(t.landuse || ''), isGreen = t => new RegExp('^(' + GREEN_LU + ')$').test(t.landuse || '') || new RegExp('^(' + GREEN_LEI + ')$').test(t.leisure || '') || new RegExp('^(' + GREEN_NAT + ')$').test(t.natural || '');
 // line flags for the styled map (patched firmware): bit 0 bridge, bit 1 tunnel, bits 2-4 layer + 2, bit 5 cycleway, bit 6 positively tagged unpaved/rough surface
 const lflags = t => { const L = Math.max(-2, Math.min(2, parseInt(t.layer) || 0)), br = /^(yes|viaduct|boardwalk)$/.test(t.bridge || ''), tu = /^(yes|culvert)$/.test(t.tunnel || '') || L < 0;
@@ -188,17 +184,14 @@ export function buildCell(els, r, c) {
   for (const w of mainTracks(tramWays, F, 6).filter(w => w.here)) trams.push([w.id, flat(rdp(w.pts, 2, F.m)), w.fl || 0]);   // double track: one line
   return { lines, areas, water, rails, green, trams, wlines, navigationSource };
 }
-async function overpass(r, c) {
+export function mapQuery(r, c) {                     // the map query of a cell (js/osm_pbf.js gives the same answer offline)
   const box = [r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN].map(v => v.toFixed(4)).join(',');
-  const q = `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[landuse~"^(${WATER_LU})$"];rel[landuse~"^(${WATER_LU})$"];way[waterway~"^(dock|riverbank|river|canal|stream)$"];way[railway~"^(rail|tram|light_rail)$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
+  return `[out:json][timeout:90][bbox:${box}];(way[highway~"^(${HIGHWAY})(_link)?$"];way[landuse~"^(${BUILT})$"];rel[landuse~"^(${BUILT})$"];way[natural=water];rel[natural=water];way[landuse~"^(${WATER_LU})$"];rel[landuse~"^(${WATER_LU})$"];way[waterway~"^(${WATERWAY})$"];way[railway~"^(${RAILWAY})$"];way[landuse~"^(${GREEN_LU})$"];rel[landuse~"^(${GREEN_LU})$"];way[leisure~"^(${GREEN_LEI})$"];rel[leisure~"^(${GREEN_LEI})$"];way[natural~"^(${GREEN_NAT})$"];rel[natural~"^(${GREEN_NAT})$"];);out geom;`;
+}
+async function overpass(r, c) {
+  const q = mapQuery(r, c);
   return (await overpassJSON(q, {timeoutMs: 100000, onWait: overpassWait})).json.elements;   // js/overpass_client.js: servers, 429 wait
 }
-// POIs of the node cells: [tag, value, type]. The type is a key of LANDMARK_TEXT (the three landmark types of cc27) or of
-// SUPPLY_TEXT (the conveniences of a ride, 28 Nov) in js/map_labels.js. Churches: christian, as cc27.
-const POIS = [['amenity', 'drinking_water', 'water'], ['shop', 'supermarket', 'supermarket'],
-  ['amenity', 'pharmacy', 'pharmacy'], ['shop', 'bakery', 'bakery'], ['shop', 'bicycle', 'bike'], ['amenity', 'bicycle_repair_station', 'repair'],
-  ['amenity', 'toilets', 'wc'], ['amenity', 'atm', 'atm'], ['railway', 'station', 'station'], ['tourism', 'viewpoint', 'view'],
-  ['amenity', 'fuel', 'fuel'], ['amenity', 'hospital', 'hospital']];
 // cc27: node cells of version 2 have the landmarks; 28 Nov: version 3 has the conveniences too. An older cell is loaded
 // again when the phone is online.
 // 30 Nov: version 4 also has what the way-back tree needs besides the map cells (js/wayback.js cellAnswer): the nodes with
@@ -207,21 +200,24 @@ const POIS = [['amenity', 'drinking_water', 'water'], ['shop', 'supermarket', 's
 // (N2 3 km, 30 Nov: 300,384 B, the same SHA-256).
 // 1 Dec: version 5: a supermarket keeps its brand tag as its text (REWE, Lidl), else its name.
 const NODES_V = 5;
-export const ACCESS_KEY = k => /^(barrier|access|vehicle|bicycle)$/.test(k) || /^(access|vehicle|bicycle):/.test(k) || k.includes('conditional') || /^(day|hour|date)_(on|off)$/.test(k);
+export { ACCESS_KEY };
 const landmarkType = t => {
   if (t?.amenity === 'place_of_worship' && t?.religion === 'christian') return 'church';
   for (const [k, v, type] of POIS) if (t?.[k] === v) return type;
   return null;
 };
-async function overpassNodes(r, c) {                  // traffic signals, tram stops and POIs of a cell
+export function nodesQuery(r, c) {                   // traffic signals, tram stops and POIs of a cell
   const box = [r * DLAT, c * DLON, (r + 1) * DLAT, (c + 1) * DLON].map(v => v.toFixed(4)).join(',');
-  const q = `[out:json][timeout:60][bbox:${box}];(node[highway=traffic_signals];node[railway=tram_stop];node[public_transport=stop_position][tram=yes];` +
+  return `[out:json][timeout:60][bbox:${box}];(node[highway=traffic_signals];node[railway=tram_stop];node[public_transport=stop_position][tram=yes];` +
     `nwr[amenity=place_of_worship][religion=christian];${POIS.map(([k, v]) => `nwr[${k}=${v}]`).join(';')};` +
-    `node[~"^(barrier|access|vehicle|bicycle)$|^(access|vehicle|bicycle):|conditional|^(day|hour|date)_(on|off)$"~"."];);out center;` +
+    `node[~"${ACCESS_KEY_RE}"~"."];);out center;` +
     `way[highway=steps];out geom;`;
+}
+async function overpassNodes(r, c) {
+  const q = nodesQuery(r, c);
   return (await overpassJSON(q, {timeoutMs: 70000, onWait: overpassWait})).json.elements;
 }
-function nodeCell(els) {                             // a node cell from the answer of overpassNodes
+export function nodeCell(els) {                             // a node cell from the answer of overpassNodes
   const node = e => e.type === undefined || e.type === 'node';
   return { t: Date.now(), v: NODES_V, sig: els.filter(e => node(e) && e.tags?.highway === 'traffic_signals').map(e => [e.id, e.lat, e.lon]),
         stop: els.filter(e => node(e) && (e.tags?.railway === 'tram_stop' || e.tags?.tram === 'yes')).map(e => [e.id, e.lat, e.lon]),
