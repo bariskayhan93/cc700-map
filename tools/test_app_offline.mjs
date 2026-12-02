@@ -40,7 +40,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   const cc27 = readFileSync(new URL('../js/cc27_file.js', import.meta.url), 'utf8');
   for (const id of ['fw', 'previewStyle', 'optOrig', 'ground']) assert.doesNotMatch(html, new RegExp(`id="${id}"`));
-  assert.match(html, /<select id="waybackReach"[^>]*><option value="line1k">1 km<\/option><option value="line2k">2 km<\/option><option value="line3k" selected>3 km<\/option><\/select>/);
+  assert.match(html, /<select id="waybackReach"[^>]*><option value="line1k" selected>1 km<\/option><option value="line2k">2 km<\/option><option value="line3k">3 km<\/option><\/select>/);
   for (const id of ['wayback', 'ownLines', 'testText', 'elevation']) assert.match(html, new RegExp(`<input id="${id}" type="checkbox">`));   // cc29: the corner chart is back
   assert.doesNotMatch(html, /id="arrows"/);   // the turn-arrow layer is removed (18 Nov)
   assert.match(app, /\$\(k\)\.checked = true;   \/\/ default on/);

@@ -20,6 +20,7 @@
   .opts label:first-child { border-top:0; }
   .opts select, details select { font:inherit; padding:5px 8px; border:1px solid var(--bd); border-radius:7px; background:var(--bg); color:var(--fg); }
   .opts select:disabled { opacity:.45; }
+  .est { margin-inline-start:auto; font-size:12px; font-weight:400; color:var(--mut); }
   .btn:has(input:disabled) { opacity:.45; }
   #warn { margin:10px 0 0; white-space:pre-line; }
   section { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:14px; margin-bottom:12px; }
@@ -112,10 +113,10 @@
     </details>
   </section>
   <section>
-    <h2><span class="n">2</span>Map</h2>
+    <h2><span class="n">2</span>Map<span id="sizeEst" class="est" title="File size of a 50 km route with these choices (measured rate)"></span></h2>
     <div class="opts">
       <label>Text size <select id="textSize"><option value="0" selected>12 px</option><option value="1">14 px</option><option value="2">16 px</option></select></label>
-      <label><span><input id="wayback" type="checkbox"> Way back</span> <select id="waybackReach" aria-label="Way-back reach"><option value="line1k">1 km</option><option value="line2k">2 km</option><option value="line3k" selected>3 km</option></select></label>
+      <label><span><input id="wayback" type="checkbox"> Way back</span> <select id="waybackReach" aria-label="Way-back reach"><option value="line1k" selected>1 km</option><option value="line2k">2 km</option><option value="line3k">3 km</option></select></label>
       <label><span><input id="names" type="checkbox"> Names</span></label>
       <label><span><input id="elevation" type="checkbox"> Climb chart</span></label>
     </div>

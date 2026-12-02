@@ -69,9 +69,17 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['ownLines', 'cc700-own'], ['t
     requestBuild();
   };
 }
-const reachOn = () => { $('waybackReach').disabled = !$('wayback').checked; };   // the reach only with the way back
-$('wayback').addEventListener('change', reachOn); reachOn();
+// 2 Dec: file size of a 50 km route, from the measured rate of the 69.8 km test route (KB/km, all layers on): way back off
+// 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
+const KB_PER_KM = {off: 22.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
+const reachOn = () => {                                          // the reach only with the way back; the size estimate
+  $('waybackReach').disabled = !$('wayback').checked;
+  say('sizeEst', `50 km ≈ ${Math.round(50 * KB_PER_KM[$('wayback').checked ? $('waybackReach').value : 'off'] / 50) * 50} KB`);
+};
+$('waybackReach').addEventListener('change', reachOn);
+$('wayback').addEventListener('change', reachOn);
 try { const r = localStorage.getItem('cc700-reach'); if (r === 'line1k' || r === 'line2k' || r === 'line3k') $('waybackReach').value = r; } catch {}
+reachOn();
 try { const t = localStorage.getItem('cc700-text-size'); if (t === '1' || t === '2') $('textSize').value = t; } catch {}
 $('textSize').onchange = () => {
   try { localStorage.setItem('cc700-text-size', $('textSize').value); } catch {}
