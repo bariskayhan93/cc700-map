@@ -20,24 +20,30 @@ export function cc27Flags({ownLines = true, testText = true} = {}) {
 // report.waybackError says why a file has no way-back data, report.farReason why it has way-back data but no far map.
 // farRouteFile (WP 6): the same route with the handover detail map (map.handover); it is used only with a far map, so a
 // file without a far map keeps the detail fills. report.handover says which one the file carries.
+// 2 Dec: routeFile can be a function that makes the plain file. With farRouteFile, the elevation and the way-back data
+// come from farRouteFile (the same route part), and the plain file is made only when the file has no far map (the page
+// saves the plain build, 6 s of 16 s for the home route).
 export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, farRouteFile = null, cells = null, onStatus = null} = {}) {
-  const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
+  let plainBytes = typeof routeFile === 'function' ? null : routeFile;
+  const plain = () => plainBytes ??= routeFile(), geo = farRouteFile ?? plain(), wbFor = new Map();   // geo: the file the data is made from
+  const report = {}, e = elevation ? elevationSection(geo) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
-  const make = (s, base = routeFile) => s.length ? embedSections(base, s) : base, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
+  const make = (s, base) => s.length ? embedSections(base, s) : base, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
   for (let r = wayback ? reach : null; r;) {
     let w;
     onStatus?.(0, 'Way-back data from the map cells');   // 30 Nov: the page shows each phase
-    try { w = await addWayback(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
+    try { w = await addWayback(geo, {reach: r, cells}); } catch (err) { report.waybackError = err.message; break; }
     // far map (23-24 Nov): a failure keeps the way-back data; 30 Nov: the far source comes from the map cells (cellFar, js/osm.js)
-    const src = cells.far ?? null; let farReason = src ? null : 'no far map data', hoWayback = null;
+    const src = cells.far ?? null; let farReason = src ? null : 'no far map data';
     // the far map at the reach of the way back; over the file guard first at 2 km, then without it, then the reach steps down
     const farAt = m => { try { return src ? farSection(w, src, undefined, m) : null; } catch (err) { farReason = err.message; return null; } };
     const reachM = {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach], tries = [reachM, ...(reachM > 2000 ? [2000] : []), 0];
     for (const fm of tries) {
       const far = fm ? farAt(fm) : null;
       if (fm && !far) { farReason ??= 'no far map cell'; continue; }
-      const base = far && farRouteFile ? farRouteFile : routeFile;
-      const wb = base === routeFile ? w.wayback : (hoWayback ??= await waybackForRoute(w, farRouteFile));
+      const base = far && farRouteFile ? farRouteFile : plain();
+      if (base !== geo && !wbFor.has(base)) wbFor.set(base, await waybackForRoute(w, base));
+      const wb = base === geo ? w.wayback : wbFor.get(base);
       const sections = [{type: SECTION.WAYBACK, bytes: wb}, ...(far ? [{type: SECTION.FAR, bytes: far.bytes}] : []), ...tail];
       const file = make(sections, base);
       if (file.length > fileLimit) continue;
@@ -51,7 +57,7 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
     r = i < 0 ? null : REACH_CHAIN[i + 1];
   }
   report.handover = false;
-  const file = make(tail);
+  const file = make(tail, plain());
   if (file.length > fileLimit) throw new Error('file with way-back data too large');
   return {file, sections: tail.map(s => s.type), report};
 }

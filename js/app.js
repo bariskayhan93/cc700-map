@@ -118,21 +118,14 @@ async function build() {
       landmarks: landmarks || [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)
       map: { ...layers, blockFlags: cc27Flags(sw), ...mapExtra },
     });
-    let r = buildRoute(gpx, lines, routeOpt({}));
-    let model = readFile(r.file), check = verify(r, model);
-    if (check) throw new Error('Check failed: ' + check);
-    const tPlain = performance.now();
-    // WP 6: the handover route (detail map near the route only, the far map owns areas and the transition); used only
-    // when the file gets a far map
-    let ho = null;
-    if ($('wayback').checked) {
-      progress(75, 'Building the handover map');
-      await new Promise(resolve => setTimeout(resolve, 0));
-      ho = buildRoute(gpx, lines, routeOpt({ handover: true }));
-      const hoModel = readFile(ho.file), hoCheck = verify(ho, hoModel);
-      if (hoCheck) throw new Error('Check failed (handover): ' + hoCheck);
-      ho.model = hoModel;
-    }
+    // The plain route (the full detail map) is the file without a far map. WP 6: the handover route (detail map near the
+    // route only, the far map owns areas and the transition) is the file with a far map. 2 Dec: with the way-back on,
+    // the handover route is made first and the plain route only when the file gets no far map (js/cc27_file.js).
+    const checked = (x, what) => { x.model = readFile(x.file); const check = verify(x, x.model); if (check) throw new Error('Check failed' + what + ': ' + check); return x; };
+    let plainRoute = null;
+    const plain = () => plainRoute ??= checked(buildRoute(gpx, lines, routeOpt({})), '');
+    const ho = $('wayback').checked ? checked(buildRoute(gpx, lines, routeOpt({ handover: true })), ' (handover)') : null;
+    let r = ho ?? plain(), model = r.model;
     const tRoute = performance.now();
     // cc27 sections (way-back, far map, corner chart): appended after the check, so the route part of the file is the
     // verified one. Any failure keeps the plain route file.
@@ -140,10 +133,10 @@ async function build() {
     if ($('wayback').checked || sw.elevation) {
       progress(80, 'Way-back data from the map cells');
       try {
-        const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
+        const c = await cc27Sections(ho ? () => plain().file : r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value, farRouteFile: ho?.file,
           cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
         if (needsBuild) return;
-        if (c.report.handover) { model = ho.model; r = ho; }
+        if (!c.report.handover) { r = plain(); model = r.model; }
         r.file = c.file;
         if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
         const km = c.report.reach ? (/(\d)k$/.exec(c.report.reach) || [0, '?'])[1] + ' km' : '';
@@ -154,6 +147,7 @@ async function build() {
         log(JSON.stringify({cc27: c.report}));
       } catch (e) {
         if (needsBuild) return;
+        r = plain(); model = r.model;                                  // any failure keeps the plain route file
         wayback = ' · no way-back data: ' + e.message;
         log(e.stack || e.message);
       }
@@ -161,7 +155,7 @@ async function build() {
     built = { ...r, model, speedKmh, name: `route_${id}.bin` };
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
-    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), plain: Math.round(tPlain - tOsm), handover: Math.round(tRoute - tPlain), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
+    log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
     say('sum', `${gpx.name} → CC700 Route ${id} · ${(r.distance / 1000).toFixed(1)} km · ${(r.file.length / 1024).toFixed(0)} KB` +
       wayback + timing +
       (lines.length ? '' : ' · no street data: no map and no street names') +

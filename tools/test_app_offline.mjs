@@ -46,11 +46,11 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /\$\(k\)\.checked = true;   \/\/ default on/);
   assert.match(app, /launchQueue\.setConsumer/);   // a .gpx opened with the installed app
   assert.match(app, /blockFlags: cc27Flags\(sw\)/);
-  assert.match(app, /cc27Sections\(r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value, farRouteFile: ho\?\.file,\s+cells: waybackCells,/);
+  assert.match(app, /cc27Sections\(ho \? \(\) => plain\(\)\.file : r\.file, \{ wayback: \$\('wayback'\)\.checked, elevation: sw\.elevation, reach: \$\('waybackReach'\)\.value, farRouteFile: ho\?\.file,\s+cells: waybackCells,/);
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
-  assert.match(app, /if \(c\.report\.handover\) \{ model = ho\.model; r = ho; \}/, 'WP 6: the handover route only with a far map');
+  assert.match(app, /if \(!c\.report\.handover\) \{ r = plain\(\); model = r\.model; \}/, 'WP 6: the handover route only with a far map');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
-  assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
+  assert.match(cc27, /addWayback\(geo, \{reach: r, cells\}\)/);
   assert.match(app, /no far map: ' \+ c\.report\.farReason/);   // review finding 4: the summary says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page builds for cc27 only, way-back on by default');
@@ -113,6 +113,10 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const noFar = await cc27Sections(plain, {cells: {complete: false, missingCells: 2}, reach: 'line2k', farRouteFile: ho});
   assert.deepEqual(routePart(noFar.file), plain, 'no far map: today\'s detail map with its fills');
   assert.equal(noFar.report.handover, false);
+  // 2 Dec: the plain file made on demand: not made with a far map, made for the fallback; the same bytes
+  let made = 0; const lazy = () => { made++; return plain; };
+  assert.deepEqual((await cc27Sections(lazy, {cells, reach: 'line3k', farRouteFile: ho})).file, paired.file); assert.equal(made, 0, 'a far map: no plain file');
+  assert.deepEqual((await cc27Sections(lazy, {cells: {complete: false, missingCells: 2}, reach: 'line2k', farRouteFile: ho})).file, noFar.file); assert.equal(made, 1, 'no far map: the plain file once');
   console.log('PASS retained sections, native elevation, block switches and plain-route fallback');
 }
 // Review finding 2: at the file guard the page drops the far map first, then steps the reach down. A 3 km street grid (31 x 31 crossings, 100 m) around a 1 km route along its bottom row.
