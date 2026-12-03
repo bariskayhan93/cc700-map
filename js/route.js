@@ -24,11 +24,19 @@ export function parseGPX(text, fileName) {
   const num = (e, a) => parseFloat(e.getAttribute(a));
   const ele = e => { const x = e.getElementsByTagName('ele')[0]; return x ? parseFloat(x.textContent) : null; };
   let pts = [...doc.getElementsByTagName('trkpt')]; if (!pts.length) pts = [...doc.getElementsByTagName('rtept')];
-  const wpts = [...doc.getElementsByTagName('wpt')].map(w => ({ lat: num(w, 'lat'), lon: num(w, 'lon'), name: (w.getElementsByTagName('name')[0] || {}).textContent || 'Checkpoint' }));
+  // 3 Dec: a waypoint without a name keeps '' (the turn caption writes 'Checkpoint'; the map shows no name for it)
+  const wpts = [...doc.getElementsByTagName('wpt')].map(w => ({ lat: num(w, 'lat'), lon: num(w, 'lon'), name: ((w.getElementsByTagName('name')[0] || {}).textContent || '').trim() }));
   // route name: metadata > trk > rte; never a waypoint name (in a GPX without <metadata> the <wpt> come first)
   const own = tag => { for (const e of doc.getElementsByTagName(tag)) for (const c of e.children) if (c.localName === 'name' && c.textContent.trim()) return c.textContent.trim(); return ''; };
   const name = own('metadata') || own('trk') || own('rte') || 'GPX route';
   return { name: routeName(name, fileName), wpts, pts: pts.map(p => [num(p, 'lat'), num(p, 'lon'), ele(p)]) };
+}
+// 3 Dec: the named GPX waypoints (water, food, a stop that the planner marked) as map POIs: type 'waypoint', the
+// waypoint name in the POI colour, no symbol (the unit has symbols for shop, church and water only). The map keeps a
+// POI within 300 m of the route (map_labels.js REACH), in the order of the OSM landmarks.
+export function waypointLandmarks(wpts) {
+  return (wpts || []).filter(w => Number.isFinite(w.lat) && Number.isFinite(w.lon) && w.name?.trim())
+    .map(w => ({ q: [w.lat, w.lon], type: 'waypoint', name: w.name.trim() }));
 }
 function turnCode(a) {                        // a: degrees, + = right
   const x = Math.abs(a);
@@ -304,7 +312,7 @@ export function buildRoute(gpx, allLines, opt) {
     else ownedEvidence.push({ d: q.d, a: turnAngle[q.c], owner:q.owner });
   }
   }
-  const wp = {}; for (const w of gpx.wpts || []) { let bi = -1, bd = 40; P.forEach((p, i) => { const d = hav(p, [w.lat, w.lon]); if (d < bd) { bd = d; bi = i; } }); if (bi > 0 && bi < P.length - 1) { cut.add(bi); wp[bi] = w.name; } }
+  const wp = {}; for (const w of gpx.wpts || []) { let bi = -1, bd = 40; P.forEach((p, i) => { const d = hav(p, [w.lat, w.lon]); if (d < bd) { bd = d; bi = i; } }); if (bi > 0 && bi < P.length - 1) { cut.add(bi); wp[bi] = w.name || 'Checkpoint'; } }
   let B = [0, ...[...cut].sort((a, b) => a - b), P.length - 1].filter((v, k, a) => k === 0 || v !== a[k - 1]);
   B = B.filter((v, k) => k === 0 || k === B.length - 1 || (D[v] - D[B[k - 1]] >= (turnAngle[v] !== undefined ? T.minSec : 15) || wp[v]));
   // a section end without a turn (name change) shortly before a turn: drop it. The short section is often passed between
@@ -432,7 +440,7 @@ export function buildRoute(gpx, allLines, opt) {
   const map = buildStyledSection(sections, { lines: styledLines(allLines, mopt), areas: (opt.areas || []),      // options: real carriageways (lanes), detail ways (details)
       green: (opt.green || []), water: (opt.water || []),
       rails: (opt.rails || []), trams: (opt.trams || []), wlines: (opt.wlines || []),
-      signals: (opt.signals || []), stops: (opt.stops || []), landmarks: (opt.landmarks || []), opt: mopt,
+      signals: (opt.signals || []), stops: (opt.stops || []), landmarks: [...(opt.landmarks || []), ...waypointLandmarks(gpx.wpts)], opt: mopt,
       routeNames: new Set(secs.map(s => s.name)),                                   // A3: names of the route streets first
       rough: P.reduce((a, p, i) => { if (mopt.rough !== false && (road[i]?.fl & 64)) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000) }, F);
   if (mopt.poiSymbols!==false && map.stat.blocks.some(b=>b.poiSymbols) &&

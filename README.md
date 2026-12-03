@@ -93,6 +93,7 @@ with the climb chart.*
 | **Coloured map** | Roads by class with edge and core, built-up areas, green, water, rail, tram, cycleways, paths, bridges and tunnels. |
 | **Far map** | Areas and streets beyond the detailed map, out to the way-back reach. |
 | **Names** | Upright, in a stock font of 12, 14 or 16 px, at most 24 for each frame, never on top of each other or of the overlays. Streets black, water blue, parks and forest green, POI dark red. |
+| **GPX waypoints** | A waypoint with a name, within 300 m of the route, shows its name as a POI (dark red, no symbol). Planners export stops such as water or food as waypoints. |
 | **POI symbols** | **S**, **+**, **W** in a 17 px disc. A symbol stays when its name has no room or is near the route. |
 | **Signals and tram stops** | Amber dots for traffic signals, violet dots for tram stops. |
 | **Rough tracks** | Unpaved ways, only where OpenStreetMap has surface or track data. |
