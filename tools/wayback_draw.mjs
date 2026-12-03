@@ -6,12 +6,12 @@
 // docs/way-back-demo.html is this page for a part of the public Duesseldorf Tour D3.
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {decodeWayback} from './wayback_format.mjs';
+import {decodeWaybackV4} from './wayback_format.mjs';
 import {readNativeRoute} from './recovery_planner.mjs';
 import {runCore} from './wayback_core_host.mjs';
 const [routePath, file, out, place = '0.5'] = process.argv.slice(2);
 if (!routePath || !file || !out) { console.error('usage: node tools/wayback_draw.mjs <route.bin> <file.ccwb> <out.html> [place]'); process.exit(2); }
-const w = decodeWayback(fs.readFileSync(file)), h = w.header;
+const w = decodeWaybackV4(fs.readFileSync(file)), h = w.header;
 const toU = ([la, lo]) => [Math.floor((Math.round(lo * 1e7) - h.lon0E7) * h.lonU / 65536), Math.floor((Math.round(la * 1e7) - h.lat0E7) * h.latU / 65536)];
 const toE7 = (X, Y) => [h.lat0E7 + Math.floor(Y * h.latE / 65536) + 1, h.lon0E7 + Math.floor(X * h.lonE / 65536) + 1];
 const route = readNativeRoute(fs.readFileSync(routePath)).map(p => toU(p.point));

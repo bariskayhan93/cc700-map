@@ -11,7 +11,7 @@ const { buildRoute } = await import(R + 'route.js');
 const { cc27Flags } = await import(R + 'cc27_file.js');
 const { waybackSource, addWayback } = await import(R + 'wayback.js');
 const { farSection, readFar, FAR, buildFarCells, fitFar, encodeFar, farClassOf, WIDTHS } = await import(R + 'far_map.js');
-const { makeFrame, decodeWayback } = await import(R + 'wayback_format.js');
+const { makeFrame, decodeWaybackV4 } = await import(R + 'wayback_format.js');
 const { greyCells, lineWorkBound } = await import(R + 'screen_proof.js');
 const { bikeWayPolicy, bikeWay } = await import(R + 'recovery_graph.js');
 const { hav } = await import(R + 'geo.js');
@@ -91,7 +91,7 @@ for (const rk of reachArg.split(',').map(Number)) {
   out.ms = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, Math.round(median(v))]));
   out.wbStats = wb.stats; out.bytes = { wayback: wb.wayback.length, far: far.bytes.length, farNoStreets: fns.length };
   // common frame: far frame units
-  const [s, wl, n, e] = ws.bbox, F = makeFrame([[s, wl], [n, e]]), D = decodeWayback(wb.wayback), h = D.header;
+  const [s, wl, n, e] = ws.bbox, F = makeFrame([[s, wl], [n, e]]), D = decodeWaybackV4(wb.wayback), h = D.header;
   const wbToF = (X, Y) => F.toUnits([(h.lat0E7 + Math.floor(Y * h.latE / 65536)) / 1e7, (h.lon0E7 + Math.floor(X * h.lonE / 65536)) / 1e7]);
   out.sameFrame = h.lat0E7 === F.lat0E7 && h.lon0E7 === F.lon0E7;
   const NU = D.nodes.map(q => wbToF(q.x, q.y));

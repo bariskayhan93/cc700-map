@@ -3,8 +3,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {gridFixture} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
-import {makeFrame, decodeWayback, encodeWaybackV3, encodeWaybackV4, decodeWaybackV4, V4} from './wayback_format.mjs';
-import {thinWayback} from '../js/wayback_thin.js';
+import {makeFrame, encodeWaybackV4, decodeWaybackV4, V4} from './wayback_format.mjs';
+import {decodeWayback, encodeWaybackV3, thinWayback} from './wayback_v3_ref.mjs';
 const {graph, route, p} = gridFixture();
 const model = buildWaybackModel(graph, route, {reach: 'line2k'});
 const id = Uint8Array.from({length: 16}, (_, i) => i + 1);
@@ -90,9 +90,4 @@ test('a cell over 512 entries or a body over 2,048 B is refused by field', () =>
   for (let i = 0; i < 600; i++) nodes.push({point: [51 + (i % 30) * 0.00006, 7 + Math.floor(i / 30) * 0.00009], dist: 3000 + i, next: -1});
   assert.throws(() => encodeWaybackV4({nodes, extras: []}, id, FLAG), /cell entries$|cell body$/);
   assert.equal(V4.BODY_MAX, 2048);
-});
-
-test('the page sends format 4 (3 Dec: the unit test of the format 4 reader passed)', async () => {
-  const {WAYBACK_FORMAT} = await import('../js/wayback.js');
-  assert.equal(WAYBACK_FORMAT, 4);
 });

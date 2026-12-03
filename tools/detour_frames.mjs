@@ -1,7 +1,7 @@
 // Off-route fixes for the frame renderer: a GPS position off the route and the way-back line the unit draws there.
 // The line comes from the real way-back core (firmware/wayback/wayback.c on the host, tools/wayback_core_host.mjs) with
 // the flags of the device build and no last piece: each fix is one lookup, as the unit does on each frame.
-import {decodeWayback} from '../js/wayback_format.js';
+import {decodeWaybackV4} from '../js/wayback_format.js';
 import {runCore} from './wayback_core_host.mjs';
 
 const KY = 111195;
@@ -31,7 +31,7 @@ function lookup(bytes, header, latE7, lonE7, route) {
 }
 // One fix per target: the stored street nearest to each straight-line distance from the route (within 10 m).
 export function detourFrames(bytes, route, targets) {
-  const {header, nodes} = decodeWayback(bytes), best = targets.map(() => ({error: Infinity}));
+  const {header, nodes} = decodeWaybackV4(bytes), best = targets.map(() => ({error: Infinity}));
   for (const n of nodes) {
     if (n.next < 0) continue;   // no next point: no way back from here
     const latE7 = header.lat0E7 + Math.floor(n.y * header.latE / 65536), lonE7 = header.lon0E7 + Math.floor(n.x * header.lonE / 65536);
@@ -43,7 +43,7 @@ export function detourFrames(bytes, route, targets) {
 }
 // Up to count fixes around one distance (within tol m of it), evenly spaced over the stored streets; each one has a line.
 export function detourCandidates(bytes, route, target, count, tol = 40) {
-  const {header, nodes} = decodeWayback(bytes), near = [];
+  const {header, nodes} = decodeWaybackV4(bytes), near = [];
   for (const n of nodes) {
     if (n.next < 0) continue;
     const latE7 = header.lat0E7 + Math.floor(n.y * header.latE / 65536), lonE7 = header.lon0E7 + Math.floor(n.x * header.lonE / 65536);
@@ -54,4 +54,4 @@ export function detourCandidates(bytes, route, target, count, tol = 40) {
   return out;
 }
 // A fix at a given position (degrees): the line from there, or null.
-export function detourFix(bytes, route, lat, lon) { return lookup(bytes, decodeWayback(bytes).header, Math.round(lat * 1e7), Math.round(lon * 1e7), route); }
+export function detourFix(bytes, route, lat, lon) { return lookup(bytes, decodeWaybackV4(bytes).header, Math.round(lat * 1e7), Math.round(lon * 1e7), route); }

@@ -1,58 +1,12 @@
-// Fewer shape points in a version 3 way-back section (30 Nov). The same format, the same unit code: only the points
-// between fixed points go. Fixed: route points (no next), points with no or more than one incoming piece, ends of
-// extra pieces, and points where the grey flag changes. Between two fixed points the line is simplified with
-// Douglas-Peucker at TOL_M, and no piece is longer than MAX_AXIS per axis (the 3 x 3 cell search of the unit,
-// MAX_PIECE_UNITS of js/wayback_format.js). Kept points keep their position, distance and grey flag.
+// Fewer shape points in a way-back section (30 Nov; format 4 uses it, 3 Dec). Only the points between fixed points go.
+// Fixed: route points (no next), points with no or more than one incoming piece, ends of extra pieces, and points where
+// the grey flag changes. Between two fixed points the line is simplified with Douglas-Peucker at TOL_M, and no piece is
+// longer than MAX_AXIS per axis (the 3 x 3 cell search of the unit, V4.PIECE of js/wayback_format.js). Kept points keep
+// their position, distance and grey flag. The 2 m thinning of the version 3 file (thinWayback) is in tools/wayback_v3_ref.mjs.
 // 70 km route at 3 km (30 Nov): 203,759 -> 97,321 points, 1,919,968 -> 1,068,464 B; 0 of 3,380 sharp corners removed;
 // 3,000 off-route fixes on the host core: a line in every case, ride distance median 0.2 m, p95 1.4 m.
 export const TOL_M = 2;
 const MAX_AXIS = 850;   // stored units (1/8 m): 1,700 units of 1/16 m
-
-export function thinWayback(bytes, tolM = TOL_M) {
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (v.getUint32(0, true) !== 0x42574343 || v.getUint16(4, true) !== 3) throw new Error('thinWayback needs a version 3 way-back section');
-  if (!(tolM > 0)) return bytes;
-  const N = v.getUint32(48, true), C = v.getUint32(52, true), E = v.getUint32(56, true), off = 64 + (C + 1) * 12, eo = off + N * 8;
-  if (bytes.length !== eo + E * 8) throw new Error('way-back size does not match the sections');
-  const raw = new Array(N), X = new Int32Array(N), Y = new Int32Array(N), nx = new Int32Array(N).fill(-1), grey = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
-    const b = v.getBigUint64(off + i * 8, true); raw[i] = b;
-    X[i] = Number(b & 0x7ffffn); Y[i] = Number((b >> 19n) & 0x7ffffn); grey[i] = Number(b >> 63n);
-    let d = Number((b >> 38n) & 0x1fffn); if (d & 0x1000) d -= 0x2000; if (d) nx[i] = i + d;
-  }
-  const u24 = o => bytes[o] | bytes[o + 1] << 8 | bytes[o + 2] << 16;
-  const ends = [];
-  for (let j = 0; j < E; j++) ends.push(u24(eo + j * 8), u24(eo + j * 8 + 3));
-  const keep = thinKeep(X, Y, nx, grey, ends, tolM);
-  const ni = new Int32Array(N + 1); let M = 0;
-  for (let i = 0; i < N; i++) { ni[i] = M; if (keep[i]) M++; }
-  ni[N] = M;
-  const out = new Uint8Array(64 + (C + 1) * 12 + M * 8 + E * 8), o = new DataView(out.buffer);
-  out.set(bytes.subarray(0, 64)); o.setUint32(48, M, true);
-  for (let c = 0; c <= C; c++) {
-    const p = 64 + c * 12;
-    o.setUint32(p, v.getUint32(p, true), true); o.setUint32(p + 4, ni[v.getUint32(p + 4, true)], true); o.setUint32(p + 8, v.getUint32(p + 8, true), true);
-  }
-  for (let i = 0; i < N; i++) {
-    if (!keep[i]) continue;
-    let b = raw[i] & ~(0x1fffn << 38n);
-    if (nx[i] >= 0) {
-      let j = nx[i]; while (!keep[j]) j = nx[j];
-      const d = ni[j] - ni[i];
-      if (d === 0 || d < -4096 || d > 4095) throw new Error('thinWayback: next does not fit');
-      b |= BigInt(d & 0x1fff) << 38n;
-    }
-    o.setBigUint64(off + ni[i] * 8, b, true);
-  }
-  const xo = off + M * 8;
-  for (let j = 0; j < E; j++) {
-    const s = eo + j * 8, t = xo + j * 8, A = ni[u24(s)], B = ni[u24(s + 3)];
-    out[t] = A & 255; out[t + 1] = A >> 8 & 255; out[t + 2] = A >> 16;
-    out[t + 3] = B & 255; out[t + 4] = B >> 8 & 255; out[t + 5] = B >> 16;
-    out[t + 6] = bytes[s + 6]; out[t + 7] = bytes[s + 7];
-  }
-  return out;
-}
 
 // The kept points of a way-back point set (3 Dec: shared by version 3 and format 4). X, Y: stored units (1/8 m); nx: next
 // index or -1; grey: the flag of the piece to next; ends: the node indices of the extra-piece ends. The result does not

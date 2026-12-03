@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Builds one way-back file from private ride inputs and prints one JSON size report.
 // Usage: node tools/wayback_build.mjs <config.json> <out.ccwb> [--reach line1k|line2k|line3k|ride1500] [--max-bytes N]
-// Way-back version 3 (the only version the unit reads). Host only. The file and the report stay in .local/ (git ignores it). Exit 3: file too large.
+// Way-back format 4 (the only format the unit reads). Host only. The file and the report stay in .local/ (git ignores it). Exit 3: file too large.
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {readNativeRoute} from './recovery_planner.mjs';
 import {forwardChainsOpen} from './wayback_tree.mjs';
-import {decodeWayback} from './wayback_format.mjs';
+import {decodeWaybackV4} from './wayback_format.mjs';
 import {waybackFromSnapshot} from '../js/wayback.js';
 import {REACH} from '../js/wayback_tree.js';
 
@@ -46,7 +46,7 @@ function main() {
   fs.mkdirSync(path.dirname(outPath), {recursive: true});
   fs.writeFileSync(outPath, bytes);
 
-  const d = decodeWayback(bytes);
+  const d = decodeWaybackV4(bytes);
   const routeKm = route.at(-1).progress / 1e5;
   const mbAt70km = bytes.length / routeKm * 70 / MB;
   const report = {
@@ -55,9 +55,8 @@ function main() {
     bytes: bytes.length,
     sections: {
       header: 64,
-      cells: (d.header.cellCount + 1) * 12,
-      nodes: d.header.nodeCount * 8,
-      extras: d.header.extraCount * 8,
+      directory: (d.header.cellCount + 1) * 8,
+      bodies: d.header.bodyBytes,
     },
     kbPerKm: bytes.length / 1024 / routeKm,
     mbAt70km,
