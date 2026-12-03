@@ -38,8 +38,7 @@ struct wb_engine {
   void *ctx;
   struct wb_work *w;
   uint32_t file_bytes;
-  int32_t lat0_e7, lon0_e7;
-  uint32_t lat_u, lon_u, lat_e, lon_e;
+  wb_grid g;                               /* the frame of the file and the unit scales */
   uint32_t node_count, cell_count, extra_count;
   uint32_t off_body, body_bytes, hsum;     /* hsum: byte sum of the header, part of each body check */
   uint8_t mounted, has_line, kind, end_first;
@@ -80,12 +79,12 @@ static uint32_t wb_scale(uint32_t v, uint32_t s) {
 }
 
 void wb_grid_get(const wb_engine *e, wb_grid *g) {
-  g->lat0_e7 = e->lat0_e7;
-  g->lon0_e7 = e->lon0_e7;
-  g->lat_u = e->lat_u;
-  g->lon_u = e->lon_u;
-  g->lat_e = e->lat_e;
-  g->lon_e = e->lon_e;
+  g->lat0_e7 = e->g.lat0_e7;
+  g->lon0_e7 = e->g.lon0_e7;
+  g->lat_u = e->g.lat_u;
+  g->lon_u = e->g.lon_u;
+  g->lat_e = e->g.lat_e;
+  g->lon_e = e->g.lon_e;
 }
 
 int wb_units(const wb_grid *g, int32_t lat_e7, int32_t lon_e7, uint32_t *x, uint32_t *y) {
@@ -280,12 +279,12 @@ int wb_mount(wb_engine *e, wb_reader r, void *ctx, uint32_t file_bytes, const ui
   /* The sentinel record must follow the last cell: key 0xFFFFFFFF and the body bytes. */
   if (!rd(e, e->off_body - WB_DIR_BYTES, h + 48, WB_DIR_BYTES)) return 0;   /* over the counts: they are kept */
   if (wb_u32(h + 48) != 0xFFFFFFFFu || wb_u32(h + 52) != e->body_bytes) return 0;
-  e->lat0_e7 = (int32_t)wb_u32(h + 24);
-  e->lon0_e7 = (int32_t)wb_u32(h + 28);
-  e->lat_u = wb_u32(h + 32);
-  e->lon_u = wb_u32(h + 36);
-  e->lat_e = wb_u32(h + 40);
-  e->lon_e = wb_u32(h + 44);
+  e->g.lat0_e7 = (int32_t)wb_u32(h + 24);
+  e->g.lon0_e7 = (int32_t)wb_u32(h + 28);
+  e->g.lat_u = wb_u32(h + 32);
+  e->g.lon_u = wb_u32(h + 36);
+  e->g.lat_e = wb_u32(h + 40);
+  e->g.lon_e = wb_u32(h + 44);
   e->cell_count = cell_count;
   for (i = 0; i < WB_SLOTS; i++) e->w->s[i].ci = WB_NIL;            /* the work holds no cell of this file */
   e->w->tick = 0u;
@@ -355,6 +354,15 @@ static void cand_set(wb_cand *d, const wb_cand *s) {
   d->bits = s->bits; d->vn = s->vn; d->xa = s->xa; d->ya = s->ya; d->xb = s->xb; d->yb = s->yb;
 }
 
+/* The ride distance (0.1 m) that wb_commit gives for this piece and position t. */
+static uint32_t wb_ride(const wb_cand *c, uint32_t t) {
+  uint32_t ca = WB_NIL, cb = WB_NIL;
+  if (!(c->id & WB_EXTRA_FLAG)) return c->db + c->len * (256u - t) / 256u;
+  if (c->bits & 1u) ca = c->len * t / 256u + c->da;
+  if (c->bits & 2u) cb = c->len * (256u - t) / 256u + c->db;
+  return ca < cb ? ca : cb;
+}
+
 #ifdef WB_TIE
 /* WB_TIE (25 Nov study; on in the device build): among the pieces within WB_TIE_UNITS of the nearest one, take the piece with
  * the shortest ride to the route. At a node shared by two pieces, or where two streets cross with no shared node, the
@@ -376,14 +384,6 @@ static uint32_t wb_isqrt(uint32_t v) {
     b >>= 2;
   }
   return r;
-}
-/* The ride distance (0.1 m) that wb_commit gives for this piece and position t. */
-static uint32_t wb_ride(const wb_cand *c, uint32_t t) {
-  uint32_t ca = 0xFFFFFFFFu, cb = 0xFFFFFFFFu;
-  if (!(c->id & WB_EXTRA_FLAG)) return c->db + c->len * (256u - t) / 256u;
-  if (c->bits & 1u) ca = c->len * t / 256u + c->da;
-  if (c->bits & 2u) cb = c->len * (256u - t) / 256u + c->db;
-  return ca < cb ? ca : cb;
 }
 #endif
 
@@ -449,16 +449,13 @@ static void wb_commit(wb_engine *e, const wb_cand *c, uint32_t t, const wb_prev 
   int changed = !pr->has || kind != pr->kind || c->a != pr->a || c->b != pr->b;
 #endif
   int32_t p[2];
-  wb_grid g;
   if (changed) {
     if (kind == 1u) {
       end = c->b;
       end_dist = c->db;
     } else {
-      uint32_t cost_a = 0xFFFFFFFFu, cost_b = 0xFFFFFFFFu, use_a = 0u;
-      if (c->bits & 1u) cost_a = c->len * t / 256u + c->da;
-      if (c->bits & 2u) cost_b = c->len * (256u - t) / 256u + c->db;
-      if (c->bits & 1u) use_a = (!(c->bits & 2u) || cost_a <= cost_b) ? 1u : 0u;
+      /* end a when its way is the shorter one (a tie also takes end a) */
+      uint32_t use_a = (c->bits & 1u) && c->len * t / 256u + c->da == wb_ride(c, t);
       end_first = use_a;
       end = use_a ? c->a : c->b;
       end_dist = use_a ? c->da : c->db;
@@ -478,8 +475,7 @@ static void wb_commit(wb_engine *e, const wb_cand *c, uint32_t t, const wb_prev 
   {
     int32_t dxp = (int32_t)c->xb - (int32_t)c->xa, dyp = (int32_t)c->yb - (int32_t)c->ya;
     int32_t px = (int32_t)c->xa + dxp * (int32_t)t / 256, py = (int32_t)c->ya + dyp * (int32_t)t / 256;
-    wb_grid_get(e, &g);
-    wb_point(&g, (uint32_t)px, (uint32_t)py, p);
+    wb_point(&e->g, (uint32_t)px, (uint32_t)py, p);
     e->p_lat = p[0];
     e->p_lon = p[1];
   }
@@ -491,7 +487,6 @@ static void wb_commit(wb_engine *e, const wb_cand *c, uint32_t t, const wb_prev 
 }
 
 void wb_tick(wb_engine *e, const wb_input *in, wb_output *out) {
-  wb_grid g;
   wb_pick pk;
   wb_prev pr;
   uint32_t X, Y, cx, cy;
@@ -506,8 +501,7 @@ void wb_tick(wb_engine *e, const wb_input *in, wb_output *out) {
   if (!(in->flags & WB_GPS_VALID)) { out->reason = WB_GPS; return; }
   if (!(in->flags & WB_OFF_ROUTE)) { out->reason = WB_ON_ROUTE; return; }
 #endif
-  wb_grid_get(e, &g);
-  if (!wb_units(&g, in->lat_e7, in->lon_e7, &X, &Y)) { out->reason = WB_NO_STREET; return; }
+  if (!wb_units(&e->g, in->lat_e7, in->lon_e7, &X, &Y)) { out->reason = WB_NO_STREET; return; }
   cx = X > WB_NEAR ? (X - WB_NEAR) >> WB_SHIFT : 0u;
   cy = Y > WB_NEAR ? (Y - WB_NEAR) >> WB_SHIFT : 0u;
   pk.X = X;
@@ -534,7 +528,6 @@ void wb_line_info(const wb_engine *e, uint32_t info[3]) {
 int wb_read_point(wb_engine *e, uint32_t index, int32_t point_e7[2]) {
   uint32_t n;
   wb_node o;
-  wb_grid grid;
   if (!e->has_line || index >= WB_MAX_POINTS) return 0;
   if (index == 0u) {
     if (e->npts != WB_NIL) return 0;
@@ -552,8 +545,7 @@ int wb_read_point(wb_engine *e, uint32_t index, int32_t point_e7[2]) {
   }
   if (!load_node(e, n, &o, 0, 1)) { e->has_line = 0; return 0; }
   e->cur_next = o.next;
-  wb_grid_get(e, &grid);
-  wb_point(&grid, o.x, o.y, point_e7);
+  wb_point(&e->g, o.x, o.y, point_e7);
   e->npts = index;
   return 1;
 }
