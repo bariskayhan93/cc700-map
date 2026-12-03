@@ -5,7 +5,7 @@ import {captureRoutingSnapshot} from './routing_snapshot.js';
 import {buildTransitionGraph} from './recovery_transitions.js';
 import {bikeWayPolicy} from './recovery_graph.js';
 import {buildWaybackModel, REACH} from './wayback_tree.js';
-import {encodeWaybackV3, makeFrame} from './wayback_format.js';
+import {encodeWaybackV3, encodeWaybackV4, makeFrame} from './wayback_format.js';
 import {greyFlags} from './wayback_grey.js';
 import {thinWayback} from './wayback_thin.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
@@ -16,6 +16,11 @@ import {hav} from './geo.js';
 // in 192 B blocks near the rider); the page file guard (FILE_LIMIT, js/cc27_file.js) is the only size limit. maxBytes stays for tests.
 const MARGIN_M = 200;                           // margin over the reach: the longest piece (cc27: reach 1, 2 or 3 km)
 export const REACH_CHAIN = ['line3k', 'line2k', 'line1k'];   // the page steps down when the data does not fit
+// The way-back format that the page sends (3 Dec). 3 until the firmware image with the format 4 reader ships (format 4
+// design, section 6): the installed unit reads version 3 only and refuses format 4 (stock red line).
+export const WAYBACK_FORMAT = 3;
+const FORMAT_LIMITS = {3: 'format version 3 (coordinates over 65.5 km per axis, or a next link over 4,095 nodes in one cell row)',
+  4: 'format 4 (a cell body over 2,048 B or over 512 entries, or coordinates over 1,048 km per axis)'};
 
 const sha256 = async bytes => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -47,18 +52,20 @@ export function corridorBoxes(route, reach = 'line2k', pieceM = 5000) {
 // Pure step. Returns {bytes, reach, model}, or null when the way-back bytes exceed maxBytes in every reach. The bytes:
 // way-back version 3 (cc27, thinned to 2 m) with the grey flags of routeBytes (the route file with its map). The caller
 // puts the section with embedSections.
-export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', maxBytes = 0, routeBytes = null} = {}, preparedGraph) {
+export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k', maxBytes = 0, routeBytes = null, format = WAYBACK_FORMAT} = {}, preparedGraph) {
   if (!routeBytes) throw new Error('way-back data needs routeBytes: the grey flags come from the map (D0 item 4)');
   checkCover(snapshot, waybackBbox(route, reach), reach);   // snapshot.json too: no silent cut (20 Nov)
   const graph = preparedGraph ?? buildTransitionGraph(snapshot, {wayPolicy, unsupportedRestrictions: 'keep'})   // 25 Nov: the tree has no turn rules;
   const encode = model => {
-    const bytes = thinWayback(encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(model.nodes.map(n => n.point)))));   // 30 Nov: 2 m (js/wayback_thin.js)
+    const points = model.nodes.map(n => n.point);
+    if (format === 4) return {bytes: encodeWaybackV4(model, routeId, greyFlags(routeBytes, makeFrame(points, {mid: true})))};   // thinned inside
+    const bytes = thinWayback(encodeWaybackV3(model, routeId, greyFlags(routeBytes, makeFrame(points))));   // 30 Nov: 2 m (js/wayback_thin.js)
     return {bytes};
   };
   const make = rch => {
     const model = buildWaybackModel(graph, route, {reach: rch});
     try { return {...encode(model), reach: rch, model, graph}; }
-    catch (e) { if (/does not fit version 3/.test(e.message)) return null; throw e; }
+    catch (e) { if (/does not fit version [34]/.test(e.message)) return null; throw e; }
   };
   // cc27: the chosen reach first, then the smaller ones (3 -> 2 -> 1 km) when the data does not fit
   const start = REACH_CHAIN.indexOf(reach);
@@ -133,10 +140,10 @@ export async function waybackSource(routeBytes, {reach = 'line2k', cells = null}
 }
 // Route file bytes and the map cells of the page (or a source of waybackSource) -> the way-back section bytes. The caller
 // puts them with embedSections. Throws when no data can be made; the caller keeps the plain file.
-export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null, source = null} = {}) {
+export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null, source = null, format = WAYBACK_FORMAT} = {}) {
   const src = source ?? await waybackSource(routeBytes, {reach, cells}), r = src.reach, {route, snapshot} = src;
-  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, routeBytes, reach: r});
-  if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit format version 3 (area over 65.5 km per axis, next link or distance)');
+  const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, routeBytes, reach: r, format});
+  if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit ' + FORMAT_LIMITS[format]);
   if (!made.model.stats.stored) throw new Error('no stored street');
   return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats: made.model.stats,
     snapshot, graph: made.graph, boxes: src.boxes, bbox: src.bbox, route, made: {reach: r, maxBytes}};

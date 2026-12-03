@@ -20,29 +20,10 @@ export function thinWayback(bytes, tolM = TOL_M) {
     X[i] = Number(b & 0x7ffffn); Y[i] = Number((b >> 19n) & 0x7ffffn); grey[i] = Number(b >> 63n);
     let d = Number((b >> 38n) & 0x1fffn); if (d & 0x1000) d -= 0x2000; if (d) nx[i] = i + d;
   }
-  const indeg = new Uint8Array(N), pred = new Int32Array(N).fill(-1), fixedEnd = new Uint8Array(N);
-  for (let i = 0; i < N; i++) if (nx[i] >= 0) { if (indeg[nx[i]] < 255) indeg[nx[i]]++; pred[nx[i]] = i; }
   const u24 = o => bytes[o] | bytes[o + 1] << 8 | bytes[o + 2] << 16;
-  for (let j = 0; j < E; j++) { fixedEnd[u24(eo + j * 8)] = 1; fixedEnd[u24(eo + j * 8 + 3)] = 1; }
-  const fixed = i => nx[i] < 0 || indeg[i] !== 1 || fixedEnd[i] || grey[pred[i]] !== grey[i];
-  const tol = tolM * 8, keep = new Uint8Array(N).fill(1);
-  for (let i = 0; i < N; i++) {
-    if (!fixed(i)) continue;
-    const ch = [i]; let j = nx[i];
-    while (j >= 0 && !fixed(j)) { ch.push(j); j = nx[j]; }
-    if (j >= 0) ch.push(j);
-    if (ch.length < 3) continue;
-    const k = new Uint8Array(ch.length); k[0] = k[ch.length - 1] = 1;
-    for (const st = [[0, ch.length - 1]]; st.length;) {
-      const [a, b] = st.pop(); if (b - a < 2) continue;
-      const ax = X[ch[a]], ay = Y[ch[a]], bx = X[ch[b]], by = Y[ch[b]], L = Math.hypot(bx - ax, by - ay) || 1;
-      let m = -1, md = tol;
-      if (Math.abs(bx - ax) > MAX_AXIS || Math.abs(by - ay) > MAX_AXIS) m = (a + b) >> 1;
-      else for (let q = a + 1; q < b; q++) { const d = Math.abs((bx - ax) * (ay - Y[ch[q]]) - (ax - X[ch[q]]) * (by - ay)) / L; if (d > md) { md = d; m = q; } }
-      if (m > 0) { k[m] = 1; st.push([a, m], [m, b]); }
-    }
-    for (let q = 1; q < ch.length - 1; q++) if (!k[q]) keep[ch[q]] = 0;
-  }
+  const ends = [];
+  for (let j = 0; j < E; j++) ends.push(u24(eo + j * 8), u24(eo + j * 8 + 3));
+  const keep = thinKeep(X, Y, nx, grey, ends, tolM);
   const ni = new Int32Array(N + 1); let M = 0;
   for (let i = 0; i < N; i++) { ni[i] = M; if (keep[i]) M++; }
   ni[N] = M;
@@ -71,4 +52,34 @@ export function thinWayback(bytes, tolM = TOL_M) {
     out[t + 6] = bytes[s + 6]; out[t + 7] = bytes[s + 7];
   }
   return out;
+}
+
+// The kept points of a way-back point set (3 Dec: shared by version 3 and format 4). X, Y: stored units (1/8 m); nx: next
+// index or -1; grey: the flag of the piece to next; ends: the node indices of the extra-piece ends. The result does not
+// depend on the node order: each chain between two fixed points is simplified once.
+export function thinKeep(X, Y, nx, grey, ends, tolM = TOL_M) {
+  const N = X.length, indeg = new Uint8Array(N), pred = new Int32Array(N).fill(-1), fixedEnd = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (nx[i] >= 0) { if (indeg[nx[i]] < 255) indeg[nx[i]]++; pred[nx[i]] = i; }
+  for (const i of ends) fixedEnd[i] = 1;
+  const fixed = i => nx[i] < 0 || indeg[i] !== 1 || fixedEnd[i] || grey[pred[i]] !== grey[i];
+  const tol = tolM * 8, keep = new Uint8Array(N).fill(1);
+  if (!(tolM > 0)) return keep;
+  for (let i = 0; i < N; i++) {
+    if (!fixed(i)) continue;
+    const ch = [i]; let j = nx[i];
+    while (j >= 0 && !fixed(j)) { ch.push(j); j = nx[j]; }
+    if (j >= 0) ch.push(j);
+    if (ch.length < 3) continue;
+    const k = new Uint8Array(ch.length); k[0] = k[ch.length - 1] = 1;
+    for (const st = [[0, ch.length - 1]]; st.length;) {
+      const [a, b] = st.pop(); if (b - a < 2) continue;
+      const ax = X[ch[a]], ay = Y[ch[a]], bx = X[ch[b]], by = Y[ch[b]], L = Math.hypot(bx - ax, by - ay) || 1;
+      let m = -1, md = tol;
+      if (Math.abs(bx - ax) > MAX_AXIS || Math.abs(by - ay) > MAX_AXIS) m = (a + b) >> 1;
+      else for (let q = a + 1; q < b; q++) { const d = Math.abs((bx - ax) * (ay - Y[ch[q]]) - (ax - X[ch[q]]) * (by - ay)) / L; if (d > md) { md = d; m = q; } }
+      if (m > 0) { k[m] = 1; st.push([a, m], [m, b]); }
+    }
+    for (let q = 1; q < ch.length - 1; q++) if (!k[q]) keep[ch[q]] = 0;
+  }
+  return keep;
 }
