@@ -34,6 +34,10 @@ CORE_NO_FLOAT = ('firmware/wayback/wayback.c', 'firmware/wayback/wb_grey.c', 'fi
 LIB_CALL = re.compile(r'\b(memcpy|memset|memmove|strlen|strcpy|malloc|calloc|realloc|free|printf|sprintf)\s*\(')
 COORD_PAIR = re.compile(r'-?\b\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b')
 PRIVATE_EXT = ('.bin', '.gpx', '.fit', '.ccwb', '.elf')
+# Patch inputs read by path in tools/patch_build.py and tools/cc27_build.py (the legacy base and the release patch).
+# They are required build inputs, not private data. Any other tracked file of PRIVATE_EXT still fails G1.
+PATCH_INPUTS = ('tools/patch/legacy/area2.bin', 'tools/patch/legacy/irom_tail.bin',
+                'tools/patch/release/area2.bin', 'tools/patch/release/irom_tail.bin')
 STACK_ROOT = 'wb_rt'
 STACK_LIMIT = 3968                          # WBD_STACK: free stack wb_rt needs before any file call
 # The core (wayback.c, wb_grey.c) calls only these callbacks indirectly. An indirect call in wb_device.c goes to stock
@@ -111,7 +115,7 @@ def coord_pairs(text):
 
 def g1_public(r, since):
     tracked = git('ls-files').split()
-    bad = [p for p in tracked if p.startswith('.local/') or p.endswith(PRIVATE_EXT)]
+    bad = [p for p in tracked if p.startswith('.local/') or (p.endswith(PRIVATE_EXT) and p not in PATCH_INPUTS)]
     say(r, 'G1', not bad, f'tracked private paths or binaries: {len(bad)}' + (f' ({bad[0]})' if bad else ''))
     hits = []
     for line in git('diff', '-U0', since, 'HEAD').splitlines():
