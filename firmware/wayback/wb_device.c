@@ -14,9 +14,8 @@
 #define WBD_REC 132u                /* open-file table record: handle, then the name */
 enum { WBD_LOCK = 6, WBD_NODATA = 7, WBD_STACK_LOW = 8, WBD_OPEN = 9, WBD_HEAP = 11 };   /* after the core reasons 1 to 5 (10 retired) */
 
-/* One frame: file reads and the PSRAM buffer of the far map or the chart. spare: the 5 words of the retired grey layer
- * (30 Nov); they keep the layout and the code of the installed image (17,320 B). Remove them with the next image change. */
-typedef struct { void *fp; uint32_t nk, base, t0, late, reads, io, spare[5]; uint8_t *buf; wc_cache *wc; } wbd_ctx;
+/* One frame: file reads and the PSRAM buffer of the far map or the chart. */
+typedef struct { void *fp; uint32_t nk, base, t0, late, reads, io; uint8_t *buf; wc_cache *wc; } wbd_ctx;
 
 #include "fw.h"
 #include "text.h"
