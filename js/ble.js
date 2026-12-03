@@ -49,6 +49,8 @@ export class CC700 {
   }
   async write(u, b) {
     this.log('-> ' + u.slice(4, 8) + ' ' + hex(b).slice(0, 80)); const c = this.ch[u], v = new Uint8Array(b);
+    // 3 Dec: a browser without the newer write calls (Web Bluetooth browsers on iOS, e.g. Bluefy) uses writeValue
+    if (!c.writeValueWithoutResponse || !c.writeValueWithResponse) return c.writeValue(v);
     if (c.properties.writeWithoutResponse) { try { return await c.writeValueWithoutResponse(v); } catch (e) { if (!c.properties.write) throw e; this.log('retry with response: ' + e.message); } }
     return c.writeValueWithResponse(v);
   }

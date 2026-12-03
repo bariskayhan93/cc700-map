@@ -59,7 +59,7 @@ What only full-map units add: destination entry and POI search on the unit, and 
 | Item | State |
 |---|---|
 | A CC700 with firmware **V1.415** | Other versions: not tested. The patch addresses fixed code positions of V1.415. |
-| An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. |
+| An Android phone with Chrome | Web Bluetooth. iOS Safari has no Web Bluetooth. On an iPhone, the Bluefy browser has Web Bluetooth: not tested yet. |
 | The patch on the unit | Install it from your own stock app with one command, see [The patch](#the-patch). A route file from this page shows no usable map on the stock firmware. |
 | Map data | An OpenStreetMap extract (`.osm.pbf`): a city file from the [BBBike city list](https://download.bbbike.org/osm/bbbike/) (no sign-up), an own area from [extract.bbbike.org](https://extract.bbbike.org/), or a region from [download.geofabrik.de](https://download.geofabrik.de/). The page keeps it and asks no map server. |
 

@@ -45,4 +45,14 @@ await test('no ack at all from a packet on fails the send', async () => {
   const f = fake({drop: s => s >= 30});
   await assert.rejects(f.d.sendOnce('route_1.bin', file, 1, null), /no ack for packet 30/);
 });
+await test('write: writeValueWithoutResponse where the browser has it; writeValue where it has only the old call', async () => {
+  const calls = [], d = new CC700();
+  d.ch = {
+    newer: {properties: {writeWithoutResponse: true, write: true}, writeValueWithoutResponse: async () => calls.push('without'),
+      writeValueWithResponse: async () => calls.push('with'), writeValue: async () => calls.push('old')},
+    older: {properties: {writeWithoutResponse: true, write: true}, writeValue: async () => calls.push('old')},
+  };
+  await d.write('newer', [1]); await d.write('older', [1]);
+  assert.deepEqual(calls, ['without', 'old']);
+});
 console.log(`${pass} pass`);

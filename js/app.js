@@ -294,6 +294,7 @@ document.addEventListener('visibilitychange', () => {
 $('sendBtn').onclick = async () => {             // one button: connect when necessary, then send
   if (!built || building || sending) return;
   const { name, file } = built;
+  if (!navigator.bluetooth) { say('dev', 'This browser has no Web Bluetooth. Use Chrome on Android. On an iPhone, try the Bluefy browser (not tested).'); return; }
   sending = true; upd();
   try {
     if (!dev?.dev?.gatt.connected) { say('dev', 'Connecting …'); dev = new CC700(log); await dev.connect(); }
