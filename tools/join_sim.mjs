@@ -481,7 +481,7 @@ function cCore(fileBytes, routeIdHex, episodes) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'join-sim-'));
   try {
     const exe = path.join(work, 'host'), file = path.join(work, 'f.ccwb');
-    execFileSync('cc', ['-std=c11', '-O2', '-Wall', '-Wno-unused-function', '-I', path.join(root, 'firmware/wayback'), '-I', path.join(root, 'tools'), path.join(root, 'tools/join_sim_host.c'), '-o', exe]);
+    execFileSync('cc', ['-std=c11', '-O2', '-Wall', '-Wno-unused-function', '-DWB_V3REF', '-I', path.join(root, 'tools/wayback_v3'), '-I', path.join(root, 'firmware/wayback'), '-I', path.join(root, 'tools'), path.join(root, 'tools/join_sim_host.c'), '-o', exe]);
     fs.writeFileSync(file, fileBytes);
     const lines = [];
     for (const {fixes, toLL} of episodes) { lines.push('R'); for (const f of fixes) { const [la, lo] = toLL(f.x, f.y); lines.push(`${f.t} ${Math.round(la * 1e7)} ${Math.round(lo * 1e7)}`); } }
