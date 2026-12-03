@@ -273,7 +273,8 @@ int wb_mount(wb_engine *e, wb_reader r, void *ctx, uint32_t file_bytes, const ui
   e->node_count = wb_u32(h + 52);
   e->extra_count = wb_u32(h + 56);
   e->body_bytes = wb_u32(h + 60);
-  if (e->node_count >= 0xFFFFFFu || e->extra_count >= 0xFFFFFFu || cell_count > e->node_count || cell_count >= (1u << 22)) return 0;
+  /* Ids (wb_cand.id) keep the index in bits 0-22: bit 23 is the extra flag. */
+  if (e->node_count >= WB_EXTRA_FLAG || e->extra_count >= WB_EXTRA_FLAG || cell_count > e->node_count || cell_count >= (1u << 22)) return 0;
   e->off_body = WB_HEADER_BYTES + (cell_count + 1u) * WB_DIR_BYTES;
   if (e->body_bytes > file_bytes || e->off_body + e->body_bytes != file_bytes) return 0;   /* counts < 2^22: no overflow */
   /* The sentinel record must follow the last cell: key 0xFFFFFFFF and the body bytes. */
