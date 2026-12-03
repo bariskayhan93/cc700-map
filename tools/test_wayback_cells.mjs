@@ -50,3 +50,14 @@ test('reservoir and basin land use are water areas (1 Dec)', async () => {
   assert.equal(cell.water.length, 2);
   assert.deepEqual(cellFar([cell]).areas.map(a => a.id).sort(), ['w6.0', 'w7.0']);
 });
+
+// 3 Dec: the far map comes from the street source alone. A way back over its format area (65.5 km per axis; a 255 km
+// rural loop) kept no far map before, because the far map took the encoded way-back result.
+test('far map from waybackSource equals the far map from addWayback (N2, 3 km)', {skip}, async () => {
+  const {waybackSource, addWayback} = await import('../js/wayback.js'), {farSection} = await import('../js/far_map.js');
+  const rb = routePart(new Uint8Array(fs.readFileSync(FILE))), resp = JSON.parse(fs.readFileSync(SNAP, 'utf8'));
+  const cells = cellsOf(resp, {far: {areas: [], waterLines: []}});
+  const src = await waybackSource(rb, {reach: 'line3k', cells}), w = await addWayback(rb, {source: src});
+  for (const m of [700, 2000, 3000]) assert.equal(sha(farSection(src, cells.far, undefined, m).bytes), sha(farSection(w, cells.far, undefined, m).bytes));
+  assert.deepEqual(w.bbox, src.bbox);
+});

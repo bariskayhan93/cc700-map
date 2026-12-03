@@ -125,17 +125,21 @@ export async function checkWayback(file) {
   return hex(await routeIdentity(plain)) === hex(wb.subarray(8, 24)) ? {file, status: 'ok'} : {file: plain, status: 'dropped'};
 }
 
-// Route file bytes and the map cells of the page -> the way-back section bytes. The caller puts them with embedSections.
-// Throws when no data can be made; the caller keeps the plain file.
-export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null} = {}) {
-  const route = readNativeRoute(routeBytes), r = reach;
-  const snapshot = await loadWaybackSnapshot(route, r, cells);
+// The street source of one reach from the map cells: snapshot, route, box and corridor. The far map needs only this
+// (3 Dec): a way back that does not fit its format must not take the far map with it.
+export async function waybackSource(routeBytes, {reach = 'line2k', cells = null} = {}) {
+  const route = readNativeRoute(routeBytes), snapshot = await loadWaybackSnapshot(route, reach, cells), q = cellRegion(route, reach);
+  return {snapshot, route, reach, boxes: q.boxes || [q.bbox], bbox: q.bbox};
+}
+// Route file bytes and the map cells of the page (or a source of waybackSource) -> the way-back section bytes. The caller
+// puts them with embedSections. Throws when no data can be made; the caller keeps the plain file.
+export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null, source = null} = {}) {
+  const src = source ?? await waybackSource(routeBytes, {reach, cells}), r = src.reach, {route, snapshot} = src;
   const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, routeBytes, reach: r});
-  if (!made) throw new Error('way-back data exceeds ' + maxBytes + ' bytes');
+  if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit its format (area over 65.5 km per axis)');
   if (!made.model.stats.stored) throw new Error('no stored street');
-  const q = cellRegion(route, r);
   return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats: made.model.stats,
-    snapshot, graph: made.graph, boxes: q.boxes || [q.bbox], bbox: q.bbox, route, made: {reach: r, maxBytes}};
+    snapshot, graph: made.graph, boxes: src.boxes, bbox: src.bbox, route, made: {reach: r, maxBytes}};
 }
 
 // The sections of addWayback for embedSections.

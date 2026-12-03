@@ -7,7 +7,10 @@ const sorted=a=>a.sort((a,b)=>a.id-b.id);
 const issueSort=a=>[...new Map(a.map(i=>[JSON.stringify(i),i])).values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 const boxArea=([s,w,n,e])=>(n-s)*111.32*(e-w)*111.32*Math.cos((s+n)/2*Math.PI/180);
 // Area of the union of boxes (km²), counted on a 0.01 degree grid (cells whose centre is inside a box).
-// Owner 24 Nov: query bound 700 km² (was 600). Only the Overpass tool path (routingQuery); the page uses fromCells (30 Nov).
+// Owner 24 Nov: query bound 700 km² (was 600). Only an Overpass request (routingQuery, the host tools). A snapshot from the
+// page's map cells (fromCells, 30 Nov) has no request: no area or 1 degree bound; provenance keeps fromCells, so the
+// check of validateRoutingSnapshot takes the same path (3 Dec: before, it applied the bound and the page lost the way back
+// and the far map of long routes).
 export const MAX_QUERY_KM2=700;
 export function unionArea(boxes){
  const G=0.01,cells=new Set();let a=0;
@@ -15,11 +18,12 @@ export function unionArea(boxes){
   const la=(i+.5)*G,lo=(j+.5)*G,k=i+','+j;if(la<s||la>n||lo<w||lo>e||cells.has(k))continue;cells.add(k);a+=boxArea([i*G,j*G,(i+1)*G,(j+1)*G]);}
  return a;
 }
-function checkBox(b,msg){
+// bounded: the 1 degree rule of an Overpass request (routingQuery); a box made from the page's own cells has no request bound.
+function checkBox(b,msg,bounded=true){
  if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite))throw Error(msg);
  const [s,w,n,e]=b;
  if(s< -90||n>90||w< -180||e>180||s>=n||w>=e)throw Error(msg);
- if(n-s>1||e-w>1)throw Error('Region exceeds bounded study area');
+ if(bounded&&(n-s>1||e-w>1))throw Error('Region exceeds bounded study area');
 }
 // bbox: the region of the snapshot (provenance). boxes (far map, 23 Nov): a corridor of smaller boxes inside it; then the
 // MAX_QUERY_KM2 bound applies to their summed area, and the query takes the union of the boxes.
@@ -34,7 +38,7 @@ export function routingQuery(bbox,boxes){
 }
 export function captureRoutingSnapshot(response,metadata){
  // fromCells (30 Nov): built from the map cells of the page, not a request; the boxes must be valid, the area is not bounded
- if(metadata?.fromCells){checkBox(metadata.bbox,'Invalid bbox');for(const b of metadata.boxes??[])checkBox(b,'Invalid box');}
+ if(metadata?.fromCells){checkBox(metadata.bbox,'Invalid bbox',false);for(const b of metadata.boxes??[])checkBox(b,'Invalid box',false);}
  else routingQuery(metadata?.bbox,metadata?.boxes);
  if(!/^[a-f0-9]{64}$/.test(metadata.querySha256??''))throw Error('Invalid query identity');
  const issues=[],maps={node:new Map(),way:new Map(),relation:new Map()},bad={node:new Set(),way:new Set(),relation:new Set()};
@@ -85,7 +89,7 @@ export function captureRoutingSnapshot(response,metadata){
  // the query box. js/wayback.js waybackFromSnapshot checks it against the box of the reach.
  const cb=response.coverBbox,coverBbox=Array.isArray(cb)&&cb.length===4&&cb.every(Number.isFinite)?[...cb]:[...metadata.bbox];
  return {version:1,kind:'routing-source-snapshot',coverBbox,integrity:complete?'pass':'incomplete',
-  provenance:{bbox:[...metadata.bbox],...(metadata.boxes?{boxes:metadata.boxes.map(b=>[...b])}:{}),querySha256:metadata.querySha256,osmBaseTimestamp:typeof base==='string'?base:null},
+  provenance:{bbox:[...metadata.bbox],...(metadata.fromCells?{fromCells:true}:{}),...(metadata.boxes?{boxes:metadata.boxes.map(b=>[...b])}:{}),querySha256:metadata.querySha256,osmBaseTimestamp:typeof base==='string'?base:null},
   nodes,ways,restrictions,issues:all,navigationSource:{version:1,complete,ways:selected,issues:all.map(i=>({...i}))},
   coverage:'requested region and referenced members only; not map completeness or cycling validation'};
 }

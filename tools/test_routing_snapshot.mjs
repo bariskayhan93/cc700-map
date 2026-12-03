@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {captureRoutingSnapshot,routingQuery,snapshotCandidateSource} from './routing_snapshot.mjs';
+import {captureRoutingSnapshot,routingQuery,snapshotCandidateSource,validateRoutingSnapshot} from './routing_snapshot.mjs';
 import {evaluateRecovery} from './recovery_study.mjs';
 const n=(id,lat,lon,tags={})=>({type:'node',id,lat,lon,tags});
 const w=(id,nodes,tags={})=>({type:'way',id,nodes,tags:{highway:'residential',...tags}});
@@ -130,4 +130,16 @@ test('corridor boxes: union query, bound on the summed area, provenance keeps th
  const s=captureRoutingSnapshot(response(base()),{...meta,boxes:[[51,7,51.005,7.01],[51.005,7,51.01,7.01]]});
  assert.deepEqual(s.provenance.boxes,[[51,7,51.005,7.01],[51.005,7,51.01,7.01]]);
  assert.throws(()=>routingQuery([51,7,51.01,7.01],[[51,7,52.5,7.01]]),/Invalid box|exceeds/);
+});
+
+// 3 Dec: a snapshot from the page's map cells has no Overpass bound. A 186 km route gave 749 km² at 1 km and lost the
+// way back and the far map, because validateRoutingSnapshot checked the provenance again as an Overpass request.
+test('cell snapshot: no 700 km² or 1 degree bound, and the check of validateRoutingSnapshot passes',()=>{
+ const big={bbox:[50.5,6,51.8,7.6],boxes:[[50.5,6,51.8,7.6]],querySha256:'b'.repeat(64)};   // 1.3 x 1.6 degrees, about 14,000 km²
+ assert.throws(()=>routingQuery(big.bbox,big.boxes),/exceeds/);
+ assert.throws(()=>captureRoutingSnapshot(response(base()),big),/exceeds/);
+ const s=captureRoutingSnapshot(response(base()),{...big,fromCells:true});
+ assert.equal(s.integrity,'pass');assert.equal(s.provenance.fromCells,true);
+ validateRoutingSnapshot(s);
+ assert.throws(()=>captureRoutingSnapshot(response(base()),{...big,bbox:[51,7,50,8],fromCells:true}),/Invalid bbox/);
 });

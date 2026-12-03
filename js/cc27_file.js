@@ -1,6 +1,6 @@
 // The cc27 route file on the page: the block switches for buildRoute (map.blockFlags) and the sections after the route
 // bytes (way-back type 1, elevation type 3, far map type 4; js/wayback_embed.js). Pure code: the page and the tests use it.
-import {addWayback, REACH_CHAIN} from './wayback.js';
+import {addWayback, waybackSource, REACH_CHAIN} from './wayback.js';
 import {elevationSection} from './elevation_section.js';
 import {SECTION, embedSections} from './wayback_embed.js';
 import {farSection} from './far_map.js';
@@ -19,25 +19,27 @@ export function cc27Flags({ownLines = true, testText = true, textSize = 0} = {})
 // the route only); the far map (type 4) shows the rest out to the reach, OFF_FAR_M when the way back is off. wayback adds the
 // way-back section (type 1). elevation: the type 3 lens chart; it stays in every case. Over the file limit the far map
 // drops to 2 km, then the reach steps down 3 -> 2 -> 1 km. A failed way back gives the file of way back off (far map
-// OFF_FAR_M); without a far map the file keeps only the route and the chart.
+// OFF_FAR_M, from the street source that was loaded; 3 Dec: a way back over its format area keeps the far map); without
+// a far map the file keeps only the route and the chart.
 // report.waybackError / report.farReason say why a section is missing.
 export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
   const make = s => s.length ? embedSections(routeFile, s) : routeFile, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
   for (let r = wayback ? reach : 'line1k'; r;) {
-    let w;
+    let w = null, ws;
     onStatus?.(0, 'Way-back data from the map cells');
-    try { w = await addWayback(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; if (!wayback) break; wayback = false; r = 'line1k'; continue; }
+    try { ws = await waybackSource(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; if (!wayback) break; wayback = false; r = 'line1k'; continue; }
+    if (wayback) try { w = await addWayback(routeFile, {source: ws}); } catch (err) { report.waybackError = err.message; wayback = false; }
     const src = cells?.far; let far = null; report.farReason = src ? null : 'no far map data';
     const reachM = wayback ? {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach] : OFF_FAR_M;
     for (const fm of reachM > 2000 ? [reachM, 2000] : [reachM]) {
-      try { far = src && farSection(w, src, undefined, fm); } catch (err) { report.farReason = err.message; far = null; }
+      try { far = src && farSection(ws, src, undefined, fm); } catch (err) { report.farReason = err.message; far = null; }
       if (!far) { report.farReason ??= 'no far map cell'; break; }
       const sections = [...(wayback ? [{type: SECTION.WAYBACK, bytes: w.wayback}] : []), {type: SECTION.FAR, bytes: far.bytes}, ...tail];
       const file = make(sections);
       if (file.length > fileLimit) { report.farReason = over; continue; }
-      Object.assign(report, {waybackBytes: wayback ? w.wayback.length : 0, farBytes: far.bytes.length, farReachM: fm, reach: wayback ? w.reach : null, stats: w.stats,
+      Object.assign(report, {waybackBytes: wayback ? w.wayback.length : 0, farBytes: far.bytes.length, farReachM: fm, reach: wayback ? w.reach : null, stats: w?.stats ?? null,
         farCells: far.cells, farRemovedLines: far.removedLines, farRemovedAreas: far.removedAreas, farReason: null}, wayback ? {waybackError: null} : {});
       return {file, sections: sections.map(s => s.type), report};
     }

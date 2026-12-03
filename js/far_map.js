@@ -280,7 +280,7 @@ export function fitFar(cells, caps = FAR_CAPS, maxRemovals = 20000) {
   return {cells: out, removedLines, removedAreas, proof: proveFar(out, caps)};
 }
 
-// The section bytes of one route file (null: no far cell). w: the result of addWayback (snapshot, bbox, route, reach);
+// The section bytes of one route file (null: no far cell). w: waybackSource or addWayback (snapshot, bbox, route, reach);
 // src: cellFar of js/osm.js ({areas, waterLines}). The frame covers the query box, so every far point has non-negative units.
 export function farSection(w, src, caps = FAR_CAPS, reachM = REACH[w.reach].air) {
   const [s, wl, n, e] = w.bbox, frame = makeFrame([[s, wl], [n, e]]), node = new Map(w.snapshot.nodes.map(x => [x.id, x.point]));

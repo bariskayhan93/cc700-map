@@ -50,7 +50,7 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   assert.match(app, /waybackMeters: wbMeters/);   // 30 Nov: the way-back street data from the map cells of the reach
   assert.doesNotMatch(app, /plain\(\)/, '2 Dec: one design, no plain build');
   assert.doesNotMatch(app, /addWayback/);           // only cc27 writes way-back data (cc26 formats are gone)
-  assert.match(cc27, /addWayback\(routeFile, \{reach: r, cells\}\)/);
+  assert.match(cc27, /waybackSource\(routeFile, \{reach: r, cells\}\)/); assert.match(cc27, /addWayback\(routeFile, \{source: ws\}\)/);
   assert.match(app, /'No far map: ' \+ c\.report\.farReason/);   // review finding 4: the warning says why (far map, 23 Nov)
   assert.match(app, /checkWayback\(file\)/);   // the identity is checked before the file is sent (owner ruling, 18 Nov)
   console.log('PASS page builds for cc27 only, way-back on by default');

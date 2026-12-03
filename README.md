@@ -132,7 +132,7 @@ way back for it.
 |---|---|---|
 | **Detailed map** | 300 m | Main roads, rail and tram to 450 m. No area fills (the far map has them). |
 | **Far map** | to the way-back reach, 700 m with the way back off | Areas and main and minor roads, cycleways, tracks, paths and rivers. |
-| **Way-back data** | 1, 2 or 3 km | Streets in boxes around the route. |
+| **Way-back data** | 1, 2 or 3 km | Streets in boxes around the route. The streets must fit in 65.5 km per axis (file format). If they do not, the file has no way back and the far map stays at 700 m. |
 | **File limit** | 4,000,000 B | Over it: way back 3 km with far map 2 km, then way back and far map together 2 → 1 km, then way back off (far map 700 m). The climb chart stays. |
 
 **File size of a 50 km route** (all layers on). Step 2 of the page shows the same estimate for your choice.
