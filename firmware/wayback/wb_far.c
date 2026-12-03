@@ -2,7 +2,7 @@
 #include "wb_far.h"
 
 #define FM_HEAD 48u
-#ifdef WB_DIAG                                   /* far draw counters: test image only (2026-11-27-wb-diag-design.md) */
+#if defined(HOST) && defined(WB_DIAG)           /* item counters: host test build only (3 Dec: retired on the unit, far map speed work done) */
 #define FM_DIAG(x) (x)
 #else
 #define FM_DIAG(x) ((void)0)
@@ -77,13 +77,7 @@ static int fm_items(fm_ctx *c, uint32_t key, const uint8_t **pp, const uint8_t *
       else FM_DIAG(c->st->areas++);
       c->st->points += m;
     }
-#ifdef WB_DIAG
-    wk = c->clk();                                                 /* 24 Nov: the draw split (fill or line time) */
-    if (area) c->st->fill_px += rs_fill(c->cv, s, m, col); else rs_line(c->cv, s, m, w, col, 255u, w >= 3);
-    wk = c->clk() - wk; if (area) c->st->fill_us += wk; else c->st->line_us += wk;
-#else
     if (area) rs_fill(c->cv, s, m, col); else rs_line(c->cv, s, m, w, col, 255u, w >= 3);
-#endif
   }
   return 0;
 }

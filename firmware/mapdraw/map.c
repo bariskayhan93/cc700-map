@@ -307,7 +307,7 @@ static void map_row(int32_t y, const char *s) {
 #endif
 }
 static void map_time(uint32_t ms, uint32_t cut, int pd, int far, const uint32_t *fs) {   // pd: F_PROJ check " p<d>", -1 = none; far: wb_far result
-  char s[64], *o = s; (void)pd; (void)far; (void)fs;   // pd, far, fs: WB_DIAG rows only
+  char s[64], *o = s; (void)pd; (void)far; (void)fs;   // pd: WB_DIAG row only; far, fs: unused since 3 Dec (far diag rows retired)
   *o++ = 'm'; o = tx_num(o, ms);
   if (cut) { *o++ = ' '; *o++ = 'c'; *o++ = (char)('0' + cut); }
 #ifdef WB_DIAG
@@ -315,22 +315,6 @@ static void map_time(uint32_t ms, uint32_t cut, int pd, int far, const uint32_t 
 #endif
   *o = 0;
   map_row(24, s);
-#ifdef WB_DIAG
-  if (far < 0) return;
-  // Far map, rows at y 42 and 60 (24 Nov). '+': it stopped. f total, o open, t trailer, h header and anchors, r reads,
-  // Now: f total, o open, e end seek and trailer, h header and anchors, d draw ms; F fill ms, L line ms, A areas, N lines,
-  // P fill pixels / 100 (25 Nov; was r reads), W canvas pass in 0.1 ms (was i file ms).
-  for (int row = 0, i = 0; row < 2; row++) {
-    o = s;
-    for (int k = 0; k < (row ? 6 : 5); k++, i++) {            // "foehd" and "FLANPW" from literals: no rodata
-      if (k) *o++ = ' ';
-      *o++ = (char)((row ? 0x57504e414c46ull : 0x6468656f66ull) >> (8 * k)); o = tx_num(o, fs[i]);
-      if (!i && far) *o++ = '+';
-    }
-    *o = 0;
-    map_row(42 + 18 * row, s);
-  }
-#endif
 }
 // Pass 0: the range of each bucket and the largest point count; the original star lines (style 0) until the stop.
 // *late = 1 when the stop came in this pass.
@@ -458,13 +442,6 @@ void cc_iter(proj_cb_t cb) {
   }
   if (flags & F_TEXT) {
     uint32_t mt = (tx_clock() - t0) / 1000u;
-#ifdef WB_DIAG
-    if (far >= 0 && FW_CANVAS_BUF) {                           // 25 Nov test W: one canvas pass, read and write back, in 0.1 ms
-      volatile uint32_t *q = (volatile uint32_t *)(void *)FW_CANVAS_BUF; uint32_t k = (uint32_t)FW_CANVAS_W * (uint32_t)FW_CANVAS_H / 2u, tw = tx_clock();
-      while (k--) { *q = *q; q++; }                           // (was in wb_far, in every far frame; now after the detail map)
-      fms[10] = (tx_clock() - tw) / 100u;
-    }
-#endif
     map_time(mt, cut, pd, far, fms);
   }
   fw_blk_unlock();

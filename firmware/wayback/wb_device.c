@@ -214,19 +214,10 @@ typedef int (*wbd_anchor_fn)(void *ctx, const int32_t ll[2], pt_t *s);
 int wb_far(wbd_anchor_fn anchor, void *actx, uint32_t ms[11]) {
   char name[128]; float pos[2]; wbd_ctx c; wbd_secs sec; fm_layer f; fm_stat st; vw_t v; pt_t s[4]; rs_canvas cv;
   uint32_t x, y, i; int rc = -1, found; float head = FW_MAP_HEAD;
-#ifdef WB_DIAG
-  uint32_t ts = 0, is = 0, to, te;                             /* the far time split (test image) */
-#endif
   wbd_start(&c);
   for (i = 0; i < 11u; i++) ms[i] = 0;
   if (fw_stack() < WBD_STACK || !wbd_pos(pos) || wbd_open(&c, name) != 1) return -1;
-#ifdef WB_DIAG
-  to = tx_clock();                      /* o: position, path, open */
-#endif
   found = wbd_secs_read(&c, &sec);                             /* the trailer, through the page cache */
-#ifdef WB_DIAG
-  te = tx_clock();                                             /* e: seek to the end, ftell, cache, trailer */
-#endif
   if (found && sec.size[4] && head >= -360.0f && head <= 720.0f && (c.buf = (uint8_t *)fw_malloc(GL_BUF, CAPS_PSRAM)) &&
       fm_open(&f, wbd_file, &c, sec.at[4], sec.size[4], c.buf) && fm_units(&f, (int32_t)(pos[0] * 1e7f), (int32_t)(pos[1] * 1e7f), &x, &y)) {
     for (i = 0; i < 4u; i++) {
@@ -236,24 +227,11 @@ int wb_far(wbd_anchor_fn anchor, void *actx, uint32_t ms[11]) {
     }
     tx_cv(&cv);
     if (i == 4u && cv.buf && vw_fit(&v, (int32_t)x, (int32_t)y, s)) {
-#ifdef WB_DIAG
-      ts = tx_clock(); is = c.io;                              /* s: open, trailer, header, anchors (24 Nov: o3-5 t11-17 h3-6 a0) */
-#endif
       fm_draw(&f, &cv, &v, x, y, (uint32_t)(int32_t)(810.5f - head) % 360u, tx_clock, c.t0, FAR_US, &st);
       rc = (int)st.stop;
-#ifdef WB_DIAG
-      ms[4] = (tx_clock() - ts - (c.io - is)) / 1000u;         /* d: draw less its file time */
-      ms[5] = st.fill_us / 1000u; ms[6] = st.line_us / 1000u; ms[7] = st.areas; ms[8] = st.lines; ms[9] = st.fill_px / 100u;
-      /* ms[10] (W, the canvas pass): set by cc_iter with F_TEXT only (25 Nov review: not in every far frame) */
-      ms[1] = (to - c.t0) / 1000u; ms[2] = (te - to) / 1000u; ms[3] = (ts - te) / 1000u;   /* h: header, buffer, anchors */
-#endif
     }
   }
   wbd_done(&c);
-#ifdef WB_DIAG
-  ms[0] = (tx_clock() - c.t0) / 1000u;
-#endif
-  /* 25 Nov: ms[9] = P, fill pixels / 100 (was r, reads); ms[10] = W, canvas pass in 0.1 ms (was i, file ms) */
   return rc;
 }
 
