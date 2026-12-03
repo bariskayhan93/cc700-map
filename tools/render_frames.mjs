@@ -66,7 +66,7 @@ async function buildRouteFile() {
     if (region) {
       await page.locator('#regionFile').setInputFiles(region);
       await page.waitForFunction(() => /ready|error/.test(document.getElementById('regionInfo').dataset.state), null, {timeout: 600000});
-      console.log(await page.textContent('#regionInfo'));
+      console.log(await page.textContent('#regionInfo') || await page.textContent('#regionFiles'));
     }
     await page.evaluate(size => {   // every map layer on; the reach of 3 km (cc27 is the only target); the text size 0, 1, 2 (12, 14, 16 px)
       for (const k of ['names', 'signals', 'stops', 'trams', 'rough', 'paths', 'details', 'lanes', 'ground', 'water', 'rails', 'elevation', 'wayback', 'ownLines', 'testText']) { const b = document.getElementById(k); if (b) b.checked = true; }

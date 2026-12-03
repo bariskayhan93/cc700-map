@@ -242,8 +242,17 @@ const phone = {                                       // processed cells on the 
 // roads { kind, name, pts }, built-up areas and water [outer ring, ...holes], railways [points] around a track [[lat, lon]]
 // waybackMeters (30 Nov): the cells out to this distance are loaded too, but only for the street data of the way-back tree
 // (waybackCells); they add nothing to the map, so the map part of the file does not change.
-// region (2 Dec): {time (ms), covers(r, c), convert(keys, onProgress) -> Map key -> {cell, nodes}}; default: the region
-// file on the phone (js/region.js), none in Node. onProgress(fraction, text).
+// region (2 Dec; several files 3 Dec): {cellTime(r, c) -> data time (ms) of the file that makes the cell, null: no file
+// holds it; convert(keys, onProgress) -> Map key -> {cell, nodes}}; default: the region files on the phone (js/region.js
+// openRegion), none in Node. onProgress(fraction, text).
+// The cells that a route point needs (within REACH).
+const near = ([la, lo]) => [la - REACH, la + REACH].flatMap(a => [lo - REACH * 1.6, lo + REACH * 1.6].map(o => Math.floor(a / DLAT) + ',' + Math.floor(o / DLON)));
+// The route km (1 decimal) of the first point that needs a cell of the set: where the route leaves the loaded area.
+function leaveKm(track, cells) {
+  let m = 0;
+  for (let i = 0; i < track.length; i++) { if (i) m += hav(track[i - 1], track[i]); if (near(track[i]).some(k => cells.has(k))) break; }
+  return (m / 1000).toFixed(1);
+}
 export async function loadOSM(track, onProgress, store = phone, {coverageMeters = 0, waybackMeters = 0, region} = {}) {
   if (!Number.isFinite(coverageMeters) || coverageMeters < 0 || coverageMeters > 1000) throw new RangeError('Invalid map source coverage');
   if (!Number.isFinite(waybackMeters) || waybackMeters < 0 || waybackMeters > 3500) throw new RangeError('Invalid way-back coverage');
@@ -253,7 +262,7 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   const timing = { convertMs: 0, cacheMs: 0, cells: 0, fetched: 0 }, timed = async (field, p) => { const t = performance.now(); try { return await p; } finally { timing[field] += performance.now() - t; } };   // page log: sums over calls
   // Preserve the baseline mandatory cells (and their native-navigation input).
   // Interpolated samples and outer cells supply optional display context only.
-  for (const [la, lo] of track) for (const a of [la - REACH, la + REACH]) for (const o of [lo - REACH * 1.6, lo + REACH * 1.6]) cells.add(Math.floor(a / DLAT) + ',' + Math.floor(o / DLON));
+  for (const p of track) for (const k of near(p)) cells.add(k);
   const required=new Set(cells),coverage={requestedMeters:coverageMeters,missingCells:0};
   const samples=[];
   const named = (pts, name) => Object.assign(pts, { name: name || '' });   // green, water and water lines carry their OSM name (28 Nov; '' in older cells)
@@ -272,19 +281,19 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   for (const key of keys) have.set(key, {cell: await timed('cacheMs', store.get(key)), nc: await timed('cacheMs', store.get('n' + key))});
   // the cells to make from the region file: missing, of an older version, or older than the file
   if (region === undefined) region = await openRegion();
-  const rc = key => key.split(',').map(Number);
-  const cellDue = x => !x || x.v !== NAMES_V || (region && x.t < region.time), nodesDue = x => !x || !(x.v >= NODES_V) || (region && x.t < region.time);
-  const outside = [...required].filter(k => !have.get(k).cell && !region?.covers(...rc(k)));
-  if (outside.length) throw new Error(region ? `Map data not loaded: the route leaves the loaded area (${outside.length} cell${outside.length > 1 ? 's' : ''}, first ${outside[0]}). Load map data that covers it.` : 'Map data not loaded: no map data on this phone. Load it under Map data.');
-  const due = keys.filter(k => region?.covers(...rc(k)) && (cellDue(have.get(k).cell) || nodesDue(have.get(k).nc)));
+  const time = new Map(keys.map(k => [k, region?.cellTime(...k.split(',').map(Number)) ?? null]));   // null: in no file
+  const cellDue = (x, k) => !x || x.v !== NAMES_V || x.t < time.get(k), nodesDue = (x, k) => !x || !(x.v >= NODES_V) || x.t < time.get(k);
+  const outside = new Set([...required].filter(k => !have.get(k).cell && time.get(k) === null));
+  if (outside.size) throw new Error(region ? `Map data not loaded: the route leaves the loaded area near km ${leaveKm(track, outside)}. Load map data that covers it.` : 'Map data not loaded: no map data on this phone. Load it under Map data.');
+  const due = keys.filter(k => time.get(k) !== null && (cellDue(have.get(k).cell, k) || nodesDue(have.get(k).nc, k)));
   const made = due.length ? await timed('convertMs', region.convert(due, f => onProgress?.(f * 0.95, `Map data: ${due.length} new cells`))) : new Map();
   for (const key of keys) {
     const extra = wbOnly.has(key);
     onProgress?.(0.95 + 0.05 * n++ / total, 'Map data');
     let {cell, nc} = have.get(key);
     const got = made.get(key);
-    if (got && cellDue(cell)) { cell = { ...got.cell, t: region.time, v: NAMES_V }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; }
-    if (got && nodesDue(nc)) { nc = { ...got.nodes, t: region.time }; await timed('cacheMs', store.put('n' + key, nc)); }
+    if (got && cellDue(cell, key)) { cell = { ...got.cell, t: time.get(key), v: NAMES_V }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; }
+    if (got && nodesDue(nc, key)) { nc = { ...got.nodes, t: time.get(key) }; await timed('cacheMs', store.put('n' + key, nc)); }
     if (!cell && required.has(key)) throw new Error('Map data not loaded: cell ' + key + ' was not made');
     if (!cell) { if (extra) wayback.missing++; else coverage.missingCells++; continue; }   // optional: outside the region file
     farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)

@@ -35,6 +35,12 @@
   #regionInfo { font-weight:600; overflow-wrap:anywhere; }
   #regionInfo[data-state="none"], #regionInfo[data-state="error"] { font-weight:400; color:var(--mut); }
   #regionInfo[data-state="error"] { color:#b4231b; }
+  #regionInfo:empty { display:none; }
+  .files { list-style:none; margin:6px 0 0; padding:0; }
+  .files li { display:flex; align-items:center; gap:8px; min-height:48px; border-top:1px solid var(--bd); }
+  .files li > div { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; }
+  .files .sub { font-weight:400; }
+  .files button { flex:0 0 48px; width:48px; height:48px; padding:0; background:transparent; color:var(--mut); font-size:20px; }
   .btn.ghost { width:auto; padding:8px 18px; background:transparent; color:var(--acc); border:1px solid var(--acc); }
   .steps { margin:8px 0 0; padding-inline-start:20px; font-size:14px; }
   .steps li { margin:6px 0; }
@@ -99,15 +105,17 @@
   <p class="lead">GPX to a CC700 route with a map. Needs the V1.415 patch.</p>
   <section class="region">
     <div class="region-row">
-      <div><h2><span class="n">1</span>Map data</h2><div id="regionInfo" data-state="none">Not loaded</div><div id="regionSub" class="sub"></div></div>
-      <label class="btn ghost">Load<input id="regionFile" type="file" hidden></label>
+      <div><h2><span class="n">1</span>Map data</h2><div id="regionInfo" data-state="none">Not loaded</div></div>
+      <label class="btn ghost">Load<input id="regionFile" type="file" multiple hidden></label>
     </div>
+    <ul id="regionFiles" class="files"></ul>
     <details id="regionHelp">
       <summary>Get map data</summary>
       <ol class="steps">
         <li><a href="https://download.bbbike.org/osm/bbbike/" target="_blank" rel="noopener">BBBike</a>: your city, <b>Protocol Buffer (PBF)</b>.</li>
         <li>Not listed? <a href="https://extract.bbbike.org/" target="_blank" rel="noopener">BBBike extract</a>: draw a box, <b>PBF</b> (link by e-mail).</li>
         <li><b>Load</b> the file. Once: it stays on this phone.</li>
+        <li>Route through two cities: load both files.</li>
       </ol>
       <p class="fine">Large region: <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a> <code>…-latest.osm.pbf</code>.</p>
           </details>

@@ -1,8 +1,9 @@
 // js/region.js and the region path of js/osm.js loadOSM on a small extract written here (no network): the border rule
-// (the header box), the cells made once and kept, made again from a newer file, optional cells outside the file.
+// (the header box), the cells made once and kept, made again from a newer file, optional cells outside the file; several
+// files and the cell choice among them; the route position where the route leaves the loaded area.
 import assert from 'node:assert/strict';
 import {pbfInfo, bytesSource} from '../js/osm_pbf.js';
-import {regionCovers} from '../js/region.js';
+import {regionCovers, regionFile} from '../js/region.js';
 import {streetGap} from '../js/street_gap.js';
 import {loadOSM} from '../js/osm.js';
 import {extract} from './pbf_writer.mjs';
@@ -35,6 +36,36 @@ assert.equal(newer.converted, 1);
 // way-back cells out to 3.5 km reach row 1022, which is outside the box: optional, reported, no error
 const wb = await loadOSM(track, null, store, {region: newer, waybackMeters: 3500});
 assert.ok(wb.waybackCells.missingCells > 0 && !wb.waybackCells.complete);
+
+// Several region files (3 Dec). Each cell comes from one file: the file whose box holds the cell with its margin and
+// has the most room around it (km); equal room: the first name. No file: null.
+const files = [{name: 'Big.osm.pbf', time: 1, bbox: [51.0, 6.0, 52.0, 7.6]}, {name: 'Tight.osm.pbf', time: 2, bbox: [51.14, 6.79, 51.21, 6.89]}];
+assert.equal(regionFile(files, 1023, 85).name, 'Big.osm.pbf', 'two files hold the cell: the one with more room');
+assert.equal(regionFile(files.slice(1), 1023, 85).name, 'Tight.osm.pbf');
+assert.equal(regionFile(files.slice(1), 1022, 85), null, 'no file holds the cell');
+assert.equal(regionFile([{name: 'b', bbox: BOX}, {name: 'a', bbox: BOX}], 1023, 85).name, 'a', 'equal room: the first name');
+assert.equal(regionFile([], 1023, 85), null);
+
+// Two files that overlap, as BBBike Duesseldorf (lat 51.06..51.39) and Koeln (50.72..51.14): North holds row 1023,
+// South rows 1021 and 1022. A route from south to north takes each cell from its file, with the time of that file.
+const BOX_N = [51.1, 6.7, 51.3, 7.0], BOX_S = [50.95, 6.7, 51.16, 7.0], T = 1764622693;
+const north = (t, name) => extract({time: t, bbox: BOX_N, nodes: [[1, 51.17, 6.82], [2, 51.18, 6.83]], ways: [[10, [1, 2], {highway: 'residential', name}]]});
+const south = extract({time: T + 3600, bbox: BOX_S, nodes: [[21, 51.06, 6.82], [22, 51.12, 6.825]], ways: [[20, [21, 22], {highway: 'residential', name: 'South'}]]});
+const ride = [[51.07, 6.82], [51.12, 6.825], [51.18, 6.83]];
+const two = new Map(), twoStore = {get: async k => two.get(k), put: async (k, v) => { two.set(k, v); }};
+const both = await nodeRegion(north(T, 'North'), south);
+assert.deepEqual((await loadOSM(ride, null, twoStore, {region: both})).lines.map(l => l.name).sort(), ['North', 'South']);
+assert.equal(both.converted, 3, 'three cells, each made once');
+assert.equal(two.get('1023,85').t, T * 1000, 'a cell carries the time of its own file');
+assert.equal(two.get('1022,85').t, (T + 3600) * 1000);
+assert.equal(two.get('1021,85').t, (T + 3600) * 1000);
+const newerNorth = await nodeRegion(north(T + 7200, 'North 2'), south);
+assert.deepEqual((await loadOSM(ride, null, twoStore, {region: newerNorth})).lines.map(l => l.name).sort(), ['North 2', 'South']);
+assert.equal(newerNorth.converted, 1, 'a newer copy of one file makes only its own cells again');
+// only the south file: the route leaves it at the third point (12.3 km from the start)
+await assert.rejects(loadOSM(ride, null, {get: async () => undefined, put: async () => {}}, {region: await nodeRegion(south)}),
+  /the route leaves the loaded area near km 12\.3\./);
+
 // js/street_gap.js: a route past the end of the street data (a road along lat 51.17 from 6.80 to 6.85, the track to 6.90)
 const road = [{pts: [[51.17, 6.80], [51.17, 6.85]]}], east = (a, b) => [[51.17, a], [51.17, b]];
 assert.deepEqual(streetGap(east(6.80, 6.85), road), {meters: 0, fromMeters: 0}, 'on the road');

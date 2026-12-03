@@ -60,7 +60,7 @@ test('legacy cells are made again from the region file to the name version (11) 
  const old=cell({});old.v=8;
  const old9=cell({surface:'gravel'});old9.v=9;delete old9.navigationSource;   // a v 9 cell has no area names: it refreshes too
  let requests=0;const writes=[];
- const region={time:1,covers:()=>true,convert:async keys=>{requests++;return new Map(keys.map(k=>[k,{cell:buildCell([way({surface:'gravel'})],...k.split(',').map(Number)),nodes:nodeCell([])}]))}};
+ const region={cellTime:()=>1,convert:async keys=>{requests++;return new Map(keys.map(k=>[k,{cell:buildCell([way({surface:'gravel'})],...k.split(',').map(Number)),nodes:nodeCell([])}]))}};
  {
   const result=await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),v:5,sig:[],stop:[],lm:[],acc:[],steps:[]}:old,put:async(k,v)=>writes.push([k,v])},{region});   // node cell of the current version
   assert.equal(requests,1);assert.equal(writes.length,1);assert.equal(writes[0][1].v,11);
@@ -94,7 +94,7 @@ test('a node cell without the POI version is made again from the region file and
   {type:'node',id:3,lat:.023,lon:.023,tags:{shop:'supermarket',brand:'REWE',name:'REWE Mueller oHG'}},{type:'node',id:4,lat:.024,lon:.024,tags:{amenity:'place_of_worship',religion:'muslim'}},{type:'node',id:5,lat:.025,lon:.025,tags:{highway:'traffic_signals'}},
   {type:'node',id:6,lat:.026,lon:.026,tags:{amenity:'pharmacy',name:'Markt'}},{type:'node',id:7,lat:.027,lon:.027,tags:{amenity:'toilets'}},{type:'node',id:8,lat:.028,lon:.028,tags:{tourism:'viewpoint'}},{type:'node',id:9,lat:.029,lon:.029,tags:{shop:'supermarket',name:'Hofladen'}}];
  const writes=[],q=nodesQuery(0,0);
- const region={time:1,covers:()=>true,convert:async keys=>new Map(keys.map(k=>[k,{cell:buildCell([way({})],...k.split(',').map(Number)),nodes:nodeCell(els)}]))};
+ const region={cellTime:()=>1,convert:async keys=>new Map(keys.map(k=>[k,{cell:buildCell([way({})],...k.split(',').map(Number)),nodes:nodeCell(els)}]))};
  {
   const cellNow={...cell({}),t:Date.now()};
   const result=await loadOSM([[.02,.02]],null,{get:async k=>k.startsWith('n')?{t:Date.now(),sig:[],stop:[]}:cellNow,put:async(k,v)=>writes.push([k,v])},{region});

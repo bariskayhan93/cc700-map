@@ -1,5 +1,5 @@
 import { loadOSM } from './osm.js';
-import { saveRegion, regionMeta } from './region.js';
+import { regionFiles, addRegionFiles, removeRegionFile } from './region.js';
 import { parseGPX, buildRoute } from './route.js';
 import { nameImage, nameImageWidth } from './names.js';
 import { readFile, draw } from './preview.js';
@@ -46,20 +46,34 @@ $('gpx').onchange = () => {
   requestBuild();
 };
 $('speed').onchange = requestBuild;
-// 2 Dec: the map data file on the phone (js/region.js); 1 MB = 2^20 B, as Geofabrik and BBBike.
-const regionShow = (state, text, sub = '') => {
-  $('regionInfo').dataset.state = state; say('regionInfo', text); say('regionSub', sub); $('regionHelp').open = state !== 'ready';
-  $('gpx').disabled = state !== 'ready';                         // step 3 needs step 1
-  if (!gpxFile) say('sum', state === 'ready' ? 'Choose a GPX track, or share one to this page.' : 'Load map data first.');
-};
-const regionText = m => [m.name.replace(/(-latest)?\.osm\.pbf$/i, ''), [(m.size / 1048576).toFixed(0) + ' MB',
-  new Date(m.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), ].join(' · ')];
-regionMeta().then(m => m ? regionShow('ready', ...regionText(m)) : regionShow('none', 'Not loaded')).catch(e => regionShow('error', e.message));
+// 2 Dec: the map data files on the phone (js/region.js; several files 3 Dec); 1 MB = 2^20 B, as Geofabrik and BBBike.
+// A route needs one file at least; an error of an add or remove keeps the files that are loaded.
+let regionList = [];
+const fileName = f => f.name.replace(/(-latest)?\.osm\.pbf$/i, '');
+const fileSub = f => [(f.size / 1048576).toFixed(0) + ' MB', new Date(f.time).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})].join(' · ');
+function regionShow(files, state = files.length ? 'ready' : 'none', text = files.length ? '' : 'Not loaded') {
+  regionList = files;
+  $('regionInfo').dataset.state = state; say('regionInfo', text); $('regionHelp').open = !files.length;
+  $('regionFiles').replaceChildren(...files.map(f => {
+    const row = document.createElement('li'), info = document.createElement('div'), sub = document.createElement('div'), del = document.createElement('button');
+    info.textContent = fileName(f); sub.className = 'sub'; sub.textContent = fileSub(f); info.append(sub);
+    del.type = 'button'; del.disabled = state === 'saving'; del.textContent = '✕'; del.title = del.ariaLabel = 'Remove ' + fileName(f);
+    del.onclick = () => regionChange(() => removeRegionFile(f.name), 'Removing…');
+    row.append(info, del); return row;
+  }));
+  $('regionFile').disabled = state === 'saving';                 // one change at a time
+  $('gpx').disabled = !files.length;                             // step 3 needs step 1
+  if (!gpxFile) say('sum', files.length ? 'Choose a GPX track, or share one to this page.' : 'Load map data first.');
+}
+async function regionChange(change, text) {
+  regionShow(regionList, 'saving', text);
+  try { regionShow(await change()); return true; }
+  catch (e) { regionShow(regionList, 'error', e.name === 'QuotaExceededError' ? 'Not enough storage on this phone' : e.message); return false; }
+}
+regionFiles().then(files => regionShow(files)).catch(e => regionShow([], 'error', e.message));
 $('regionFile').onchange = async () => {
   const files = [...$('regionFile').files]; $('regionFile').value = '';
-  regionShow('saving', 'Saving…');
-  try { regionShow('ready', ...regionText(await saveRegion(files))); if (gpxFile) requestBuild(); }
-  catch (e) { regionShow('error', e.name === 'QuotaExceededError' ? 'Not enough storage on this phone' : e.message); }
+  if (await regionChange(() => addRegionFiles(files), 'Saving…') && gpxFile) requestBuild();
 };
 // cc27 switches, each saved: way-back and far map (wayback), own lines (F_OWN), test text (F_TEXT), corner chart (type 3).
 for (const [k, key] of [['wayback', 'cc700-wb2'], ['testText', 'cc700-text'], ['elevation', 'cc700-elev']]) {

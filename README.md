@@ -49,7 +49,9 @@ forest tracks with the climb chart.*
 
 Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android. The page has four numbered steps:
 
-1. **Map data:** push **Load** and choose the `.osm.pbf` file. Once; it stays on the phone. A newer file updates it.
+1. **Map data:** push **Load** and choose the `.osm.pbf` file. Once; it stays on the phone. A newer file with the same
+   name replaces it. A route through two cities: load both city files (for example Duesseldorf and Koeln). **✕**
+   removes a file.
 2. **Map:** text size (12, 14 or 16 px), way back (1, 2 or 3 km), names, climb chart. **More layers** has the rest.
    The page keeps these choices.
 3. **Route:** push **Choose GPX**, or share a GPX file to the page. The page makes the route and shows it as the unit
@@ -207,7 +209,7 @@ measured 485 s for the full 4.3 MB partition).
 | Step | Code | What happens |
 |---|---|---|
 | 1 | `js/route.js` | GPX to route file: sections, turns, name images, geohash index |
-| 2 | `js/osm.js`, `js/osm_pbf.js`, `js/region.js` | OpenStreetMap data from the region file on the phone, for each grid cell of about 5.5 km |
+| 2 | `js/osm.js`, `js/osm_pbf.js`, `js/region.js` | OpenStreetMap data from the region files on the phone, for each grid cell of about 5.5 km (each cell from one file) |
 | 3 | `js/mapsec.js`, `js/map_codec.js` | Detailed map in the compact block coding |
 | 4 | `js/map_labels.js` | Names and POI symbols: which, where, in which order |
 | 5 | `js/far_map.js`, `js/wayback.js`, `js/elevation_section.js` | Far map, way-back data and climb chart as extra sections at the end of the file |

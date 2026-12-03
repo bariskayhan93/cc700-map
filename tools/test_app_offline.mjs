@@ -18,7 +18,7 @@ for(const [label,cell] of [['fresh',empty()],['stale',{...empty(),t:0,v:1}]]){
 requests=0;
 await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}},{region:null}),/Map data not loaded: no map data on this phone/);
 assert.equal(requests,0);console.log('PASS missing mandatory cell without a region file rejects, no network');
-await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}},{region:{time:1,covers:()=>false,convert:async()=>{throw Error('not called')}}}),/leaves the loaded area/);
+await assert.rejects(loadOSM(track,null,{get:async()=>undefined,put:async()=>{throw Error('unexpected write')}},{region:{cellTime:()=>null,convert:async()=>{throw Error('not called')}}}),/leaves the loaded area/);
 console.log('PASS missing mandatory cell outside the region file rejects before conversion');
 requests=0;
 await loadOSM(track,null,{get:async k=>k.startsWith('n')?undefined:empty(),put:async()=>{throw Error('unexpected write')}},{region:null});
