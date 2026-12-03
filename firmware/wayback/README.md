@@ -178,9 +178,9 @@ It never writes to the device. `tools/wayback_device_build.py` keeps only the sh
   header bytes.
 - The core decodes a body into one of `WB_SLOTS` work slots and follows references to the 3 x 3 neighbour cells. A
   piece id is the global node index (`first + local`) or the global extra index with bit 23.
-- The version 3 core stays in `tools/wayback_v3` for host comparisons while the page sends version 3.
+- The version 3 core stays in `tools/wayback_v3` for host comparisons. The page sends format 4 only (3 Dec).
 
-The rest of this section is the old version 2 and 3 contract. `tools/wayback_format.mjs` implements version 3 too.
+The rest of this section is the old version 2 and 3 contract. The version 3 encoder and decoder are in `tools/wayback_v3_ref.mjs` (host only).
 
 All values are little-endian. `u24` is three bytes, low byte first. `NONE` is `0xFFFFFF`.
 
