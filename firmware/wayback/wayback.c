@@ -1,7 +1,9 @@
 /* Way-back core: finds the street piece near the rider and follows the stored next values.
  * Integer code only: no float, no heap, no 64-bit division. The only library-free helper that
- * touches memory is the reader callback. File layout: firmware/wayback/README.md. */
+ * touches memory is the reader callback. File layout: firmware/wayback/README.md. 3 Dec: format 4 only (256 m cells,
+ * varint bodies, js/wayback_format.js encodeWaybackV4); the version 3 reader is in tools/wayback_v3 for host tests. */
 #include "wayback.h"
+#include "wb_grey.h"   /* gl_var, gl_unzig: the varint helpers of the far map reader */
 #ifdef CC26_AREA2      /* the device build: the tick-only core, the near-tie rule and the last-piece bonus (25 Nov study) */
 #define WB_TICK_ONLY 1
 #define WB_TIE 1
@@ -12,31 +14,34 @@
 #endif
 
 #define WB_HEADER_BYTES 64u
-#define WB_CELL_BYTES 12u
-#define WB_NODE_BYTES 8u              /* version 2 (cc26, E7) */
-#define WB_EXTRA_BYTES 8u
+#define WB_DIR_BYTES 8u               /* format 4 directory record: key, body offset */
 #define WB_NIL 0xFFFFFFFFu
 #define WB_D2_LIMIT 57600u          /* 15 m = 240 units; 240 * 240 */
 #define WB_MAX_POINTS 4096u
-#ifndef WB_BLOCK
-#define WB_BLOCK 192u             /* block read: 24 nodes or 24 extra pieces */
-#endif
 #define WB_NEAR 1940u             /* 240 units (15 m) + 1,700 units (longest piece on one axis) */
-#define WB_EXTRA_LEN_MASK 0x1FFFu   /* extra piece length in 0.1 m (13 bits, D1b) */
-#define WB_EXTRA_GREY 0x2000u       /* extra piece grey flag (bit 13, D1b) */
-#define WB_NODE_GREY_BIT 63u        /* node bit 63: grey flag of the piece to next (D1b) */
 #define WB_GREY_BITS (1u << 24)     /* candidate bits 24: grey flag */
 #define WB_EXTRA_FLAG 0x800000u     /* candidate id bit 23: extra piece (E10) */
-#define WB_ROW_CELLS 8u             /* cell records read for one row: at most 7 cells and the next record */
+#define WB_SHIFT 12u                /* 256 m cells: 4,096 units */
+#define WB_LOCAL 1023u              /* node handle: (directory index << 10) | local index */
+/* Decoded entry flags (word 3): bits 0-9 local index, 10-13 neighbour cell (3 x 3, 4 = own), 14 grey, 15 next. */
+#define WB_HAS 0x8000u
+#define WB_GREY 0x4000u
+
+/* One decoded cell (format 4). Node entry l < n: x, y (stored units of 1/8 m from the cell corner), distance (2 m
+ * steps), flags. Extra entry n + j: end a (local), length (0.1 m), flags (bit 0 grey, bit 1 toA, bit 2 toB), end b. */
+typedef struct { uint32_t ci, used, n, ne, g0, x0, cx, cy; uint16_t v[WB_ENTRIES][4]; } wb_slot;
+struct wb_work { uint32_t tick; uint8_t raw[WB_BODY_MAX]; wb_slot s[WB_SLOTS]; };
+_Static_assert(sizeof(struct wb_work) == WB_WORK_BYTES, "WB_WORK_BYTES does not match the work layout");
 
 struct wb_engine {
   wb_reader reader;
   void *ctx;
+  struct wb_work *w;
   uint32_t file_bytes;
   int32_t lat0_e7, lon0_e7;
   uint32_t lat_u, lon_u, lat_e, lon_e;
   uint32_t node_count, cell_count, extra_count;
-  uint32_t off_nodes, off_extras;
+  uint32_t off_body, body_bytes, hsum;     /* hsum: byte sum of the header, part of each body check */
   uint8_t mounted, has_line, kind, end_first;
   uint32_t a, b, len, end, end_dm, cur_next, npts;
   int32_t p_lat, p_lon;
@@ -58,14 +63,6 @@ typedef struct { uint32_t X, Y, d2, t; int have; wb_cand cand;
   uint32_t keep;
 #endif
 } wb_pick;
-
-static uint32_t rd_u16(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8);
-}
-
-static uint32_t rd_u24(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
-}
 
 uint32_t wb_u32(const uint8_t *p) {
   return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -109,40 +106,121 @@ void wb_point(const wb_grid *g, uint32_t x, uint32_t y, int32_t point_e7[2]) {
   point_e7[1] = (int32_t)((uint32_t)g->lon0_e7 + wb_scale(x, g->lon_e));
 }
 
-/* One version 2 node (E7, D1b), node index n: X and Y in 1/16 m units (stored halved), the next index
- * (WB_NIL on the route: delta 0), the ride distance in dm (bits 51-62, 2 m steps since version 3) and the grey flag
- * (bit 63). The next index is n plus a signed 13-bit delta; a value that names no node is refused by the
- * caller (load_node). */
+/* One format 4 node: X and Y in 1/16 m units, the next node handle (WB_NIL: a route node), the ride distance in dm
+ * and the grey flag of the piece to next. */
 typedef struct { uint32_t x, y, next, dist, grey; } wb_node;
-static void node_parse(uint32_t n, const uint8_t *r, wb_node *o) {
-  uint32_t lo = wb_u32(r), hi = wb_u32(r + 4), d = (hi >> 6) & 0x1FFFu;
-  o->x = 2u * (lo & 0x7FFFFu);
-  o->y = 2u * ((lo >> 19) | ((hi & 0x3Fu) << 13));
-  o->next = d == 0u ? WB_NIL : (uint32_t)((int32_t)n + (d >= 4096u ? (int32_t)d - 8192 : (int32_t)d));
-  o->dist = ((hi >> 19) & 0xFFFu) * 20u;                  /* version 3: 2 m steps (cc27) */
-  o->grey = hi >> (WB_NODE_GREY_BIT - 32u);
-}
 
-static int load_node(const wb_engine *e, uint32_t n, wb_node *o) {
-  uint8_t r[WB_NODE_BYTES];
-  if (n >= e->node_count) return 0;
-  if (!rd(e, e->off_nodes + n * WB_NODE_BYTES, r, WB_NODE_BYTES)) return 0;
-  node_parse(n, r, o);
-  return 1;
-}
-
-/* Index of the first cell whose key is not less than key. Returns 0 on a read failure. */
-static int find_row(const wb_engine *e, uint32_t key, uint32_t *at) {
+/* Directory index of the cell key, or WB_NIL when no cell has it. 0 on a read failure. */
+static int wb_find(const wb_engine *e, uint32_t key, uint32_t *ci) {
   uint8_t r[4];
   uint32_t lo = 0u, hi = e->cell_count;
+  *ci = WB_NIL;
   while (lo < hi) {
-    uint32_t mid = lo + (hi - lo) / 2u;
-    if (!rd(e, WB_HEADER_BYTES + mid * WB_CELL_BYTES, r, 4u)) return 0;
-    if (wb_u32(r) < key) lo = mid + 1u;
+    uint32_t mid = lo + (hi - lo) / 2u, k;
+    if (!rd(e, WB_HEADER_BYTES + mid * WB_DIR_BYTES, r, 4u)) return 0;
+    k = wb_u32(r);
+    if (k == key) { *ci = mid; break; }
+    if (k < key) lo = mid + 1u;
     else hi = mid;
   }
-  *at = lo;
   return 1;
+}
+
+/* local and neighbour of a body reference (local * 9 + neighbour) as entry flags; 0 when the local index is too large. */
+static uint32_t wb_ref(uint32_t r) {
+  uint32_t l = r / 9u;
+  return l < WB_ENTRIES ? WB_HAS | ((r - 9u * l) << 10) | l : 0u;
+}
+
+/* The decoded cell of directory index ci (ci < cell_count). From the work slots, else read and decoded into the least
+ * recently used slot other than keep. 0 on a read failure or a bad body: the size, the check byte (body, key and header),
+ * a value out of range,
+ * a cut body or bytes after the last entry. */
+static wb_slot *wb_cell(const wb_engine *e, uint32_t ci, const wb_slot *keep) {
+  struct wb_work *w = e->w;
+  wb_slot *s = 0;
+  const uint8_t *p, *q;
+  uint8_t r[16];
+  uint32_t i, key, len, sum, n, ne, x = 0u, y = 0u, d = 0u, v[3];
+  for (i = 0u; i < WB_SLOTS; i++) {
+    wb_slot *t = &w->s[i];
+    if (t->ci == ci) { t->used = ++w->tick; return t; }
+    if (t != keep && (!s || t->used < s->used)) s = t;
+  }
+  s->ci = WB_NIL;
+  if (!rd(e, WB_HEADER_BYTES + ci * WB_DIR_BYTES, r, 16u)) return 0;
+  key = wb_u32(r);
+  len = wb_u32(r + 12) - wb_u32(r + 4);
+  if (wb_u32(r + 12) > e->body_bytes || len - 1u >= WB_BODY_MAX) return 0;     /* also an end before the start */
+  if (!rd(e, e->off_body + wb_u32(r + 4), w->raw, len)) return 0;
+  sum = key + (key >> 16) + e->hsum;
+  for (i = 0u; i < len; i++) sum += w->raw[i];
+  if (sum & 0xFFu) return 0;
+  p = w->raw;
+  q = p + len - 1u;
+  if (!gl_var(&p, q, &n) || !gl_var(&p, q, &s->g0) || n > WB_ENTRIES || s->g0 > e->node_count || n > e->node_count - s->g0) return 0;
+  for (i = 0u; i < n; i++) {
+    uint16_t *o = s->v[i];
+    if (!gl_var(&p, q, &v[0]) || !gl_var(&p, q, &v[1]) || !gl_var(&p, q, &v[2])) return 0;
+    x += (uint32_t)gl_unzig(v[0]);
+    y += (uint32_t)gl_unzig(v[1]);
+    d += (uint32_t)gl_unzig(v[2] >> 3);
+    if (x >= 2048u || y >= 2048u || d > 0xFFFFu || (v[2] & 3u) == 3u) return 0;
+    o[0] = (uint16_t)x; o[1] = (uint16_t)y; o[2] = (uint16_t)d;
+    o[3] = (uint16_t)((v[2] & 4u) << 12);
+    if ((v[2] & 3u) == 1u) o[3] |= (uint16_t)(WB_HAS | (4u << 10) | (i + 1u));   /* the following node (wb_node_of checks it) */
+    if ((v[2] & 3u) == 2u) {
+      if (!gl_var(&p, q, &v[0]) || !(v[0] = wb_ref(v[0]))) return 0;
+      o[3] |= (uint16_t)v[0];
+    }
+  }
+  if (!gl_var(&p, q, &ne) || ne > WB_ENTRIES - n) return 0;
+  s->x0 = 0u;
+  if (ne && (!gl_var(&p, q, &s->x0) || s->x0 > e->extra_count || ne > e->extra_count - s->x0)) return 0;
+  for (i = n; i < n + ne; i++) {
+    uint16_t *o = s->v[i];
+    if (!gl_var(&p, q, &v[0]) || !gl_var(&p, q, &v[1]) || !gl_var(&p, q, &v[2])) return 0;
+    if ((v[0] >> 3) >= n || v[2] > 0xFFFFu || !(v[1] = wb_ref(v[1]))) return 0;
+    o[0] = (uint16_t)(v[0] >> 3); o[1] = (uint16_t)v[2]; o[2] = (uint16_t)(v[0] & 7u); o[3] = (uint16_t)v[1];
+  }
+  if (p != q) return 0;
+  s->n = n;
+  s->ne = ne;
+  s->cx = (key & 0xFFFFu) << WB_SHIFT;
+  s->cy = (key >> 16) << WB_SHIFT;
+  s->ci = ci;
+  s->used = ++w->tick;
+  return s;
+}
+
+/* The handle of the node that entry flags f of cell s name. 0 on a read failure or a missing cell or node. */
+static int wb_target(const wb_engine *e, const wb_slot *s, uint32_t f, uint32_t *h) {
+  uint32_t nb = (f >> 10) & 15u, ci = s->ci;
+  if (nb != 4u) {
+    uint32_t key = (((s->cy >> WB_SHIFT) + nb / 3u - 1u) << 16) | (((s->cx >> WB_SHIFT) + nb % 3u - 1u) & 0xFFFFu);
+    if (!wb_find(e, key, &ci) || ci == WB_NIL) return 0;
+  }
+  *h = (ci << 10) | (f & WB_LOCAL);
+  return 1;
+}
+
+/* Node l of cell s. next: also the handle of its next node (one more lookup in a neighbour cell). */
+static int wb_node_of(const wb_engine *e, const wb_slot *s, uint32_t l, wb_node *o, int next) {
+  const uint16_t *v = s->v[l];
+  if (l >= s->n) return 0;
+  o->x = s->cx + 2u * v[0];
+  o->y = s->cy + 2u * v[1];
+  o->dist = 20u * v[2];
+  o->grey = (v[3] >> 14) & 1u;
+  o->next = WB_NIL;
+  return !next || !(v[3] & WB_HAS) || wb_target(e, s, v[3], &o->next);
+}
+
+/* The node of handle h; keep: a slot that must stay (the cell of a running scan). */
+static int load_node(const wb_engine *e, uint32_t h, wb_node *o, const wb_slot *keep, int next) {
+  const wb_slot *s;
+  if ((h >> 10) >= e->cell_count || !(s = wb_cell(e, h >> 10, keep))) return 0;
+  return wb_node_of(e, s, h & WB_LOCAL, o, next);
 }
 
 /* 1 when a coordinate v lies outside the box [lo, hi] by more than the near limit: no point of a piece that
@@ -175,49 +253,41 @@ size_t wb_size(void) {
   return sizeof(struct wb_engine);
 }
 
-int wb_mount(wb_engine *e, wb_reader r, void *ctx, uint32_t file_bytes, const uint8_t route_id[16]) {
-  uint8_t h[WB_HEADER_BYTES], s[WB_CELL_BYTES];
-  uint32_t i, version, flags, node_count, cell_count, extra_count, chunk_count, off_cells, total;
+int wb_mount(wb_engine *e, wb_reader r, void *ctx, uint32_t file_bytes, const uint8_t route_id[16], void *work) {
+  uint8_t h[WB_HEADER_BYTES];
+  uint32_t i, cell_count;
   e->mounted = 0;
   e->has_line = 0;
   e->reader = r;
   e->ctx = ctx;
   e->file_bytes = file_bytes;
-  if (!r || file_bytes < WB_HEADER_BYTES) return 0;
+  e->w = (struct wb_work *)work;
+  if (!r || !work || file_bytes < WB_HEADER_BYTES) return 0;
   if (!rd(e, 0u, h, WB_HEADER_BYTES)) return 0;
-  if (h[0] != 'C' || h[1] != 'C' || h[2] != 'W' || h[3] != 'B') return 0;
-  version = rd_u16(h + 4);
-  if (version != 3u) return 0;                           /* versions 1 and 2 are refused (cc27) */
-  flags = rd_u16(h + 6);
-  if (flags & 1u) return 0;                              /* version 2 has no exception lists */
+  if (wb_u32(h) != (((uint32_t)'B' << 24) | ((uint32_t)'W' << 16) | ('C' << 8) | 'C') || wb_u32(h + 4) != 4u) return 0;   /* "CCWB", version 4, flags 0 */
+  e->hsum = 0u;
+  for (i = 0; i < WB_HEADER_BYTES; i++) e->hsum += h[i];
   for (i = 0; i < 16u; i++) if (h[8 + i] != route_id[i]) return 0;
-  if (wb_u32(h + 32) == 0u || wb_u32(h + 36) == 0u || wb_u32(h + 40) == 0u || wb_u32(h + 44) == 0u) return 0;
-  node_count = wb_u32(h + 48);
-  cell_count = wb_u32(h + 52);
-  extra_count = wb_u32(h + 56);
-  chunk_count = wb_u32(h + 60);
-  if (chunk_count != 0u) return 0;                       /* version 2 has no exception lists */
-  if (node_count >= 0xFFFFFFu || extra_count >= 0xFFFFFFu || cell_count > node_count) return 0;
-
-  off_cells = WB_HEADER_BYTES;
-  e->off_nodes = off_cells + (cell_count + 1u) * WB_CELL_BYTES;
-  e->off_extras = e->off_nodes + node_count * WB_NODE_BYTES;
-  total = e->off_extras + extra_count * WB_EXTRA_BYTES;
-  if (total != file_bytes) return 0;                     /* cc27: grey is its own section (type 2), no tail; counts < 2^24: no overflow */
-
-  /* The sentinel cell record must follow the last cell: key, node count and extra count. */
-  if (!rd(e, off_cells + cell_count * WB_CELL_BYTES, s, WB_CELL_BYTES)) return 0;
-  if (wb_u32(s) != 0xFFFFFFFFu || wb_u32(s + 4) != node_count || wb_u32(s + 8) != extra_count) return 0;
-
+  for (i = 32u; i < 48u; i += 4u) if (!wb_u32(h + i)) return 0;      /* the four scales */
+  cell_count = wb_u32(h + 48);
+  e->node_count = wb_u32(h + 52);
+  e->extra_count = wb_u32(h + 56);
+  e->body_bytes = wb_u32(h + 60);
+  if (e->node_count >= 0xFFFFFFu || e->extra_count >= 0xFFFFFFu || cell_count > e->node_count || cell_count >= (1u << 22)) return 0;
+  e->off_body = WB_HEADER_BYTES + (cell_count + 1u) * WB_DIR_BYTES;
+  if (e->body_bytes > file_bytes || e->off_body + e->body_bytes != file_bytes) return 0;   /* counts < 2^22: no overflow */
+  /* The sentinel record must follow the last cell: key 0xFFFFFFFF and the body bytes. */
+  if (!rd(e, e->off_body - WB_DIR_BYTES, h + 48, WB_DIR_BYTES)) return 0;   /* over the counts: they are kept */
+  if (wb_u32(h + 48) != 0xFFFFFFFFu || wb_u32(h + 52) != e->body_bytes) return 0;
   e->lat0_e7 = (int32_t)wb_u32(h + 24);
   e->lon0_e7 = (int32_t)wb_u32(h + 28);
   e->lat_u = wb_u32(h + 32);
   e->lon_u = wb_u32(h + 36);
   e->lat_e = wb_u32(h + 40);
   e->lon_e = wb_u32(h + 44);
-  e->node_count = node_count;
   e->cell_count = cell_count;
-  e->extra_count = extra_count;
+  for (i = 0; i < WB_SLOTS; i++) e->w->s[i].ci = WB_NIL;            /* the work holds no cell of this file */
+  e->w->tick = 0u;
   e->mounted = 1;
   return 1;
 }
@@ -228,65 +298,50 @@ void wb_unmount(wb_engine *e) {
   e->has_line = 0;
 }
 
-/* The cell rectangle of one scan. Rows cy0..cy1 in order; in each row the cells cx0..cx1 in order; in each cell the
- * tree pieces (nodes in index order), then the extra pieces. Pieces whose start node is outside the box are not visited. */
+/* The cell rectangle of one scan (256 m cells). Rows cy0..cy1 in order; in each row the cells cx0..cx1 in order; in each
+ * cell the tree pieces (nodes in body order), then the extra pieces. Pieces whose start node is outside the box are not
+ * visited. */
 int wb_scan(wb_engine *e, uint32_t cx0, uint32_t cy0, uint32_t cx1, uint32_t cy1,
             uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, wb_visit visit, void *ctx) {
-  uint8_t cb[WB_ROW_CELLS * WB_CELL_BYTES], buf[WB_BLOCK];
-  uint32_t cy;
-#ifndef WB_TICK_ONLY   /* the device build has one caller, wb_tick: 3 cells across and the box of one point; the row
-                          read stays bounded by the cnt clamp below */
-  if (cx1 < cx0 || cy1 < cy0 || cx1 - cx0 > WB_ROW_CELLS - 2u) return 0;
+  uint32_t cx, cy;
+#ifndef WB_TICK_ONLY   /* the device build has one caller, wb_tick: at most 2 x 2 cells and the box of one point; the
+                          limit of 7 cells across is the version 3 interface */
+  if (cx1 < cx0 || cy1 < cy0 || cx1 - cx0 > 6u) return 0;
   if (x1 < x0 || y1 < y0) return 0;
 #endif
   for (cy = cy0; cy <= cy1; cy++) {
-    uint32_t klo = (cy << 16) | cx0, khi = (cy << 16) | cx1, at, cnt, c;
-    if (!find_row(e, klo, &at)) return 0;
-    cnt = e->cell_count + 1u - at;
-    if (cnt > WB_ROW_CELLS) cnt = WB_ROW_CELLS;
-    if (!rd(e, WB_HEADER_BYTES + at * WB_CELL_BYTES, cb, cnt * WB_CELL_BYTES)) return 0;
-    for (c = 0u; c + 1u < cnt && wb_u32(cb + c * WB_CELL_BYTES) <= khi; c++) {
-      const uint8_t *q = cb + c * WB_CELL_BYTES;
-      uint32_t n0 = wb_u32(q + 4), n1 = wb_u32(q + 16), x0c = wb_u32(q + 8), x1c = wb_u32(q + 20), i, k, m;
-      if (n1 > e->node_count || x1c > e->extra_count) return 0;
-      for (i = n0; i < n1; i += m) {
-        m = n1 - i;
-        if (m > WB_BLOCK / WB_NODE_BYTES) m = WB_BLOCK / WB_NODE_BYTES;
-        if (!rd(e, e->off_nodes + i * WB_NODE_BYTES, buf, m * WB_NODE_BYTES)) return 0;
-        for (k = 0u; k < m; k++) {
-          wb_node u, v;
-          wb_cand cc;
-          node_parse(i + k, buf + k * WB_NODE_BYTES, &u);
-          if (u.next == WB_NIL || wb_out(u.x, x0, x1) || wb_out(u.y, y0, y1)) continue;
-          if (u.next >= i && u.next < i + m) node_parse(u.next, buf + (u.next - i) * WB_NODE_BYTES, &v);
-          else if (!load_node(e, u.next, &v)) return 0;
+    for (cx = cx0; cx <= cx1; cx++) {
+      const wb_slot *s;
+      uint32_t ci, i;
+      if (!wb_find(e, (cy << 16) | cx, &ci)) return 0;
+      if (ci == WB_NIL) continue;
+      if (!(s = wb_cell(e, ci, 0))) return 0;
+      for (i = 0u; i < s->n + s->ne; i++) {
+        const uint16_t *q = s->v[i];
+        wb_node u, v;
+        wb_cand cc;
+        uint32_t ext = i >= s->n;
+        if (ext && !(q[2] & 6u)) continue;                           /* an extra piece with no way to the route */
+        if (!wb_node_of(e, s, ext ? q[0] : i, &u, 0)) return 0;
+        if (wb_out(u.x, x0, x1) || wb_out(u.y, y0, y1)) continue;
+        if (!ext && !(q[3] & WB_HAS)) continue;                       /* a route node */
+        if (!wb_target(e, s, q[3], &cc.b) || !load_node(e, cc.b, &v, s, 0)) return 0;
+        cc.a = (s->ci << 10) | (ext ? q[0] : i);
+        cc.da = u.dist;
+        cc.db = v.dist;
+        cc.vn = 0u;
+        cc.xa = u.x; cc.ya = u.y; cc.xb = v.x; cc.yb = v.y;
+        if (ext) {
+          cc.id = WB_EXTRA_FLAG | (s->x0 + i - s->n);
+          cc.len = q[1];
+          cc.bits = ((q[2] >> 1) & 3u) | ((q[2] & 1u) ? WB_GREY_BITS : 0u);
+        } else {
           if (u.dist < v.dist) continue;
-          cc.id = i + k; cc.a = i + k; cc.b = u.next; cc.da = u.dist; cc.db = v.dist; cc.len = u.dist - v.dist;
-          cc.bits = u.grey ? WB_GREY_BITS : 0u; cc.vn = v.next;
-          cc.xa = u.x; cc.ya = u.y; cc.xb = v.x; cc.yb = v.y;
-          if (!visit(ctx, &cc)) return 1;
+          cc.id = s->g0 + i;
+          cc.len = u.dist - v.dist;
+          cc.bits = u.grey ? WB_GREY_BITS : 0u;
         }
-      }
-      for (i = x0c; i < x1c; i += m) {
-        m = x1c - i;
-        if (m > WB_BLOCK / WB_EXTRA_BYTES) m = WB_BLOCK / WB_EXTRA_BYTES;
-        if (!rd(e, e->off_extras + i * WB_EXTRA_BYTES, buf, m * WB_EXTRA_BYTES)) return 0;
-        for (k = 0u; k < m; k++) {
-          const uint8_t *rec = buf + k * WB_EXTRA_BYTES;
-          uint32_t ea = rd_u24(rec), eb = rd_u24(rec + 3), lf = rd_u16(rec + 6);
-          wb_node a, b;
-          wb_cand cc;
-          if (!(lf & 0xC000u)) continue;
-          if (!load_node(e, ea, &a)) return 0;
-          if (wb_out(a.x, x0, x1) || wb_out(a.y, y0, y1)) continue;
-          if (!load_node(e, eb, &b)) return 0;
-          cc.id = WB_EXTRA_FLAG | (i + k); cc.a = ea; cc.b = eb; cc.da = a.dist; cc.db = b.dist;
-          cc.len = lf & WB_EXTRA_LEN_MASK;
-          cc.bits = ((lf >> 14) & 1u) | (((lf >> 15) & 1u) << 1) | ((lf & WB_EXTRA_GREY) ? WB_GREY_BITS : 0u);
-          cc.vn = 0u;
-          cc.xa = a.x; cc.ya = a.y; cc.xb = b.x; cc.yb = b.y;
-          if (!visit(ctx, &cc)) return 1;
-        }
+        if (!visit(ctx, &cc)) return 1;
       }
     }
   }
@@ -452,12 +507,12 @@ void wb_tick(wb_engine *e, const wb_input *in, wb_output *out) {
 #endif
   wb_grid_get(e, &g);
   if (!wb_units(&g, in->lat_e7, in->lon_e7, &X, &Y)) { out->reason = WB_NO_STREET; return; }
-  cx = X >> 11;
-  cy = Y >> 11;
+  cx = X > WB_NEAR ? (X - WB_NEAR) >> WB_SHIFT : 0u;
+  cy = Y > WB_NEAR ? (Y - WB_NEAR) >> WB_SHIFT : 0u;
   pk.X = X;
   pk.Y = Y;
-  /* The 3 x 3 cells around the rider (clamped at 0), with the box of the rider point itself. */
-  if (!wb_scan(e, cx > 0u ? cx - 1u : 0u, cy > 0u ? cy - 1u : 0u, cx + 1u, cy + 1u, X, Y, X, Y, pick_visit, &pk)) {
+  /* The 1 to 4 cells within the near limit of the rider (format 4: 256 m cells), with the box of the rider point. */
+  if (!wb_scan(e, cx, cy, (X + WB_NEAR) >> WB_SHIFT, (Y + WB_NEAR) >> WB_SHIFT, X, Y, X, Y, pick_visit, &pk)) {
     out->reason = WB_READ;
     return;
   }
@@ -494,7 +549,7 @@ int wb_read_point(wb_engine *e, uint32_t index, int32_t point_e7[2]) {
     if (e->npts != index - 1u || e->cur_next == WB_NIL) return 0;
     n = e->cur_next;
   }
-  if (!load_node(e, n, &o)) { e->has_line = 0; return 0; }
+  if (!load_node(e, n, &o, 0, 1)) { e->has_line = 0; return 0; }
   e->cur_next = o.next;
   wb_grid_get(e, &grid);
   wb_point(&grid, o.x, o.y, point_e7);

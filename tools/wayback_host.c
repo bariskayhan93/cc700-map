@@ -2,8 +2,19 @@
  *   wayback_host FILE ROUTE_ID_HEX32 < lines      (one JSON object per input line)
  *   wayback_host --selftest FILE ROUTE_ID_HEX32   (one JSON object: wb_out and scan checks)
  * Each input line: lat_e7 lon_e7 exit_cm flags max_points fail_read_after
- * Used by tools/wayback_core_host.mjs. */
+ * Used by tools/wayback_core_host.mjs. 3 Dec: -DWB_V3REF with -I tools/wayback_v3 builds the frozen version 3 core;
+ * otherwise the format 4 core (firmware/wayback). WB_HOST_CACHE=cold|warm in the environment: the reads go through the
+ * page cache of the unit (wb_cache.c, WC_PAGES) and each line mounts a fresh engine, as the unit does each frame;
+ * "reads" is then the file reads (cache misses) and "calls" the reader calls. cold: an empty cache for each line. */
+#define _POSIX_C_SOURCE 199309L   /* clock_gettime (--bench) */
 #include "wayback.c"
+#ifdef WB_V3REF
+#define WB_HOST_SHIFT 11u
+#else
+#include "wb_grey.c"
+#define WB_HOST_SHIFT 12u
+#endif
+#include "wb_cache.c"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,9 +30,21 @@ typedef struct {
   long grey_reads, grey_fail;
 } host_ctx;
 
+static long host_file_reads;
+static int host_raw(void *vctx, uint32_t offset, void *dst, uint32_t bytes) {
+  FILE *f = (FILE *)vctx;
+  host_file_reads++;
+  if (fseek(f, (long)offset, SEEK_SET) != 0) return 0;
+  return fread(dst, 1, bytes, f) == bytes ? 1 : 0;
+}
+static wc_cache *host_cache;
+
+static uint32_t host_off_body;          /* format 4: a 16 B read in the directory is one body decode (wb_cell) */
+static long host_decodes;
 static int host_reader(void *vctx, uint32_t offset, void *dst, uint32_t bytes) {
   host_ctx *c = (host_ctx *)vctx;
   c->reads++;
+  if (bytes == 16u && offset >= 64u && offset < host_off_body) host_decodes++;
   if (c->grey_mode) {
     if (c->grey_fail >= 0 && c->grey_reads >= c->grey_fail) return 0;
     c->grey_reads++;
@@ -30,6 +53,7 @@ static int host_reader(void *vctx, uint32_t offset, void *dst, uint32_t bytes) {
     if (c->fail_after >= 0 && c->point_reads >= c->fail_after) return 0;
     c->point_reads++;
   }
+  if (host_cache) return wc_read(host_cache, host_raw, c->f, offset, dst, bytes);
   if (fseek(c->f, (long)offset, SEEK_SET) != 0) return 0;
   return fread(dst, 1, bytes, c->f) == bytes ? 1 : 0;
 }
@@ -73,7 +97,7 @@ typedef struct { long visited, errors; int have; uint32_t row, col, kind, index;
 
 static int order_visit(void *vp, const wb_cand *c) {
   order_ctx *o = (order_ctx *)vp;
-  uint32_t row = c->ya >> 11, col = c->xa >> 11, kind = (c->id & WB_EXTRA_FLAG) ? 1u : 0u, index = c->id & 0x7FFFFFu;
+  uint32_t row = c->ya >> WB_HOST_SHIFT, col = c->xa >> WB_HOST_SHIFT, kind = (c->id & WB_EXTRA_FLAG) ? 1u : 0u, index = c->id & 0x7FFFFFu;
   o->visited++;
   if (o->have) {
     int less = row < o->row || (row == o->row && (col < o->col || (col == o->col && (kind < o->kind ||
@@ -111,8 +135,13 @@ static void cover_check(wb_engine *e, long *cases, long *errors) {
       wb_node o;
       int32_t dx, dy;
       t = t * 1664525u + 1013904223u;
+#ifdef WB_V3REF
       ni = e->node_count ? (t >> 8) % e->node_count : 0u;
       if (!load_node(e, ni, &o)) { (*errors)++; continue; }
+#else
+      ni = e->cell_count ? ((t >> 8) % e->cell_count) << 10 : 0u;   /* the first node of a random cell */
+      if (!load_node(e, ni, &o, 0, 0)) { (*errors)++; continue; }
+#endif
       t = t * 1664525u + 1013904223u;
       dx = (int32_t)((t >> 8) % 401u) - 200;
       t = t * 1664525u + 1013904223u;
@@ -131,8 +160,8 @@ static void cover_check(wb_engine *e, long *cases, long *errors) {
     wb_tick(e, &in, &out);
     if (out.state != WB_LINE) continue;
     if (!wb_units(&g, in.lat_e7, in.lon_e7, &X, &Y)) { (*errors)++; continue; }
-    cx = X >> 11;
-    cy = Y >> 11;
+    cx = X >> WB_HOST_SHIFT;
+    cy = Y >> WB_HOST_SHIFT;
     cover_ids.n = 0;
     if (!wb_scan(e, cx >= 2u ? cx - 2u : 0u, cy >= 2u ? cy - 2u : 0u, cx + 2u, cy + 3u, X, Y, X, Y, ids_visit, &cover_ids)) {
       (*errors)++;
@@ -173,6 +202,60 @@ static void run_selftest(wb_engine *e) {
          cases, mismatch, o.errors, o.visited, cover_cases, cover_errors, ncells);
 }
 
+/* WB_HOST_CANDS=1: each line also gets the hash and count of the candidate set of the wb_tick scan window (positions,
+ * distances, length, flags; not the ids), sorted: the same set in both cores means that only the visit order differs. */
+typedef struct { uint32_t n; uint32_t v[4096][8]; } cand_set_t;
+static cand_set_t *host_cs;
+static int cs_visit(void *vp, const wb_cand *c) {
+  cand_set_t *s = (cand_set_t *)vp;
+  if (s->n < 4096u) { uint32_t *q = s->v[s->n++]; q[0] = c->xa; q[1] = c->ya; q[2] = c->xb; q[3] = c->yb; q[4] = c->da; q[5] = c->db; q[6] = c->len; q[7] = c->bits; }
+  return 1;
+}
+static int cs_cmp(const void *a, const void *b) { return memcmp(a, b, 32); }
+static void cand_hash(wb_engine *e, int32_t lat, int32_t lon) {
+  wb_grid g; uint32_t X, Y, i, h = 2166136261u; int ok;
+  wb_grid_get(e, &g);
+  host_cs->n = 0;
+  if (!wb_units(&g, lat, lon, &X, &Y)) { printf(",\"cands\":-1"); return; }
+#ifdef WB_V3REF
+  ok = wb_scan(e, (X >> 11) ? (X >> 11) - 1u : 0u, (Y >> 11) ? (Y >> 11) - 1u : 0u, (X >> 11) + 1u, (Y >> 11) + 1u, X, Y, X, Y, cs_visit, host_cs);
+#else
+  ok = wb_scan(e, X > WB_NEAR ? (X - WB_NEAR) >> 12 : 0u, Y > WB_NEAR ? (Y - WB_NEAR) >> 12 : 0u, (X + WB_NEAR) >> 12, (Y + WB_NEAR) >> 12, X, Y, X, Y, cs_visit, host_cs);
+#endif
+  qsort(host_cs->v, host_cs->n, 32, cs_cmp);
+  for (i = 0; i < host_cs->n * 8u; i++) h = (h ^ host_cs->v[i / 8u][i % 8u]) * 16777619u;
+  printf(",\"cands\":%ld,\"candHash\":%" PRIu32, ok ? (long)host_cs->n : -2L, h);
+}
+/* --bench (format 4): every cell body decoded 20 times from memory; ns per body and the largest body. */
+#ifdef WB_V3REF
+static int run_bench(wb_engine *e) { (void)e; return 2; }
+#else
+#include <time.h>
+static int run_bench(wb_engine *e) {
+  struct timespec t0, t1;
+  uint32_t ci, k, maxn = 0u, bad = 0u;
+  double ns;
+  for (k = 0u; k < 21u; k++) {
+    if (k == 1u) clock_gettime(CLOCK_MONOTONIC, &t0);       /* round 0 warms the page cache of the system */
+    for (ci = 0u; ci < e->cell_count; ci++) {
+      const wb_slot *s;
+      e->w->s[0].ci = WB_NIL; e->w->s[0].used = 0u;
+      s = wb_cell(e, ci, 0);
+      if (!s) bad++;
+      else if (s->n + s->ne > maxn) maxn = s->n + s->ne;
+    }
+  }
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  ns = ((double)(t1.tv_sec - t0.tv_sec) * 1e9 + (double)(t1.tv_nsec - t0.tv_nsec)) / (20.0 * e->cell_count);
+  printf("{\"cells\":%" PRIu32 ",\"nsPerBody\":%.0f,\"maxEntries\":%" PRIu32 ",\"bad\":%" PRIu32 "}\n", e->cell_count, ns, maxn, bad);
+  return 0;
+}
+#endif
+#ifdef WB_V3REF
+#define MOUNT() wb_mount(eng, host_reader, &c, (uint32_t)size, route)
+#else
+#define MOUNT() wb_mount(eng, host_reader, &c, (uint32_t)size, route, work)
+#endif
 int main(int argc, char **argv) {
   FILE *f;
   uint8_t route[16];
@@ -181,11 +264,14 @@ int main(int argc, char **argv) {
   long size, lat, lon, exit_cm, flags, max_points, fail_after, keep;
   char line[256];
   const char *file, *hex;
-  int mounted, selftest;
+  int mounted, selftest, bench, cache_mode = 0;
+  void *work = 0;
   wb_input in;
   wb_output out;
 
   selftest = argc == 4 && strcmp(argv[1], "--selftest") == 0;
+  bench = argc == 4 && strcmp(argv[1], "--bench") == 0;
+  if (bench) selftest = 1;
   if (!selftest && argc != 3) return 2;
   file = selftest ? argv[2] : argv[1];
   hex = selftest ? argv[3] : argv[2];
@@ -205,11 +291,31 @@ int main(int argc, char **argv) {
   c.grey_mode = 0;
   c.grey_reads = 0;
   c.grey_fail = -1;
-  mounted = wb_mount(eng, host_reader, &c, (uint32_t)size, route);
+  {
+    const char *m = getenv("WB_HOST_CACHE");
+    if (m && (!strcmp(m, "cold") || !strcmp(m, "warm"))) {
+      host_cache = calloc(1, sizeof *host_cache);
+      if (!host_cache) return 2;
+      cache_mode = !strcmp(m, "cold") ? 1 : 2;
+      wc_reset(host_cache, 1u, (uint32_t)size);
+    }
+  }
+  if (getenv("WB_HOST_CANDS") && !(host_cs = malloc(sizeof *host_cs))) return 2;
+#ifndef WB_V3REF
+  work = malloc(WB_WORK_BYTES);
+  if (!work) return 2;
+#endif
+  mounted = MOUNT();
+#ifndef WB_V3REF
+  host_off_body = eng->off_body;
+#endif
+  if (bench && mounted) return run_bench(eng);
   if (selftest) {
     if (mounted) run_selftest(eng);
     else printf("{\"mounted\":0}\n");
     free(eng);
+    free(work);
+    free(host_cache);
     fclose(f);
     return 0;
   }
@@ -225,6 +331,13 @@ int main(int argc, char **argv) {
     c.reads = 0;
     c.in_points = 0;
     c.point_reads = 0;
+    c.fail_after = -1;
+    host_file_reads = 0;
+    host_decodes = 0;
+    if (cache_mode) {                    /* the unit: a fresh engine each frame, the page cache stays (warm) or not (cold) */
+      if (cache_mode == 1) { host_cache->key = 0; wc_reset(host_cache, 1u, (uint32_t)size); }
+      mounted = MOUNT();
+    }
     c.fail_after = fail_after;
     in.lat_e7 = (int32_t)lat;
     in.lon_e7 = (int32_t)lon;
@@ -237,11 +350,16 @@ int main(int argc, char **argv) {
            out.state, out.reason, out.distance_dm, out.forward, out.changed, out.piece);
     if (out.state == WB_LINE) print_points(eng, &c, max_points);
     printf("]");
+    if (host_cs) cand_hash(eng, in.lat_e7, in.lon_e7);
     reads_tick = c.reads;
-    printf(",\"reads\":%ld}\n", reads_tick);
+    if (cache_mode) printf(",\"reads\":%ld,\"calls\":%ld,\"decodes\":%ld}\n", host_file_reads, reads_tick, host_decodes);
+    else printf(",\"reads\":%ld,\"decodes\":%ld}\n", reads_tick, host_decodes);
   }
   wb_unmount(eng);
   free(eng);
+  free(work);
+  free(host_cache);
+  free(host_cs);
   fclose(f);
   return 0;
 }

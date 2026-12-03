@@ -9,7 +9,10 @@ import {fileURLToPath} from 'node:url';
 import {hav} from '../js/geo.js';
 import {gridFixture, makeGraph, p as pt} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
-import {encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
+import {encodeWaybackV4, decodeWaybackV4} from './wayback_format.mjs';
+// 3 Dec: the unit reads format 4 only. The files keep every node (tolM 0) in the version 3 frame, so the lines are the
+// lines of the version 3 files of these tests before.
+const encodeWaybackV3 = (m, i, f) => encodeWaybackV4(m, i, f, {frame: 'origin', tolM: 0}), decodeWayback = decodeWaybackV4;
 import {elevationFromPoints} from '../js/elevation_section.js';
 import {SECTION, embedSections, readSections} from './wayback_embed.mjs';
 // cc27: test adapters over the section table (one way-back section)
@@ -124,7 +127,7 @@ test('off the route near a street: the line is drawn two times, with the distanc
   near(r.lines[0].first, 0, 120); near(r.lines[0].last, 0, 0);
   assert.match(r.text, /^1[12]\dm w\d+ r\d+ u\d+ z16$/);   // 120 m to the route, then ms, then reads
   assert.match(run({U: 4321, T: 9000}).text, / u4321 z16$/);   // T1: the stock remaining distance and map level, read only
-  assert.deepEqual([r.takes, r.gives, r.dashAfter, r.badDash, r.labelCol, r.anchors, r.mallocs], [2, 2, 0, 0, 0x1234, 0, 0]);   // no grey section: no anchor, no heap
+  assert.deepEqual([r.takes, r.gives, r.dashAfter, r.badDash, r.labelCol, r.anchors, r.mallocs, r.frees], [2, 2, 0, 0, 0x1234, 0, 1, 1]);   // no grey section: no anchor; one heap block, the format 4 work (3 Dec)
 });
 test('the route call of state 3 (part 1) is handled as part 0', () => {
   assert.equal(run({part: 1}).lines.length, 2);
@@ -149,11 +152,17 @@ test('a cc26 file (CCWT trailer) gives wb7 and the file is closed', () => {
   const r = run({file: f});
   assert.deepEqual([r.lines.length, r.opens, r.closes], [0, 1, 1]); assert.match(r.text, /^wb7 /);
 });
-test('the unit refuses a version 2 file with code 7 (cc27: version 3 only)', () => {
-  const v2 = wayback.slice(); v2[4] = 2;
+test('the unit refuses a version 2 or 3 file with code 7 (3 Dec: format 4 only)', () => {
+  for (const ver of [2, 3]) {
+  const v2 = wayback.slice(); v2[4] = ver;
   const f = path.join(work, 'route-v2.bin'); fs.writeFileSync(f, embedWayback(routeBytes, v2));
   const r = run({file: f});
   assert.equal(r.lines.length, 0); assert.match(r.text, /^wb7 /);
+  }
+});
+test('format 4 work: a failed heap allocation shows code 11 and no line (3 Dec)', () => {
+  const r = run({mallocOk: 0});
+  assert.equal(r.lines.length, 0); assert.match(r.text, /^wb11/); assert.equal(r.frees, 0);
 });
 test('low stack shows code 8 and makes no lock or file call', () => {
   const r = run({stack: 3967});                                  // WBD_STACK is 3,968 B on cc26
@@ -190,7 +199,7 @@ test('a line of more than 32 points draws its first 32 points from the rider and
   assert.match(r.text, /^(89|90)\dm\+ w\d+ r\d+ u\d+ z16$/);
 });
 test('a line of exactly 32 points has no +', () => {
-  const r = run({file: longFile, x: 5, y: 310});
+  const r = run({file: longFile, x: 5, y: 309});   // 3 Dec: not at a node (two pieces tie there; the visit order picks one)
   assert.deepEqual(r.lines.map(l => l.n), [32, 32]);
   assert.match(r.text, /^3\d\dm w\d+ r\d+ u\d+ z16$/);
 });

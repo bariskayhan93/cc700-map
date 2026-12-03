@@ -68,13 +68,16 @@ LIMITS = {
                      ('js/screen_proof.js', r'MAX_CELLS = (\d+);', int)],
     'elevation columns': [('firmware/elev/elev.h', r'#define EL_COLS (\d+)u', int), ('js/elevation_section.js', r'COLS: (\d+),', int)],
     'elevation block B': [('firmware/elev/elev.h', r'#define EL_BLOCK (\d+)u', int), ('js/elevation_section.js', r'BLOCK: (\d+),', int)],
-    'node distance max m': [('firmware/wayback/wayback.c', r'\(hi >> 19\) & (0x[0-9A-F]+)u', lambda s: 2 * int(s, 0)),   # 2 m steps
-                            ('js/wayback_format.js', r'MAX_DIST_M_V3 = (\d+);', int)],
-    'extra length max dm': [('firmware/wayback/wayback.c', r'WB_EXTRA_LEN_MASK (0x[0-9A-F]+)u', HEX_OR_DEC),
-                            ('js/wayback_format.js', r'MAX_LEN_DM_V2 = (0x[0-9A-F]+);', HEX_OR_DEC)],
+    'node distance max m': [('firmware/wayback/wayback.c', r'd > (0x[0-9A-F]+)u', lambda s: 2 * int(s, 0)),   # format 4: 2 m steps
+                            ('js/wayback_format.js', r'STEPS_MAX: (0x[0-9A-F]+)', lambda s: 2 * int(s, 0))],
+    'extra length max dm': [('firmware/wayback/wayback.c', r'v\[2\] > (0x[0-9A-F]+)u', HEX_OR_DEC),
+                            ('js/wayback_format.js', r'LEN_MAX: (0x[0-9A-F]+)', HEX_OR_DEC)],
     'piece units max': [('firmware/wayback/wayback.c', r'dx > (\d+) \|\|', int),
                         ('firmware/wayback/wayback.c', r'#define WB_NEAR (\d+)u', lambda s: int(s) - 240),
-                        ('js/wayback_format.js', r'MAX_PIECE_UNITS = (\d+);', int)],
+                        ('js/wayback_format.js', r'PIECE: (\d+),', int)],
+    'way-back body max B': [('firmware/wayback/wayback.h', r'#define WB_BODY_MAX (\d+)u', int), ('js/wayback_format.js', r'BODY_MAX: (\d+),', int)],
+    'way-back cell entries': [('firmware/wayback/wayback.h', r'#define WB_ENTRIES (\d+)u', int), ('js/wayback_format.js', r'ENTRIES: (\d+),', int)],
+    'way-back cell units': [('firmware/wayback/wayback.c', r'#define WB_SHIFT (\d+)u', lambda s: 1 << int(s)), ('js/wayback_format.js', r'SHIFT: (\d+),', lambda s: 1 << int(s))],
     'block entry points max': [('firmware/mapdec/mapdec.c', r'#define MD_CNT_MAX (\d+)u', int),
                                ('js/map_codec.js', r'const CNT_MAX = (\d+);', int)],
     'area start': [('tools/area2_image.py', r'AREA_LIMIT = AREA_END - (0x[0-9A-Fa-f]+)', HEX_OR_DEC),
@@ -83,7 +86,7 @@ LIMITS = {
                  ('tools/cc26_build.py', r'<= word < (0x[0-9a-f]+)', HEX_OR_DEC)],
 }
 # Writers of each layer format: (layer, format, regex of a call outside the tests).
-WRITERS = [('way-back', 'version 3', r'\bencodeWaybackV3\('),
+WRITERS = [('way-back', 'version 3', r'\bencodeWaybackV3\('), ('way-back', 'format 4', r'\bencodeWaybackV4\('),
            ('map block', 'protobuf', r'fb\(2, \[\.\.\.fu\(1, n\)'), ('map block', 'scheme D', r'\bencodeBlockD\(')]
 
 

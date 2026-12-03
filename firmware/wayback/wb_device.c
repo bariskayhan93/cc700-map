@@ -137,7 +137,7 @@ static int wbd_read(void *vctx, uint32_t off, void *dst, uint32_t n) { wbd_ctx *
 #define wbd_file wbd_at
 
 /* Mounts the data at the file end, runs one tick and reads the line. Returns 0 with n points, or a code. */
-static uint32_t wbd_core(wbd_ctx *, uint32_t, uint8_t *, const float *, float *, uint32_t *, uint32_t *);   /* *n bit 31: the line is cut */
+static uint32_t wbd_core(wbd_ctx *, uint32_t, uint8_t *, const float *, float *, uint32_t *, uint32_t *, void *);   /* *n bit 31: the line is cut */
 /* Trailer v2 (cc27), the last 64 bytes: "CCWS", count 1..4, 4 x {type, offset, size}, file length, 0. One read. The
  * file length must be the file size; each section must lie before the trailer; a type occurs once; types above 4 are
  * ignored. Overlap is not checked (24 Nov, code room): each read stays inside its own section, and the app writes none. */
@@ -169,19 +169,21 @@ static int wbd_secs_read(wbd_ctx *c, wbd_secs *s) {
 }
 /* Mount the way-back section. */
 static __attribute__((noinline)) uint32_t wbd_run(wbd_ctx *c, const float *pos, float *line, uint32_t *n, uint32_t *dm) {
-  uint8_t t[16]; wbd_secs sec; uint32_t code;
+  uint8_t t[16]; wbd_secs sec; uint32_t code; void *w;
   if (wb_size() > 128u + 8u * (sizeof(void *) - 4)) return WBD_NODATA;
   if (!wbd_secs_read(c, &sec) || !sec.size[1]) return WBD_NODATA;
   c->base = sec.at[1];
-  code = wbd_core(c, sec.size[1], t, pos, line, n, dm);
+  if (!(w = fw_malloc(WB_WORK_BYTES, CAPS_PSRAM))) return WBD_HEAP;   /* format 4: decoded cells, for this frame only */
+  code = wbd_core(c, sec.size[1], t, pos, line, n, dm, w);
+  fw_free(w);
   return code;
 }
-static uint32_t wbd_core(wbd_ctx *cp, uint32_t i, uint8_t *t, const float *pos, float *line, uint32_t *n, uint32_t *dm) {
+static uint32_t wbd_core(wbd_ctx *cp, uint32_t i, uint8_t *t, const float *pos, float *line, uint32_t *n, uint32_t *dm, void *w) {
   uint32_t store[32 + 2 * (sizeof(void *) - 4)]; wb_engine *e = (wb_engine *)store;   /* 128 B on the device */
   wb_input in; wb_output out; int32_t p[2]; uint32_t k;
   if (!wbd_read(cp, 8u, t, 16u)) return WB_READ;              /* identity: the data is inside its route file */
   for (k = 0; k < sizeof store / 4u; k++) store[k] = 0;
-  if (!wb_mount(e, wbd_read, cp, i, t)) return cp->late ? WB_READ : WBD_NODATA;
+  if (!wb_mount(e, wbd_read, cp, i, t, w)) return cp->late ? WB_READ : WBD_NODATA;
   in.lat_e7 = (int32_t)(pos[0] * 1e7f); in.lon_e7 = (int32_t)(pos[1] * 1e7f);
   in.exit_progress_cm = 0; in.flags = WB_GPS_VALID | WB_OFF_ROUTE;   /* no trusted exit on the device: tree A values */
   in.keep = 0;

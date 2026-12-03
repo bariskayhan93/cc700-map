@@ -21,7 +21,7 @@ Forward mode is removed from the core (cc26, R-D2). The installed test image (cc
 ```
 
 1. The host (`tools/wayback_build.mjs`) calculates the shortest permitted street way to the route for each street point within the reach. Each stored point keeps only its next point and its distance.
-2. The device finds the stored street piece nearest to the rider. The piece must be within 15 m. The search reads the 3 x 3 cells of 128 m around the rider.
+2. The device finds the stored street piece nearest to the rider. The piece must be within 15 m. The search reads the 1 to 4 cells of 256 m within 121 m of the rider (format 4; version 3: the 3 x 3 cells of 128 m).
 3. The line starts at the nearest point on that piece. Then it goes from point to next point until the route. The test image draws the first 32 points and makes the line again on each map frame.
 
 - The heading and the speed of the rider have no effect. The line goes by street to the nearest route point, which can be behind the rider. There is no forward mode in version 2 (`forward` is always 0).
@@ -46,7 +46,14 @@ The line has up to 4,096 points. Point 0 is the nearest point on the piece. Poin
 
 ## Admission
 
-`wb_mount` accepts a file only when all of these hold:
+`wb_mount` accepts a file only when all of these hold (3 Dec: format 4; the list below it is the old version 2 list):
+
+- Format 4: the magic is `CCWB`, the version is 4 and the flags are 0. Versions 1 to 3 are refused. The route identity
+  matches, the scales are not 0, the header, the directory and the body bytes add up to the file size, the node and
+  extra counts are below 2^24, the cell count is below 2^22, and the sentinel record is `0xFFFFFFFF` with the body bytes.
+  The caller gives the work memory (`WB_WORK_BYTES`). A cell body is checked when it is read (`WB_READ` on a failure).
+
+Version 2 (retired):
 
 - The magic is `CCWB` and the version is 2. Version 1 files are refused (`WB_NO_FILE`).
 - The route identity (16 bytes) equals the route identity of the caller.
@@ -157,7 +164,23 @@ It never writes to the device. `tools/wayback_device_build.py` keeps only the sh
 
 ## File format
 
-This section is the format contract. `tools/wayback_format.mjs` implements it.
+**Format 4 (3 Dec, the unit reads only this).** The contract is the comment above `encodeWaybackV4` in
+`js/wayback_format.js` (`decodeWaybackV4` reads it; `docs/current/way-back-format4-design-2026-12-03.md`). Summary:
+
+- Header 64 B: `CCWB`, version 4, flags 0, route identity, the frame as below but `lon_u_q16` from the middle latitude of
+  the nodes, cell count, node count, extra count, body bytes.
+- Directory: one record of 8 B for each occupied 256 m cell (`key = ((Y >> 12) << 16) | (X >> 12)`, body offset), sorted,
+  then the sentinel `0xFFFFFFFF`, body bytes.
+- Cell body (at most 2,048 B, at most 512 nodes and extra pieces): LEB128 varints. Node count, first global node index,
+  then each node in chain order: zigzag dx and dy in 1/8 m, a head (next kind, grey flag, zigzag ride distance delta in
+  2 m steps), a reference `local * 9 + neighbour` when the next node is not the following node. Then the extra pieces
+  (end a, flags, reference of end b, length in 0.1 m). The last byte is a check byte over the body, the cell key and the
+  header bytes.
+- The core decodes a body into one of `WB_SLOTS` work slots and follows references to the 3 x 3 neighbour cells. A
+  piece id is the global node index (`first + local`) or the global extra index with bit 23.
+- The version 3 core stays in `tools/wayback_v3` for host comparisons while the page sends version 3.
+
+The rest of this section is the old version 2 and 3 contract. `tools/wayback_format.mjs` implements version 3 too.
 
 All values are little-endian. `u24` is three bytes, low byte first. `NONE` is `0xFFFFFF`.
 

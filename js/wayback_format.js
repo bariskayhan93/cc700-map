@@ -195,13 +195,14 @@ export function decodeWayback(bytes) {
 // Header 64 B: "CCWB", u16 version 4, u16 flags 0, route id (16 B), lat0E7, lon0E7, latU, lonU (middle latitude), latE,
 // lonE, cell count, node count, extra count, body bytes. Directory: one 8 B record per occupied cell (key (row << 16) |
 // column of 4,096-unit cells, body offset from the first body), then the sentinel (0xFFFFFFFF, body bytes). Body (LEB128
-// varints, zigzag for signed values): node count, first global node index; per node in chain order: dx, dy (stored units
-// of 1/8 m from the previous node, the first from the cell corner), head (bits 0-1: 0 = route node, 1 = next is the
-// following node, 2 = a reference follows; bit 2: grey flag of the piece to next; bits 3 and up: the ride distance in
-// 2 m steps as a zigzag delta from the previous node of the body, the first node from 0), then the reference (local
-// index * 9 + neighbour cell (dy + 1) * 3 + dx + 1); extra count; when it is not 0: first global
-// extra index, then per extra: (local index of end a) * 8 + flags (bit 0 grey, bit 1 toA, bit 2 toB), the reference
-// of end b, the length in 0.1 m; last a check byte: the byte sum of the body plus key + (key >> 16) is 0 mod 256.
+// varints, zigzag for signed values): node count, first global node index; per node in chain order (a node is followed
+// by its next node where possible): dx, dy (stored units of 1/8 m from the previous node, the first from the cell corner), head
+// (bits 0-1: 0 = route node, 1 = next is the following node of the body, 2 = a reference follows; bit 2: grey flag of the
+// piece to next; bits 3 and up: the ride distance in 2 m steps as a zigzag delta from the previous node of the body, the
+// first node from 0), then the reference (local index * 9 + neighbour cell (dy + 1) * 3 + dx + 1); extra count; when it
+// is not 0: first global extra index, then per extra: (local index of end a) * 8 + flags (bit 0 grey, bit 1 toA, bit 2
+// toB), the reference of end b, the length in 0.1 m; last a check byte: the byte sum of the body plus key + (key >> 16)
+// plus the byte sum of the 64 header bytes is 0 mod 256 (a changed byte of the header or of one body fails the read).
 // The 2 m thinning (js/wayback_thin.js) runs before the layout. A value that does not fit gives an error with the field
 // name ("does not fit version 4: <field>"); the page then steps down the reach.
 export const V4 = {SHIFT: 12, BODY_MAX: 2048, ENTRIES: 512, REF: 9, PIECE: 1700, STEPS_MAX: 0xFFFF, LEN_MAX: 0xFFFF};
@@ -245,7 +246,8 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
   for (let i = 0; i < N0; i++) if (keep[i]) kept.push(i);
   const kNext = i => { let j = nx[i]; while (j >= 0 && !keep[j]) j = nx[j]; return j; };
   const keyOf = i => ((Y[i] >> 11) << 16) | (X[i] >> 11);
-  // cells in key order; in a cell the nodes in chain order (a node is followed by its next where possible)
+  // cells in key order; in a cell the nodes in chain order: a node is followed by its next node where possible. 3 Dec: the
+  // other order (a node after its next) gives the version 3 visit order at shared nodes more often, but 4 % more bytes.
   const byKey = new Map();
   for (const i of kept) { const k = keyOf(i); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }
   const keys = [...byKey.keys()].sort((a, b) => a - b);
@@ -287,9 +289,7 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
     if (c.extras.length) putVar(out, xg);
     for (const e of c.extras) { putVar(out, localOf[e.a] * 8 + e.flags); putVar(out, ref(c.key, e.b)); putVar(out, e.lenDm); }
     xg += c.extras.length;
-    let sum = c.key + (c.key >>> 16);
-    for (const b of out) sum += b;
-    out.push((256 - (sum & 255)) & 255);
+    out.push(0);                                         // the check byte, set below (it needs the header sum)
     if (out.length > V4.BODY_MAX) fit4('cell body');
     return out;
   });
@@ -302,6 +302,16 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
   let off = 0, at = HEADER + 8 * (C + 1);
   cells.forEach((c, i) => { dv.setUint32(HEADER + 8 * i, c.key, true); dv.setUint32(HEADER + 8 * i + 4, off, true); bytes.set(bodies[i], at + off); off += bodies[i].length; });
   dv.setUint32(HEADER + 8 * C, SENTINEL_KEY, true); dv.setUint32(HEADER + 8 * C + 4, bodyBytes, true);
+  let hsum = 0;
+  for (let i = 0; i < HEADER; i++) hsum += bytes[i];
+  off = 0;
+  cells.forEach((c, i) => {
+    const n = bodies[i].length;
+    let sum = c.key + (c.key >>> 16) + hsum;
+    for (let j = 0; j < n - 1; j++) sum += bodies[i][j];
+    bytes[at + off + n - 1] = (256 - (sum & 255)) & 255;
+    off += n;
+  });
   return bytes;
 }
 
@@ -320,12 +330,14 @@ export function decodeWaybackV4(bytes) {
   if (b.length !== base + header.bodyBytes) throw new Error('file size does not match the sections');
   if (u32(HEADER + 8 * C) !== SENTINEL_KEY || u32(HEADER + 8 * C + 4) !== header.bodyBytes) throw new Error('bad sentinel');
   const cells = [], keyAt = new Map(), nodes = new Array(header.nodeCount), extras = new Array(header.extraCount);
+  let hsum = 0;
+  for (let i = 0; i < HEADER; i++) hsum += b[i];
   for (let i = 0; i < C; i++) { const key = u32(HEADER + 8 * i); if (i && key <= cells[i - 1].key) throw new Error('keys not sorted'); keyAt.set(key, i); cells.push({key, off: u32(HEADER + 8 * i + 4), end: u32(HEADER + 8 * i + 12)}); }
   const raw = [];
   for (const c of cells) {
     if (c.end < c.off || c.end > header.bodyBytes || c.end - c.off > V4.BODY_MAX) throw new Error('bad body offset');
     const p = b.subarray(base + c.off, base + c.end);
-    let at = 0, sum = c.key + (c.key >>> 16);
+    let at = 0, sum = c.key + (c.key >>> 16) + hsum;
     for (const v of p) sum += v;
     if (sum & 255) throw new Error('body check');
     const end = p.length - 1;
@@ -341,7 +353,7 @@ export function decodeWaybackV4(bytes) {
       const head = v(), kind = head & 3; let r = -1;
       d += uz(Math.floor(head / 8));
       if (d < 0 || d > V4.STEPS_MAX) throw new Error('distance out of range');
-      if (kind === 1) r = (l + 1) * V4.REF + 4; else if (kind === 2) r = v(); else if (kind === 3) throw new Error('bad next kind');
+      if (kind === 1) r = (l + 1) * V4.REF + 4; else if (kind === 2) r = v(); else if (kind !== 0) throw new Error('bad next kind');
       if (kind === 0 && (head & 4)) throw new Error('grey flag without next');
       loc.push({x: 2 * x, y: 2 * y, r, distM: 2 * d, grey: (head >> 2) & 1});
     }
