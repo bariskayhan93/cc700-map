@@ -136,7 +136,7 @@ export async function waybackSource(routeBytes, {reach = 'line2k', cells = null}
 export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', cells = null, source = null} = {}) {
   const src = source ?? await waybackSource(routeBytes, {reach, cells}), r = src.reach, {route, snapshot} = src;
   const made = waybackFromSnapshot(snapshot, route, await routeIdentity(routeBytes), {maxBytes, routeBytes, reach: r});
-  if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit its format (area over 65.5 km per axis)');
+  if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit format version 3 (area over 65.5 km per axis, next link or distance)');
   if (!made.model.stats.stored) throw new Error('no stored street');
   return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats: made.model.stats,
     snapshot, graph: made.graph, boxes: src.boxes, bbox: src.bbox, route, made: {reach: r, maxBytes}};
