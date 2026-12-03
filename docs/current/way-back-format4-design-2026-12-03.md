@@ -1,6 +1,7 @@
 # Way back format 4: design (3 Dec)
 
-Status: design for owner review. Nothing is built.
+Status: deliverable 1 built and host-tested on 3 Dec (`docs/research/way-back-format4-results-2026-12-03.md`); the page
+still sends version 3; no image built, no unit test yet. Section 3 changes in the build: results section 3.
 Sources: `docs/research/way-back-long-routes-2026-12-03.md` (A, B), `way-back-facts-2026-12-03.md`,
 `rejoin-algorithms-2026-12-03.md`, `way-back-section-bytes-2026-12-03.md`, `way-back-shared-streets-2026-12-03.md`.
 

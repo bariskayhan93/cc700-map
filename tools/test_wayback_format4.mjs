@@ -91,3 +91,8 @@ test('a cell over 512 entries or a body over 2,048 B is refused by field', () =>
   assert.throws(() => encodeWaybackV4({nodes, extras: []}, id, FLAG), /cell entries$|cell body$/);
   assert.equal(V4.BODY_MAX, 2048);
 });
+
+test('the page sends version 3 until the image with the format 4 reader ships (design section 6)', async () => {
+  const {WAYBACK_FORMAT} = await import('../js/wayback.js');
+  assert.equal(WAYBACK_FORMAT, 3);
+});
