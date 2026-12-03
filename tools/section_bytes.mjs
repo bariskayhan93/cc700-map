@@ -1,4 +1,5 @@
-// Step 1 of the way-back plan (3 Dec): bytes per section and the overlap of the way back with the far map.
+// Step 1 of the way-back plan (3 Dec): bytes per section and the overlap of the way back with the far map. 3 Dec (format 4):
+// waybackV4B is the format 4 section of the same street tree; sumV3B and sumV4B are route + way back + far map (no chart).
 // usage: REGION=a.osm.pbf node tools/section_bytes.mjs route.json...  (route.json: [{point: [lat, lon]}] or [[lat, lon]]). Prints only totals, no coordinates.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,13 +35,15 @@ for (const file of process.argv.slice(2)) {
   for (const reach of ['line1k', 'line2k', 'line3k']) {
     const m = { line1k: 1000, line2k: 2000, line3k: 3000 }[reach];
     let ws, oc; try { oc = await loadOSM(pts, () => {}, store, { region, coverageMeters: 1000, waybackMeters: m + 200 }); ws = await waybackSource(r.file, { reach, cells: oc.waybackCells }); } catch (e) { res[reach] = { error: e.message }; continue; }
-    let wb = null; try { wb = await addWayback(r.file, { source: ws }); } catch (e) { res[reach] = { error: e.message }; continue; }
+    let wb = null; try { wb = await addWayback(r.file, { source: ws, format: 3 }); } catch (e) { res[reach] = { error: e.message }; continue; }
+    let wb4 = null; try { wb4 = await addWayback(r.file, { source: ws, format: 4 }); } catch (e) { wb4 = { wayback: { length: NaN }, error: e.message }; }
     const fm = { line1k: 1000, line2k: 2000, line3k: 3000 }[reach], far = farSection(ws, oc.waybackCells.far, undefined, fm);
     // far bytes by class group: street lines vs water/areas (re-encode share by point count)
     const fr = readFar(far.bytes); let streetPts = 0, otherPts = 0;
     for (const c of fr.cells) for (const it of c.items) (it.cls <= FAR.PATH ? (streetPts += it.pts.length) : (otherPts += it.pts.length));
     const st = wb.stats || {};
-    res[reach] = { waybackB: wb.wayback.length, farB: far.bytes.length, farNoStreetB: farNoStreets(ws, oc.waybackCells.far, fm), farRemoved: far.removedLines, farStreetPtShare: +(streetPts / (streetPts + otherPts)).toFixed(3),
+    res[reach] = { waybackB: wb.wayback.length, waybackV4B: wb4.wayback.length, v4Error: wb4.error, sumV3B: r.file.length + wb.wayback.length + far.bytes.length,
+      sumV4B: r.file.length + wb4.wayback.length + far.bytes.length, farB: far.bytes.length, farNoStreetB: farNoStreets(ws, oc.waybackCells.far, fm), farRemoved: far.removedLines, farStreetPtShare: +(streetPts / (streetPts + otherPts)).toFixed(3),
       wbStored: st.stored, wbExtras: st.extras, wbGraphNodes: st.graphNodes };
   }
   console.log(JSON.stringify(res));
