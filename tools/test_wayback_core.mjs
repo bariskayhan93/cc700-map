@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {hav} from '../js/geo.js';
 import {gridFixture} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
-import {encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
+import {encodeWaybackV3, decodeWayback} from './wayback_v3_ref.mjs';
 import {runCore, runSelfTest} from './wayback_core_host.mjs';
 import {compareLine} from './wayback_precision.mjs';
 const {graph, route, p} = gridFixture();

@@ -10,8 +10,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {routeSamples, buildWaybackModel, REACH} from '../js/wayback_tree.js';
-import {encodeWaybackV3} from '../js/wayback_format.js';
-import {thinWayback} from '../js/wayback_thin.js';
+import {encodeWaybackV3, thinWayback} from './wayback_v3_ref.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);

@@ -11,6 +11,7 @@ import { cc27Flags } from '../js/cc27_file.js';
 import { waybackSource, addWayback } from '../js/wayback.js';
 import { farSection, readFar, FAR, buildFarCells, fitFar, encodeFar } from '../js/far_map.js';
 import { makeFrame } from '../js/wayback_format.js';
+import { wayback3Of } from './wayback_v3_ref.mjs';
 // far map without street lines (water lines and areas only): the bytes the far map needs if the way back drew the streets
 function farNoStreets(w, src, reachM) {
   const [s, wl, n, e] = w.bbox, frame = makeFrame([[s, wl], [n, e]]);
@@ -35,14 +36,14 @@ for (const file of process.argv.slice(2)) {
   for (const reach of ['line1k', 'line2k', 'line3k']) {
     const m = { line1k: 1000, line2k: 2000, line3k: 3000 }[reach];
     let ws, oc; try { oc = await loadOSM(pts, () => {}, store, { region, coverageMeters: 1000, waybackMeters: m + 200 }); ws = await waybackSource(r.file, { reach, cells: oc.waybackCells }); } catch (e) { res[reach] = { error: e.message }; continue; }
-    let wb = null; try { wb = await addWayback(r.file, { source: ws, format: 3 }); } catch (e) { res[reach] = { error: e.message }; continue; }
-    let wb4 = null; try { wb4 = await addWayback(r.file, { source: ws, format: 4 }); } catch (e) { wb4 = { wayback: { length: NaN }, error: e.message }; }
+    let v3 = null; try { v3 = await wayback3Of(ws, r.file, reach); } catch (e) { res[reach] = { error: e.message }; continue; }
+    let wb4 = null; try { wb4 = await addWayback(r.file, { source: ws }); } catch (e) { wb4 = { wayback: { length: NaN }, error: e.message }; }
     const fm = { line1k: 1000, line2k: 2000, line3k: 3000 }[reach], far = farSection(ws, oc.waybackCells.far, undefined, fm);
     // far bytes by class group: street lines vs water/areas (re-encode share by point count)
     const fr = readFar(far.bytes); let streetPts = 0, otherPts = 0;
     for (const c of fr.cells) for (const it of c.items) (it.cls <= FAR.PATH ? (streetPts += it.pts.length) : (otherPts += it.pts.length));
-    const st = wb.stats || {};
-    res[reach] = { waybackB: wb.wayback.length, waybackV4B: wb4.wayback.length, v4Error: wb4.error, sumV3B: r.file.length + wb.wayback.length + far.bytes.length,
+    const st = wb4.stats || {};
+    res[reach] = { waybackB: v3.length, waybackV4B: wb4.wayback.length, v4Error: wb4.error, sumV3B: r.file.length + v3.length + far.bytes.length,
       sumV4B: r.file.length + wb4.wayback.length + far.bytes.length, farB: far.bytes.length, farNoStreetB: farNoStreets(ws, oc.waybackCells.far, fm), farRemoved: far.removedLines, farStreetPtShare: +(streetPts / (streetPts + otherPts)).toFixed(3),
       wbStored: st.stored, wbExtras: st.extras, wbGraphNodes: st.graphNodes };
   }

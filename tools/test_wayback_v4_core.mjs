@@ -5,8 +5,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {gridFixture, makeGraph} from './wayback_fixture.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
-import {encodeWaybackV3, encodeWaybackV4, decodeWaybackV4, makeFrame} from './wayback_format.mjs';
-import {thinWayback} from '../js/wayback_thin.js';
+import {encodeWaybackV4, decodeWaybackV4, makeFrame} from './wayback_format.mjs';
+import {encodeWaybackV3, thinWayback} from './wayback_v3_ref.mjs';
 import {runCore, runSelfTest} from './wayback_core_host.mjs';
 
 const {graph, route, p} = gridFixture();

@@ -1,7 +1,6 @@
-// js/wayback_thin.js: fewer shape points in a version 3 way-back section, same format.
+// tools/wayback_v3_ref.mjs (thinWayback): fewer shape points in a version 3 way-back section, same format.
 import assert from 'node:assert/strict';
-import {thinWayback} from '../js/wayback_thin.js';
-import {decodeWayback} from '../js/wayback_format.js';
+import {thinWayback, decodeWayback} from './wayback_v3_ref.mjs';
 
 // A version 3 section from nodes {x, y (1/16 m, even), next (index or -1), distM, grey} and extras {a, b, len}.
 function v3(nodes, extras = []) {

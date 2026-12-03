@@ -3,7 +3,7 @@
 // and, for option C, street drawing from the same section (all cells of the screen box, node blocks + leaving links).
 import fs from 'node:fs';
 const R = new URL('../../js/', import.meta.url).pathname;
-const {readSections} = await import(R + 'wayback_embed.js'); const {decodeWayback} = await import(R + 'wayback_format.js');
+const {readSections} = await import(R + 'wayback_embed.js'); const {decodeWayback} = await import(new URL('../wayback_v3_ref.mjs', import.meta.url).href);   // version 3 files
 const file = new Uint8Array(fs.readFileSync(process.argv[2])), sec = readSections(file).find(s => s.type === 1), wb = decodeWayback(file.subarray(sec.offset, sec.offset + sec.size));
 const N = wb.nodes, E = wb.extras, cells = wb.cells, nc = wb.header.cellCount, HB = 64, CB = 12, NB = 8, nodesOff = HB + (nc + 1) * CB, extrasOff = nodesOff + N.length * NB;
 const key = (X, Y) => ((Y >>> 11) << 16) | (X >>> 11);

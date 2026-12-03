@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const R = new URL('../../js/', import.meta.url).pathname;
 const {readFar, encodeFar, FAR} = await import(R + 'far_map.js'); const {decodeBlockD, isBlockD} = await import(R + 'map_codec.js');
 const {readNativeRoute} = await import(R + 'native_route.js'); const {readSections} = await import(R + 'wayback_embed.js');
-const {decodeWayback} = await import(R + 'wayback_format.js');
+const {decodeWayback} = await import(new URL('../wayback_v3_ref.mjs', import.meta.url).href);   // version 3 files
 const file = new Uint8Array(fs.readFileSync(process.argv[2]));
 const secs = readSections(file), get = t => secs.find(s => s.type === t), sub = s => file.subarray(s.offset, s.offset + s.size);
 const wb = decodeWayback(sub(get(1))), far = readFar(sub(get(4))), fr = far.frame;

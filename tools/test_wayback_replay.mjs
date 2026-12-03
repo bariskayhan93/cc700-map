@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {routeSamples} from './wayback_tree.mjs';
 import {episodesOf, exitOf, isWrongPart, reversedAtPoint1} from './wayback_replay.mjs';
-import {encodeWaybackV3, decodeWayback} from './wayback_format.mjs';
+import {encodeWaybackV3, decodeWayback} from './wayback_v3_ref.mjs';
 import {compareLine} from './wayback_precision.mjs';
 import {buildWaybackModel} from './wayback_tree.mjs';
 import {gridFixture} from './wayback_fixture.mjs';

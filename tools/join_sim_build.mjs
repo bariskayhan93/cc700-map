@@ -10,6 +10,7 @@ import {nodeRegion} from './region_node.mjs';
 import {buildRoute} from '../js/route.js';
 import {cc27Flags} from '../js/cc27_file.js';
 import {waybackSource, addWayback, routeIdentity} from '../js/wayback.js';
+import {wayback3Of} from './wayback_v3_ref.mjs';
 
 const [routePath, outPath, reach = 'line2k'] = process.argv.slice(2);
 if (!routePath || !outPath || !process.env.REGION) { console.error('usage: REGION=a.osm.pbf node tools/join_sim_build.mjs route.json out.cache.json [reach]'); process.exit(2); }
@@ -27,14 +28,15 @@ const r = buildRoute({name, pts, wpts: []}, o.lines, {speedKmh: 18, id: name, na
 const m = {line1k: 1000, line2k: 2000, line3k: 3000}[reach];
 const oc = await loadOSM(pts, () => {}, store, {region, coverageMeters: 1000, waybackMeters: m + 200});
 const ws = await waybackSource(r.file, {reach, cells: oc.waybackCells});
-const wb = await addWayback(r.file, {source: ws});
+const wb = await addWayback(r.file, {source: ws});   // format 4 (the page)
+const v3 = await wayback3Of(ws, r.file, reach);       // version 3 of the same tree: the join study runs on it
 if (wb.reach !== reach) throw new Error('reach stepped down to ' + wb.reach);
 const g = wb.graph;
 const cache = {
   name, reach, routeId: Buffer.from(await routeIdentity(r.file)).toString('hex'), route: wb.route,
   graph: {nodes: g.nodes.map(n => ({id: n.id, point: n.point})), edges: g.edges.map(e => ({from: e.from, to: e.to, meters: e.meters, exit: e.exit ? 1 : 0}))},
-  wayback: Buffer.from(wb.wayback).toString('base64'),
+  wayback: Buffer.from(v3).toString('base64'),
 };
 fs.writeFileSync(outPath, JSON.stringify(cache));
-console.log(JSON.stringify({name, reach, routeKm: +(wb.route.at(-1).progress / 1e5).toFixed(1), waybackB: wb.wayback.length, stored: wb.stats.stored,
+console.log(JSON.stringify({name, reach, routeKm: +(wb.route.at(-1).progress / 1e5).toFixed(1), waybackB: v3.length, waybackV4B: wb.wayback.length, stored: wb.stats.stored,
   extras: wb.stats.extras, graphNodes: g.nodes.length, graphEdges: g.edges.length, seconds: Math.round((Date.now() - t0) / 1000)}));

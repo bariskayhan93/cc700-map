@@ -4,8 +4,8 @@
 // Prints one JSON line per file with counts only (no coordinates). Rider points: 4,000 near random stored nodes
 // (offsets up to about 20 m), 40 rides of 100 points along next links, and 600 points on 256 m cell borders and corners.
 import fs from 'node:fs';
-import {encodeWaybackV3, encodeWaybackV4, decodeWaybackV4, makeFrame} from '../js/wayback_format.js';
-import {thinWayback} from '../js/wayback_thin.js';
+import {encodeWaybackV4, decodeWaybackV4, makeFrame} from '../js/wayback_format.js';
+import {encodeWaybackV3, thinWayback} from './wayback_v3_ref.mjs';
 import {runCore} from './wayback_core_host.mjs';
 
 const DEVICE = ['WB_TICK_ONLY', 'WB_TIE', 'WB_BONUS'];
