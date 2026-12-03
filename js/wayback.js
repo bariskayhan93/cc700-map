@@ -16,9 +16,9 @@ import {hav} from './geo.js';
 // in 192 B blocks near the rider); the page file guard (FILE_LIMIT, js/cc27_file.js) is the only size limit. maxBytes stays for tests.
 const MARGIN_M = 200;                           // margin over the reach: the longest piece (cc27: reach 1, 2 or 3 km)
 export const REACH_CHAIN = ['line3k', 'line2k', 'line1k'];   // the page steps down when the data does not fit
-// The way-back format that the page sends (3 Dec). 3 until the firmware image with the format 4 reader ships (format 4
-// design, section 6): the installed unit reads version 3 only and refuses format 4 (stock red line).
-export const WAYBACK_FORMAT = 3;
+// The way-back format that the page sends (3 Dec): format 4. The unit test of 3 Dec passed (N2c, N3, N4 at 3 km, 5-10 ms).
+// The release image reads format 4 only; an image before it refuses format 4 (stock red line).
+export const WAYBACK_FORMAT = 4;
 const FORMAT_LIMITS = {3: 'format version 3 (coordinates over 65.5 km per axis, or a next link over 4,095 nodes in one cell row)',
   4: 'format 4 (a cell body over 2,048 B or over 512 entries, or coordinates over 1,048 km per axis)'};
 

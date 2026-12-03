@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {waybackBbox, waybackFromSnapshot, loadWaybackSnapshot, routeIdentity, addWayback, checkWayback, waybackSections} from '../js/wayback.js';
 import {cellsOf} from './wayback_fixture.mjs';
 import {buildRoute} from '../js/route.js';
-import {decodeWayback} from '../js/wayback_format.js';
+import {decodeWayback, decodeWaybackV4} from '../js/wayback_format.js';
 import {readNativeRoute} from '../js/native_route.js';
 import {SECTION as SEC, embedSections as embedS, readSections as readS} from '../js/wayback_embed.js';
 // cc27: test adapters over the section table (one way-back section)
@@ -43,7 +43,7 @@ test('the page path gives a file whose nodes lead to the route, and never uses t
   const snapshot = await snap();
   assert.equal(snapshot.integrity, 'pass');
   const id = await routeIdentity(new Uint8Array(4096));
-  const made = waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP});
+  const made = waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP, format: 3});   // the version 3 tree checks; format 4: test_wayback_format4.mjs
   const d = decodeWayback(made.bytes);
   assert.equal(made.reach, 'line2k');
   assert.deepEqual([...d.header.routeId], [...id]);
@@ -57,7 +57,7 @@ test('the page path gives a file whose nodes lead to the route, and never uses t
   const far = Math.max(...d.nodes.map(n => n.distM));
   assert(far >= 1098 && far <= 1102, String(far));
   // Same input, same bytes.
-  assert.deepEqual(waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP}).bytes, made.bytes);
+  assert.deepEqual(waybackFromSnapshot(snapshot, route, id, {routeBytes: NO_MAP, format: 3}).bytes, made.bytes);
 });
 
 test('a size limit falls back to the shorter reach and then to no file', async () => {
@@ -92,9 +92,9 @@ test('the trailer points at the way-back bytes and the route bytes do not change
   assert.throws(() => embedWayback(out, made.bytes), /already has/);
 });
 
-test('the page writes way-back version 3 (cc27), the only version the unit reads', async () => {
+test('the page writes way-back format 4, the only version the release image reads (3 Dec)', async () => {
   const snapshot = await snap();
-  assert.equal(decodeWayback(waybackFromSnapshot(snapshot, route, new Uint8Array(16), {routeBytes: NO_MAP}).bytes).header.version, 3);
+  assert.equal(decodeWaybackV4(waybackFromSnapshot(snapshot, route, new Uint8Array(16), {routeBytes: NO_MAP}).bytes).header.version, 4);
 });
 
 

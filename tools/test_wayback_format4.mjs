@@ -92,7 +92,7 @@ test('a cell over 512 entries or a body over 2,048 B is refused by field', () =>
   assert.equal(V4.BODY_MAX, 2048);
 });
 
-test('the page sends version 3 until the image with the format 4 reader ships (design section 6)', async () => {
+test('the page sends format 4 (3 Dec: the unit test of the format 4 reader passed)', async () => {
   const {WAYBACK_FORMAT} = await import('../js/wayback.js');
-  assert.equal(WAYBACK_FORMAT, 3);
+  assert.equal(WAYBACK_FORMAT, 4);
 });
