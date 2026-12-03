@@ -17,7 +17,7 @@
 </style></head>
 <body><main>
 <h1 id="cc700-map">CC700 Map</h1>
-<nav class="toc"><p>Contents</p><ul><li class="toc-h2"><a href="#stock-unit-and-patched-unit">Stock unit and patched unit</a></li><li class="toc-h2"><a href="#what-you-need">What you need</a></li><li class="toc-h2"><a href="#start-in-four-steps">Start in four steps</a></li><li class="toc-h2"><a href="#what-the-unit-shows">What the unit shows</a></li><li class="toc-h2"><a href="#map-legend">Map legend</a></li><li class="toc-h2"><a href="#missed-a-turn-the-way-back">Missed a turn: the way back</a></li><li class="toc-h2"><a href="#the-climb-chart">The climb chart</a></li><li class="toc-h2"><a href="#map-reach-and-file-size">Map reach and file size</a></li><li class="toc-h2"><a href="#limits-and-known-gaps">Limits and known gaps</a></li><li class="toc-h2"><a href="#the-patch">The patch</a></li><li class="toc-h2"><a href="#for-developers">For developers</a></li><li class="toc-h2"><a href="#legal-and-license">Legal and license</a></li></ul></nav>
+<nav class="toc"><p>Contents</p><ul><li class="toc-h2"><a href="#stock-unit-and-patched-unit">Stock unit and patched unit</a></li><li class="toc-h2"><a href="#map-navigation-without-a-map-download">Map navigation without a map download</a></li><li class="toc-h2"><a href="#what-you-need">What you need</a></li><li class="toc-h2"><a href="#start-in-four-steps">Start in four steps</a></li><li class="toc-h2"><a href="#what-the-unit-shows">What the unit shows</a></li><li class="toc-h2"><a href="#map-legend">Map legend</a></li><li class="toc-h2"><a href="#missed-a-turn-the-way-back">Missed a turn: the way back</a></li><li class="toc-h2"><a href="#the-climb-chart">The climb chart</a></li><li class="toc-h2"><a href="#map-reach-and-file-size">Map reach and file size</a></li><li class="toc-h2"><a href="#limits-and-known-gaps">Limits and known gaps</a></li><li class="toc-h2"><a href="#the-patch">The patch</a></li><li class="toc-h2"><a href="#for-developers">For developers</a></li><li class="toc-h2"><a href="#legal-and-license">Legal and license</a></li></ul></nav>
 <p>A street map for the GEOID / Magene <strong>CC700</strong> bike computer. The CC700 shows only a route line. This project adds a map around the route, names, a way back after a missed turn and a climb chart. It has two parts:</p>
 <ol>
 <li><strong>The page</strong> (this repository, <code>index.html</code> and <code>js/</code>): it turns a GPX track into a route file with the map in it</li>
@@ -34,6 +34,24 @@
 <table><thead><tr><th></th><th>Stock firmware V1.415</th><th>With the patch and a route from this page</th></tr></thead><tbody><tr><td>Map</td><td>none: the route line on a blank screen</td><td>roads by class, areas, water, rail, tram, cycleways, paths</td></tr><tr><td>Context off the route</td><td>none</td><td>the far map, out to the way-back reach (1, 2 or 3 km)</td></tr><tr><td>Names</td><td>turn card only</td><td>street, water, park and POI names on the map, in four colours</td></tr><tr><td>Points of interest</td><td>none</td><td><strong>S</strong> shop, <strong>+</strong> church, <strong>W</strong> drinking water</td></tr><tr><td>Missed a turn</td><td>a straight red line to the route</td><td>a purple line along the streets back to the route</td></tr><tr><td>Elevation</td><td>none</td><td>a climb chart: whole route, next 3 km enlarged, climb ahead</td></tr><tr><td>Route file, 50 km</td><td>route only</td><td>about 600 KB (way back off) to 1.8 MB (3 km reach); the page keeps every file under 4 MB</td></tr></tbody></table>
 <figure><img src="docs/comparison/onelapfit-user-reference.png" alt="Stock firmware on the CC700: turn card, blue route with chevrons, compass, scale and the remaining distance" loading="lazy"></figure>
 <p><em>The stock unit (owner's photo). The patch keeps the stock route line, turn card, compass and bottom panel.</em></p>
+<h2 id="map-navigation-without-a-map-download">Map navigation without a map download</h2>
+<p>With the patch, the CC700 gets the navigation features of map-based bike computers:</p>
+<ul>
+<li><strong>A street map with names</strong>: road classes, cycleways, paths, water, green areas and POI symbols.</li>
+<li><strong>Offline rerouting back to the route</strong>: a line along the streets, with no phone and no data connection on the ride.</li>
+<li><strong>Turn prompts with street names</strong> and a <strong>climb chart</strong> for the climb ahead.</li>
+</ul>
+<p>The unit keeps no region map. The page puts the map and the way back into each route file:</p>
+<ul>
+<li><strong>No map storage to manage.</strong> A route in a new area is one file, about 900 KB for 50 km.</li>
+<li><strong>The hard work is done before the ride.</strong> The page searches the streets when it makes the route. On the ride, the</li>
+</ul>
+<p>unit only follows stored links. It does no route search.</p>
+<ul>
+<li><strong>The map is as new as your map data file.</strong> A new cycleway is in the next route that you make.</li>
+<li><strong>A new destination is a new route.</strong> The new file brings its own map and way back.</li>
+</ul>
+<p>What only full-map units add: destination entry and POI search on the unit, and a map outside the way-back reach.</p>
 <h2 id="what-you-need">What you need</h2>
 <table><thead><tr><th>Item</th><th>State</th></tr></thead><tbody><tr><td>A CC700 with firmware <strong>V1.415</strong></td><td>Other versions: not tested. The patch addresses fixed code positions of V1.415.</td></tr><tr><td>An Android phone with Chrome</td><td>Web Bluetooth. iOS Safari has no Web Bluetooth.</td></tr><tr><td>The patch on the unit</td><td>Install it from your own stock app with one command, see <a href="#the-patch">The patch</a>. A route file from this page shows no usable map on the stock firmware.</td></tr><tr><td>Map data</td><td>An OpenStreetMap extract (<code>.osm.pbf</code>): a city file from the <a href="https://download.bbbike.org/osm/bbbike/">BBBike city list</a> (no sign-up), an own area from <a href="https://extract.bbbike.org/">extract.bbbike.org</a>, or a region from <a href="https://download.geofabrik.de/">download.geofabrik.de</a>. The page keeps it and asks no map server.</td></tr></tbody></table>
 <h2 id="start-in-four-steps">Start in four steps</h2>

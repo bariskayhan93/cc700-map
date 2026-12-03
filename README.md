@@ -36,6 +36,24 @@ forest tracks with the climb chart.*
 
 *The stock unit (owner's photo). The patch keeps the stock route line, turn card, compass and bottom panel.*
 
+## Map navigation without a map download
+
+With the patch, the CC700 gets the navigation features of map-based bike computers:
+
+- **A street map with names**: road classes, cycleways, paths, water, green areas and POI symbols.
+- **Offline rerouting back to the route**: a line along the streets, with no phone and no data connection on the ride.
+- **Turn prompts with street names** and a **climb chart** for the climb ahead.
+
+The unit keeps no region map. The page puts the map and the way back into each route file:
+
+- **No map storage to manage.** A route in a new area is one file, about 900 KB for 50 km.
+- **The hard work is done before the ride.** The page searches the streets when it makes the route. On the ride, the
+  unit only follows stored links. It does no route search.
+- **The map is as new as your map data file.** A new cycleway is in the next route that you make.
+- **A new destination is a new route.** The new file brings its own map and way back.
+
+What only full-map units add: destination entry and POI search on the unit, and a map outside the way-back reach.
+
 ## What you need
 
 | Item | State |
