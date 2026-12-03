@@ -172,7 +172,7 @@ page sends 5.7 KB/s (measured from a Mac, not yet from a phone); the unit checks
 ## Limits and known gaps
 
 - **Patch install: tested on one unit only** (1 Dec 2026). See [The patch](#the-patch).
-- **No ride test of the current image** (956e2010). Boot and a stationary check (2 Dec) are not a ride.
+- **No ride test of the current image** (01729939, way-back format 4). A stationary check of the format 4 reader (3 Dec, test image b255c4ad) is not a ride.
 - **Turns on noisy or sparse tracks** can give a missed or a false prompt (noisy GPS recordings, planner exports with
   few points).
 - **The way-back line** needs a street within 15 m and complete street data for the area. Forest tracks without a
@@ -193,7 +193,7 @@ hook words and the version text. The stock partition `ota_0` is never written.
 
 | Item | Value (2 Dec 2026) |
 |---|---|
-| Release image | `956e2010`, from source `ed0a460`. On the test unit in `ota_1` (flash `0x440000`) since 2 Dec |
+| Release image | `01729939`, from source `05ebc22` (way-back format 4). Not yet on the unit: the unit runs the format 4 test image `b255c4ad` (same code plus test rows). Before: `956e2010` (version 3 way back) |
 | Code room (real limit) | area 2: 17,448 B code of 20,172 B; IROM tail: 13,004 of 14,908 B. Each is the rest of the last 64 KB page that stock maps. |
 | Version text in the image | `CC700_V1.414-cc27-…` (the unit menu shows V1.415) |
 | Builder | `tools/patch_build.py` with the patch in `tools/patch/release/`. It writes files only and never writes to a unit. |

@@ -1,7 +1,7 @@
 {
  "stock_sha256": "91993080e83ed8d0c0b262bc5806779a55c62548d8edd5fc768f858e0ca36ce4",
  "stock_bytes": 3744016,
- "image_sha256": "956e2010364d8b45ff561a25622b14f42db149da4f0b2934cadbacd69bfc8ebb",
+ "image_sha256": "01729939e677c8f93fa28ac6796b9a1ab7a2d5edc3bda0b3eff46b24f4fc52c9",
  "header": "e906024ff84f3740ee000000090000000063000000000001",
  "order": [
   "0x3c1e0020",
@@ -13,7 +13,7 @@
  ],
  "area2": {
   "file": "area2.bin",
-  "sha256": "a402264f7d231c05723b27279375de543860a5b79254d31b4f0e555ef24b8739"
+  "sha256": "809784ae1047565663272a161f975ada97578ff3c3bb05e19637de2679488055"
  },
  "irom_tail": {
   "file": "irom_tail.bin",
@@ -24,7 +24,7 @@
    "segment": "drom",
    "addr": "0x3c1e003d",
    "old_sha256": "6f25e52c709b35c9",
-   "new": "636332372d65643061343630"
+   "new": "636332372d30356562633232"
   },
   {
    "segment": "irom",
@@ -36,7 +36,7 @@
    "segment": "irom",
    "addr": "0x42049671",
    "old_sha256": "d28c6868c19d9aa3",
-   "new": "4100460100000044ee374281ffffad02bd03cd04dd05e008001df0"
+   "new": "4100460100000080f0374281ffffad02bd03cd04dd05e008001df0"
   },
   {
    "segment": "irom",
@@ -48,7 +48,7 @@
    "segment": "irom",
    "addr": "0x420496b0",
    "old_sha256": "d2a4c899742cef72",
-   "new": "3641004601000000f0ea374281ffffad02bd03cd04dd05e008001df0"
+   "new": "364100460100000028ed374281ffffad02bd03cd04dd05e008001df0"
   },
   {
    "segment": "irom",
@@ -108,7 +108,7 @@
    "segment": "irom",
    "addr": "0x4205bd93",
    "old_sha256": "8133355bec81bd79",
-   "new": "46010000006ceb374281ffffad02bd03cd04dd05e008001df0"
+   "new": "4601000000a4ed374281ffffad02bd03cd04dd05e008001df0"
   },
   {
    "segment": "irom",
@@ -120,7 +120,7 @@
    "segment": "irom",
    "addr": "0x4205bdd0",
    "old_sha256": "c2f44eb2bb7efa68",
-   "new": "3641004601000000e4e7374281ffffad02bd03cd04dd05e008001df0"
+   "new": "364100460100000018ea374281ffffad02bd03cd04dd05e008001df0"
   },
   {
    "segment": "irom",
