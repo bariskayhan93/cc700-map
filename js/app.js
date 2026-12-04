@@ -307,9 +307,15 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
     const before = await dev.routeList();
     const full = `Maybe the CC700 is full (${before.length} routes): delete old routes and send again.`;
     say('dev', `Sending ${kb} KB …`); $('sendProg').hidden = false;
-    const t0 = performance.now(); let sentName = name;
+    const t0 = performance.now(); let sentName = name, at = 0, t1 = t0;
     try {
-      sentName = await dev.sendFile(name, sent, new DataView(sent.buffer, sent.byteOffset, sent.byteLength).getUint32(0, true), (i, n) => { $('sendProg').max = n; $('sendProg').value = i; });
+      sentName = await dev.sendFile(name, sent, new DataView(sent.buffer, sent.byteOffset, sent.byteLength).getUint32(0, true), (bytes, total, attempt) => {
+        // 4 Dec: the bar and the text follow the bytes the unit acked; rate and time left from this attempt only
+        if (attempt !== at) { at = attempt; t1 = performance.now(); }
+        const s = (performance.now() - t1) / 1000, rate = s > 1 ? bytes / 1024 / s : 0, left = rate ? (total - bytes) / 1024 / rate : 0;
+        $('sendProg').max = total; $('sendProg').value = bytes;
+        say('dev', `${attempt > 1 ? `Attempt ${attempt}/3: ` : ''}Sending ${kb} KB: ${(bytes / 1024).toFixed(0)} KB` + (rate ? `, ${rate.toFixed(1)} KB/s, about ${Math.ceil(left)} s left` : ''));
+      });
     } catch (e) {
       log(e.stack || e.message);
       say('dev', `Route not saved (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Connection lost: hold the CC700 close and send again.'));

@@ -74,7 +74,8 @@ export class CC700 {
   async sendFile(name, file, ts, onProgress, tries = 3) {
     for (let t = 1; ; t++) {
       const as = name.replace(/(\d{8})\.bin$/, (m, d) => String(+d + t - 1).padStart(8, '0') + '.bin');   // the menu shows route_ + 8 digits only
-      try { await this.sendOnce(as, file, ts, onProgress, t === 1 ? WINDOW : 1, t === 1 ? testPacket() : PACKET); return as; }   // a retry waits for each ack
+      const prog = onProgress && ((bytes, total) => onProgress(bytes, total, t));   // t: the attempt; a retry starts at 0 bytes
+      try { await this.sendOnce(as, file, ts, prog, t === 1 ? WINDOW : 1, t === 1 ? testPacket() : PACKET); return as; }   // a retry waits for each ack
       catch (e) { if (t >= tries || !this.dev.gatt.connected) throw e; this.log(`attempt ${t} failed: ${e.message}; retry`); await sleep(2000); }
     }
   }
@@ -96,7 +97,7 @@ export class CC700 {
           const w = pending[0], a = await this.wait(v => v[0] === 0xb0 && v[1] === 0xf4 && (v[4] | v[5] << 8) >= w, 5000);
           if (!a) throw new Error('no ack for packet ' + w);
           const got = a[4] | a[5] << 8; while (pending.length && pending[0] <= got) pending.shift();
-          onProgress && onProgress(got, n);
+          onProgress && onProgress(Math.min(file.length, got * size), file.length);   // bytes the unit acked
         }
       }
     }
