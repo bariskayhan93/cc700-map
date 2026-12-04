@@ -72,4 +72,13 @@ assert.deepEqual(streetGap(east(6.80, 6.85), road), {meters: 0, fromMeters: 0}, 
 assert.deepEqual(streetGap([[51.1715, 6.80], [51.1715, 6.85]], road), {meters: 0, fromMeters: 0}, '170 m beside the road (a coarse track)');
 const g = streetGap(east(6.80, 6.90), road);   // 1 degree of longitude here: 69.8 km; the road ends at 3.49 km, 200 m later the gap starts
 assert.ok(Math.abs(g.fromMeters - 3690) <= 120 && Math.abs(g.meters - 3290) <= 120, JSON.stringify(g));
+
+// The page progress (4 Dec): the text names the part and the pass, and the fraction never goes back. The stats of
+// each part reach loadOSM's timing (the page logs them).
+const seen = [], shown = await loadOSM(track, (f, text) => seen.push([f, text]), {get: async () => undefined, put: async () => {}}, {region: await nodeRegion(bytes)});
+assert.equal(seen[0][1], 'Map data: part 1/1, pass 1/3 (nodes)');
+assert.ok(seen.some(([, t]) => t === 'Map data: part 1/1, pass 3/3 (far nodes)'), 'node 3 is missing: pass 3 runs');
+assert.ok(seen.every(([f], i) => i === 0 || f >= seen[i - 1][0]), 'the fraction never goes back');
+assert.equal(shown.timing.parts.length, 1);
+assert.equal(shown.timing.parts[0].blocks, 1);
 console.log('region ok');

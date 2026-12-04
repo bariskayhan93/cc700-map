@@ -44,7 +44,7 @@ export function joinRegion(files, convertFile) {
       for (const k of keys) { const f = regionFile(files, ...k.split(',').map(Number)); if (f) parts.set(f, [...parts.get(f) ?? [], k]); }
       const out = new Map(); out.stats = []; let done = 0;
       for (const [f, part] of parts) {
-        const got = await convertFile(f, part, x => onProgress?.((done + x * part.length) / keys.length));
+        const got = await convertFile(f, part, (x, text) => onProgress?.((done + x * part.length) / keys.length, text));
         for (const [k, v] of got) out.set(k, v);
         out.stats.push(...got.stats ?? []); done += part.length;
       }
@@ -104,7 +104,7 @@ async function convertInWorker(file, keys, onProgress) {
   try {
     return await new Promise((ok, fail) => {
       worker.onmessage = ({data}) => {
-        if (data.key) out.set(data.key, data); else if ('progress' in data) onProgress?.(data.progress);
+        if (data.key) out.set(data.key, data); else if ('progress' in data) onProgress?.(data.progress, data.text);
         else if (data.error) fail(new Error('Map data: ' + data.error)); else if (data.stats) { out.stats = data.stats; ok(out); }
       };
       worker.onerror = e => fail(new Error('Map data: the converter stopped (' + (e.message || 'out of memory?') + ')'));

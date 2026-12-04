@@ -2,7 +2,7 @@
 // across it, a relation by its members), full geometry, ways kept for a relation, the center rule, the order.
 import assert from 'node:assert/strict';
 import {pbfRegion, bytesSource} from '../js/osm_pbf.js';
-import {nodeCell, buildCell} from '../js/osm.js';
+import {nodeCell, buildCell, convertCells} from '../js/osm.js';
 import {extract} from './pbf_writer.mjs';
 
 // Cell 1023,85: lat 51.15..51.20, lon 6.80..6.88; with the margin 51.146..51.204, 6.796..6.884.
@@ -42,4 +42,26 @@ assert.deepEqual(cell.steps.map(s => s.id), [15]);
 const built = buildCell(map, 1023, 85);
 assert.deepEqual(built.lines.map(l => [l[0], l[2]]), [[10, 'A']], 'buildCell: a line needs a point in the cell (way 11 only crosses it); the driveway is hidden');
 assert.ok(built.green.length >= 1, 'the forest relation is a green area');
+
+// Progress (4 Dec): the pass names follow the passes, the fraction stays in 0..1 and never goes back, and it ends at 1.
+// Two node blocks: way 20 refs node 99, which only the second block holds, so pass 3 reads that block alone.
+const two = Uint8Array.from([...extract({nodes: [[1, 51.17, 6.82], [2, 51.18, 6.83]], ways: [[20, [1, 2, 99], {highway: 'residential'}]], rels: []}),
+  ...extract({nodes: [[99, 51.30, 6.83]], ways: [], rels: []})]);
+const seen = [];
+const split = await pbfRegion(bytesSource(two), ['1023,85'], {onProgress: (f, text) => seen.push([f, text])});
+assert.deepEqual(seen.map(([, t]) => t), ['pass 1/3 (nodes)', 'pass 1/3 (nodes)', 'pass 1/3 (nodes)', 'pass 2/3 (ways)', 'pass 2/3 (ways)', 'pass 3/3 (far nodes)', 'pass 3/3 (far nodes)']);
+assert.ok(seen.every(([f], i) => f >= 0 && f <= 1 && (i === 0 || f >= seen[i - 1][0])), 'the fraction stays in 0..1 and never goes back');
+assert.equal(seen.at(-1)[0], 1);
+assert.equal(split.mapAnswer(1023, 85).find(e => e.id === 20)?.geometry.length, 3, 'way 20 has its node 99 from the second block');
+assert.equal(split.stats.blocks, 2);
+assert.equal(split.stats.passMs.length, 3);
+// No missing node: pass 3 reads nothing, and the bar still ends at 1.
+const whole = [];
+await pbfRegion(bytesSource(extract({nodes: [[1, 51.17, 6.82], [2, 51.18, 6.83]], ways: [[10, [1, 2], {highway: 'residential'}]]})), ['1023,85'], {onProgress: (f, text) => whole.push([f, text])});
+assert.deepEqual(whole.at(-1), [1, 'pass 3/3 (far nodes)']);
+// convertCells adds the part number to the text.
+const labels = [];
+await convertCells(bytesSource(two), ['1023,85'], {onCell: () => {}, onProgress: (f, text) => labels.push(text)});
+assert.equal(labels[0], 'part 1/1, pass 1/3 (nodes)');
+assert.equal(labels.at(-1), 'part 1/1, pass 3/3 (far nodes)');
 console.log('osm_pbf ok');

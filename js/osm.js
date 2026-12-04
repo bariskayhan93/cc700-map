@@ -221,14 +221,14 @@ export function nodeCell(els) {                             // a node cell from 
 }
 // The cells of keys from a region file (src: js/osm_pbf.js source), in parts of BATCH cells: the memory of a part grows
 // with its area (Mac, Duesseldorf 2 Dec: 5 cells 250 MB, 30 cells 450 MB heap; the phone is not measured).
-// onCell(key, {cell, nodes}) for each cell; onProgress(fraction). Returns the stats of each part. The page runs it in
-// js/region_worker.js.
+// onCell(key, {cell, nodes}) for each cell; onProgress(fraction, text), text like 'part 2/5, pass 1/3 (nodes)'. Returns
+// the stats of each part. The page runs it in js/region_worker.js.
 const BATCH = 16;
 export async function convertCells(src, keys, {onCell, onProgress = null} = {}) {
   const parts = [], stats = [];
   for (let i = 0; i < keys.length; i += BATCH) parts.push(keys.slice(i, i + BATCH));
   for (const [i, part] of parts.entries()) {
-    const region = await pbfRegion(src, part, {onProgress: (d, n) => onProgress?.((i + Math.min(1, d / n)) / parts.length)});
+    const region = await pbfRegion(src, part, {onProgress: (f, text) => onProgress?.((i + f) / parts.length, `part ${i + 1}/${parts.length}, ${text}`)});
     for (const key of part) { const [r, c] = key.split(',').map(Number);
       onCell(key, {cell: buildCell(region.mapAnswer(r, c), r, c), nodes: nodeCell(region.nodesAnswer(r, c))}); }
     stats.push(region.stats);
@@ -286,7 +286,8 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   const outside = new Set([...required].filter(k => !have.get(k).cell && time.get(k) === null));
   if (outside.size) throw new Error(region ? `Map data not loaded: the route leaves the loaded area near km ${leaveKm(track, outside)}. Load map data that covers it.` : 'Map data not loaded: no map data on this phone. Load it under Map data.');
   const due = keys.filter(k => time.get(k) !== null && (cellDue(have.get(k).cell, k) || nodesDue(have.get(k).nc, k)));
-  const made = due.length ? await timed('convertMs', region.convert(due, f => onProgress?.(f * 0.95, `Map data: ${due.length} new cells`))) : new Map();
+  const made = due.length ? await timed('convertMs', region.convert(due, (f, text) => onProgress?.(f * 0.95, `Map data: ${text}`))) : new Map();
+  timing.parts = made.stats ?? [];   // page log: one stats entry per converted part (js/osm_pbf.js pbfRegion)
   for (const key of keys) {
     const extra = wbOnly.has(key);
     onProgress?.(0.95 + 0.05 * n++ / total, 'Map data');

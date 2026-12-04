@@ -179,6 +179,7 @@ async function build() {
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
+    osmTiming.parts.forEach((s, i) => log(`pbf part ${i + 1}/${osmTiming.parts.length}: blocks ${s.blocks}, ms ${s.ms}, passes ${s.passMs.join('/')} ms`));
     // 2 Dec: one short status line; warnings on their own line; the details go to the log (?debug).
     const ev = r.navigationEvidence.warnings, g = r.navigationEvidence.streetGap;
     const warn = [...wbWarn, lines.length ? '' : 'No street data: no map and no street names.',

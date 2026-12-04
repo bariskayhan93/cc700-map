@@ -144,21 +144,29 @@ const wayMeets = (w, bx) => overlaps(w.bb, bx) && meets(w.pts, bx);             
 const cellOf = (la7, lo7) => [Math.floor(la7 / 1e7 / DLAT), Math.floor(lo7 / 1e7 / DLON)];
 const box7 = vals => vals.map(v => Math.round(Number(v.toFixed(4)) * 1e7));   // the query box (4 decimals, as js/osm.js)
 
+const PASS = ['nodes', 'ways', 'far nodes'];
 // src: {size, read(offset, length) -> Promise<Uint8Array>}. cellKeys: the 'r,c' keys of the cells to convert.
 // Returns {time, mapAnswer(r, c), nodesAnswer(r, c), stats}: the answers are Overpass elements.
+// onProgress(fraction, text): the fraction (0..1, never back) and the pass, for example 'pass 2/3 (ways)'. Each pass
+// takes a third; inside a pass, the compressed bytes read so far over the bytes the pass reads (b.size).
 export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const cells = new Set(cellKeys), near = new Set(), t0 = Date.now();
   for (const k of cells) { const [r, c] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.add(key(r + i, c + j)); }
   const isNear = (la, lo) => near.has(key(...cellOf(la, lo)));
   const coords = new Coords(), tagged = [], rels = new Map(), blocks = [];
-  let time = null, done = 0, cur = null;
-  const each = async (want, on, pick = () => true) => {   // blocks of the kinds in want (0: all, pass 1) that pick accepts
-    for (const b of want ? blocks.filter(b => b.kinds & want && pick(b)) : blocks) {
+  let time = null, cur = null;
+  const report = (pass, f) => onProgress?.((pass + f) / 3, `pass ${pass + 1}/3 (${PASS[pass]})`);
+  const each = async (pass, want, on, pick = () => true) => {   // blocks of the kinds in want (0: all, pass 1) that pick accepts
+    const list = want ? blocks.filter(b => b.kinds & want && pick(b)) : blocks, bytes = list.reduce((s, b) => s + b.size, 0);
+    let read = 0;
+    for (const b of list) {
       cur = b;
       const kinds = primitive(await blobData(src, b.off, b.size), on);
       if (!want) b.kinds = kinds;
-      onProgress?.(++done, Math.max(done, blocks.length * 2));   // pass 1 reads every block, passes 2 and 3 nearly all again
+      read += b.size;
+      report(pass, bytes ? read / bytes : 1);
     }
+    report(pass, 1);   // also when the pass reads nothing: the bar then moves on
   };
   // pass 1: the block list, near node coordinates, tagged nodes, relations with our tags
   for (let off = 0; off < src.size;) {
@@ -166,7 +174,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
     if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size)).time;
     else if (b.type === 'OSMData') blocks.push({...b, lo: Infinity, hi: -Infinity});
   }
-  await each(0, {
+  await each(0, 0, {
     node(id, la, lo, t) { if (id < cur.lo) cur.lo = id; if (id > cur.hi) cur.hi = id;   // the node ids of the block (pass 3 skips blocks)
       if (!isNear(la, lo)) return; coords.add(id, la, lo); if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t}); },
     rel(id, members, t) { if (mapRel(t) || poi(t)) rels.set(id, {id, members, t}); },
@@ -176,7 +184,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   // pass 2: ways
   const memberOf = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') memberOf.add(m.ref);
   const ways = new Map();
-  await each(2, {way(id, refs, t) {
+  await each(1, 2, {way(id, refs, t) {
     const ours = mapWay(t) || poi(t) || steps(t), close = (ours || memberOf.has(id)) && refs.some(n => coords.at(n) >= 0);
     if ((ours && close) || memberOf.has(id)) ways.set(id, {id, refs, t, ours, close});
   }});
@@ -192,7 +200,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const far = new Coords();
   // only the node blocks whose id range holds a missing id (2 Dec: 9 cells, 4.9 s for all node blocks)
   const ids = Float64Array.from(missing).sort(), holds = b => { let a = 0, z = ids.length; while (a < z) { const m = (a + z) >> 1; if (ids[m] < b.lo) a = m + 1; else z = m; } return a < ids.length && ids[a] <= b.hi; };
-  if (missing.size) await each(1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }}, holds);
+  await each(2, 1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }}, holds);   // no missing id: no block holds one
   far.finish();
   const t3 = Date.now();
   const pt = id => { let i = coords.at(id); if (i >= 0) return [coords.la[i], coords.lo[i]]; i = far.at(id); return i >= 0 ? [far.la[i], far.lo[i]] : null; };
