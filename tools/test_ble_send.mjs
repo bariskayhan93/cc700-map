@@ -2,9 +2,9 @@
 // are in flight (WINDOW = 2); window 1 sends no packet past an unacked window; an ack covers the packets before it;
 // no ack at all fails the send.
 import assert from 'node:assert/strict';
-import {CC700, WINDOW} from '../js/ble.js';
+import {CC700, WINDOW, PACKET} from '../js/ble.js';
 
-function fake({drop = () => false, size = 200} = {}) {
+function fake({drop = () => false, size = PACKET} = {}) {
   const d = new CC700(), got = [], bytes = [], CMD = 'c', DATA = 'd';
   let unacked = 0, maxAhead = 0;
   d.cmd = CMD; d.data = DATA; d.ch = {[CMD]: {}, [DATA]: {}};
@@ -19,7 +19,7 @@ function fake({drop = () => false, size = 200} = {}) {
   d.log = () => {};
   return {d, got, bytes, ahead: () => maxAhead};
 }
-const file = new Uint8Array(200 * 95 + 17).map((_, i) => i);   // 96 packets, the last one short
+const file = new Uint8Array(PACKET * 95 + 17).map((_, i) => i);   // 96 packets, the last one short
 let pass = 0; const test = async (name, f) => { await f(); pass++; console.log('ok', name); };
 
 await test('two windows in flight, every packet once and in order', async () => {
@@ -27,13 +27,14 @@ await test('two windows in flight, every packet once and in order', async () => 
   await f.d.sendOnce('route_1.bin', file, 1, (i, n) => prog.push(i));
   assert.equal(WINDOW, 2);
   assert.deepEqual(f.got, Array.from({length: 96}, (_, i) => i + 1));
-  assert.deepEqual(prog, [10, 20, 30, 40, 50, 60, 70, 80, 90].map(i => i * 200).concat(file.length));   // acked bytes
+  assert.deepEqual(prog, [10, 20, 30, 40, 50, 60, 70, 80, 90].map(i => i * PACKET).concat(file.length));   // acked bytes
   assert.ok(f.ahead() > 10 && f.ahead() <= 20, String(f.ahead()));
 });
-await test('a test packet size of 400 B (?pkt=400) sends the same bytes in fewer packets', async () => {
-  const f = fake({size: 400});
-  await f.d.sendOnce('route_1.bin', file, 1, null, WINDOW, 400);
-  assert.equal(f.got.length, 48);
+await test('the retry size of 200 B sends the same bytes in more packets', async () => {
+  const f = fake({size: 200});
+  await f.d.sendOnce('route_1.bin', file, 1, null, 1, 200);
+  assert.equal(PACKET, 247);
+  assert.equal(f.got.length, Math.ceil(file.length / 200));
   assert.deepEqual(Uint8Array.from(f.bytes), file);
 });
 await test('window 1 waits for each ack', async () => {
@@ -45,7 +46,7 @@ await test('a lost ack is covered by the next one (2 Dec unit log: ack 260 lost,
   const f = fake({drop: s => s === 30}), prog = [];
   await f.d.sendOnce('route_1.bin', file, 1, (i, n) => prog.push(i));
   assert.deepEqual(f.got, Array.from({length: 96}, (_, i) => i + 1));
-  assert.ok(!prog.includes(6000) && prog.includes(8000));
+  assert.ok(!prog.includes(30 * PACKET) && prog.includes(40 * PACKET));
 });
 await test('no ack at all from a packet on fails the send', async () => {
   const f = fake({drop: s => s >= 30});
