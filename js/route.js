@@ -47,33 +47,6 @@ export function turnCode(a) {
   if (x < 40) return a > 0 ? TURN.SLIGHT_RIGHT : TURN.SLIGHT_LEFT;
   return a > 0 ? TURN.RIGHT : TURN.LEFT;
 }
-// Route notes for the page, made when the route is made (4 Dec): the steps that the track follows. A steps way counts when
-// all its vertices are within 3 m of the track and it runs along the route (either mapping direction). A staircase that
-// only ends at the track, or stands beside it, is no note. Steps within 50 m of each other are one note. The result is
-// the route distances in metres. Nothing goes into the route file.
-export function routeNotes(P, D, stepWays) {
-  const F = frame(P[0][0]), cell = 50, G = new Map();
-  for (let i = 1; i < P.length; i++) {
-    const [ax, ay] = F.m(P[i - 1][0], P[i - 1][1]), [bx, by] = F.m(P[i][0], P[i][1]);
-    for (let x = Math.floor(Math.min(ax, bx) / cell); x <= Math.floor(Math.max(ax, bx) / cell); x++)
-      for (let y = Math.floor(Math.min(ay, by) / cell); y <= Math.floor(Math.max(ay, by) / cell); y++) { const k = x + ',' + y; (G.get(k) || G.set(k, []).get(k)).push([i, ax, ay, bx, by]); }
-  }
-  // the route piece nearest to a point: its distance, the route distance at its foot, and its index
-  const near = (x, y) => { let best = null; const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [i, ax, ay, bx, by] of G.get((cx + dx) + ',' + (cy + dy)) || []) {
-      const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1e-9)));
-      const d = Math.hypot(x - ax - t * vx, y - ay - t * vy); if (!best || d < best[0]) best = [d, D[i - 1] + t * (D[i] - D[i - 1]), i]; }
-    return best; };
-  const found = [];
-  for (const w of stepWays || []) {
-    const pts = w.pts || []; if (pts.length < 2) continue;
-    const hits = pts.map(p => near(...F.m(p[0], p[1])));
-    if (hits.some(h => !h || h[0] > 3)) continue;                                   // a vertex away from the track: the route does not follow these steps
-    const i = hits[0][2], angle = Math.abs(adiff(brg(pts[0], pts.at(-1)), brg(P[i - 1], P[i])));
-    if (Math.min(angle, 180 - angle) <= 45) found.push(Math.min(...hits.map(h => h[1])));   // along the route, not across it: a staircase that ends here
-  }
-  return found.sort((a, b) => a - b).filter((d, k) => !k || d - found[k - 1] >= 50);
-}
 // nearest road for each point (name, kind, roundabout)
 function matchRoads(P, lines, F) {
   const G = new Map(), cell = 50;
@@ -318,11 +291,11 @@ export function buildRoute(gpx, allLines, opt) {
   if(navigationPolicy==='legacy') {
     if(NET)for(const c of [...cut])if(turnAngle[c]!==undefined&&Math.abs(turnAngle[c])>=160&&NET.straightPassage(D[c])){cut.delete(c);delete turnAngle[c];}
     if (NET) for (const c of [...cut]) if (turnAngle[c] !== undefined && !dpAngle.has(c) && NET.matched(D[c]) && Math.abs(turnAngle[c]) < 160) {
-      let keep=false;for(let e=-10;e<=10&&!keep;e+=2)keep=NET.judge(D[c]+e)!==null;
+      // A shape turn stays when a cue is within 10 m. Its arrow comes from the first cue with road headings that agrees
+      // in direction: the shape angle of a noisy track reads 43 degrees on a 25-degree fork (4 Dec).
+      let keep=false;
+      for(let e=-10;e<=10;e+=2){const q=NET.cue(D[c]+e);if(!q)continue;keep=true;if(q.road&&q.a*turnAngle[c]>0){turnAngle[c]=q.a;break;}}
       if(!keep){delete turnAngle[c];cut.delete(c);if(nm[c]!==nm[c-1]&&nm[c]&&nm[c-1])cut.add(c);}
-      // The arrow of a kept shape turn comes from the road headings of its evidence when they agree in direction: the
-      // shape angle of a noisy track reads 43 degrees on a 25-degree fork (4 Dec).
-      else for(let e=-10;e<=10;e+=2){const a=NET.roadAngle(D[c]+e);if(a!==null&&a*turnAngle[c]>0){turnAngle[c]=a;break;}}
     }
   } else {
   // Shape turns may be a few metres from their network evidence. Associate that
@@ -498,6 +471,6 @@ export function buildRoute(gpx, allLines, opt) {
   navigationEvidence.streetGap = streetGap(gpx.pts, allLines);   // js/street_gap.js: map data along the route
   if (navigationEvidence.streetGap.meters >= STREET_GAP_WARN) navigationEvidence.warnings.push('no-street-data');
   return { file: padded, sections: secs, distance: total, mapBlocks: map.blocks, maxBlock: map.maxBlock, mapStat: map.stat, navigationEvidence, navigationPolicy,
-    notes: { steps: routeNotes(P, D, opt.stepWays), rough: roughRanges.reduce((s, x) => s + x[1] - x[0], 0) / 100 } };   // route notes of the page (4 Dec)
+    rough: roughRanges.reduce((s, x) => s + x[1] - x[0], 0) / 100 };   // metres on rough ways, a note of the page (4 Dec)
 }
 function box(pts, F) { let b = [1e18, 1e18, -1e18, -1e18]; for (const p of pts) { const [x, y] = F.m(p[0], p[1]); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return b; }

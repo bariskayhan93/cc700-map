@@ -1,14 +1,12 @@
 // Riding cues of the page (4 Dec, docs/research/guidance-cues-2026-12-04.md): the arrow by angle, the spacing of a cue
-// that is not a turn, and the route notes for steps. Synthetic geometry; the stock card shows six arrows only.
+// that is not a turn, and the rough-way note. Synthetic geometry; the stock card shows six arrows only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRoute, turnCode, routeNotes, TURN } from '../js/route.js';
-import { hav } from '../js/geo.js';
+import { buildRoute, turnCode, TURN } from '../js/route.js';
 const encoder = new TextEncoder();
 const point = ([x,y]) => [y/111320,x/111320,0];
 const road = (name,xy) => ({name,kind:1,pts:xy.map(point)});
 const build = (xy,lines) => buildRoute({name:'Synthetic cues',pts:xy.map(point),wpts:[]},lines,{id:'test',nameImage:text=>encoder.encode(text),map:{}});
-const notesOf = (xy,stepWays) => { const P=xy.map(point),D=[0]; for(let i=1;i<P.length;i++)D.push(D[i-1]+hav(P[i-1],P[i])); return routeNotes(P,D,stepWays.map(pts=>({pts:pts.map(point)}))).map(d=>Math.round(d/5)*5); };   // to 5 m: the geodesic and the local frame differ by a few centimetres
 
 test('arrow by angle: straight under 20, slight 20 to under 40, turn from 40, U-turn from 160',()=>{
   assert.deepEqual([0,19.9,20,39.9,40,120,159.9,160,180].map(a=>turnCode(a)),[0,0,4,4,3,3,3,5,5]);
@@ -47,23 +45,8 @@ test('a 45-degree fork has the full arrow',()=>{
   const s=noisyFork(45,7).sections.find(s=>s.dir); assert.deepEqual([s.dir,Math.round(s.deg)],[TURN.RIGHT,45]);
 });
 
-test('route notes: steps that the track follows, either mapping direction; flights close together are one note',()=>{
-  assert.deepEqual(notesOf([[0,0],[0,1000]],[
-    [[0,500],[0,520]],            // along the track
-    [[0,900],[0,880]],            // along the track, mapped against the travel direction
-    [[0,200],[0,210]],[[0,220],[0,235]],   // two flights 10 m apart
-  ]),[200,500,880]);
-});
-test('route notes: a staircase that ends at the track or stands beside it is no note',()=>{
-  assert.deepEqual(notesOf([[0,0],[0,1000]],[
-    [[0,700],[12,700]],           // ends at the track, across
-    [[0,760],[2,760]],            // a short step across the track
-    [[4,300],[4,310]],            // beside the track
-    [[0,50],[30,50]],             // a long staircase from the track
-  ]),[]);
-});
-test('route notes: nothing when the page passes no steps',()=>{
+test('rough note: zero on a plain road; the unused German qualifier words are gone',()=>{
   const r=build([[0,0],[0,400]],[road('A',[[0,0],[0,450]])]);
-  assert.deepEqual(r.notes,{steps:[],rough:0});
-  assert.equal('q' in r.sections[0],false);   // the unused German qualifier words are gone
+  assert.equal(r.rough,0);
+  assert.equal('q' in r.sections[0],false);
 });

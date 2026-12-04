@@ -57,15 +57,14 @@ No item in section 5 needs a change of the unit. A unit change gives only: a sev
 2. **Arrow from the mapped ways.** `choice` (`js/navigation_legacy.js:122-140`) gives `road`: the arm nearest to the
    heading of the track, against the arm nearest to the back direction. It counts when the first arm is within 20
    degrees of that heading and the second within 40 degrees of the back direction. `angleOf` uses `road` before the
-   chord `tk`. `roadAngle` gives that angle for a shape turn that stays, when it agrees in direction. A decision
+   chord `tk`. `cue` gives the angle and whether it comes from `road`. One probe loop keeps a shape turn and takes the first
+   `road` angle that agrees in direction. A decision
    point with `road` is not made larger by a shape angle at the merge.
 3. **Name cues.** A section end without a turn within 50 m after any cue is dropped too. The cue before then names
    the road of the longer section.
-4. **Route notes.** `routeNotes` (`js/route.js:50-76`): a steps way counts when all its vertices are within 3 m of
-   the track and it runs along the route there (either mapping direction). Steps within 50 m of each other are one
-   note. A staircase that only ends at the track, or stands 4 m or more beside it, is no note. `buildRoute` returns
-   `notes: { steps, rough }`. The page shows "Steps at km ...: carry your bike." and "Rough surface: X km of Y km."
-   from 100 m (`js/app.js:154, 192-193`). Nothing goes into the route file.
+4. **Route note.** `buildRoute` returns `rough` (metres on rough ways). The page shows "Rough surface: X km of Y km."
+   from 100 m. Nothing goes into the route file. The steps note of 650e1fd was removed on 4 Dec: it was not a riding
+   cue, it found no steps on the two tours, and its 3 m match to the track is not tested on real data.
 5. **Tests.** `tools/test_route_cues.mjs` (8 tests) is in the node list of `tools/validate_local.py`.
 
 Measured on the host with the two public tours (41 km), old code against the code of 4 Dec:
@@ -133,7 +132,7 @@ Karoo users report "too many beeps" where many paths meet (Hammerhead community 
 | F | Drop straight cues first | Dropped within 50 m before a turn | Since 4 Dec also within 50 m after any cue | R |
 | G | Cue timing by speed | Fixed 300 m by stock | No change. 300 m is 43 to 72 s at 15 to 25 km/h (E). One card with a countdown does not bombard | R, E |
 | H | Roundabout exit number | Exit road name only | Needs ordered exits from OSM node identity in the way-back graph. Medium work. Start only if a ride shows that riders miss the exit | G3 |
-| I | Route warnings at planning | None | Built 4 Dec: steps and rough surface on the page before the send | R |
+| I | Route warnings at planning | None | Built 4 Dec: rough surface on the page before the send (steps note removed) | R |
 | J | Correct cues on sparse tracks | Known gap | Snapping the track to the streets removes more wrong cues than any wording (`docs/reports/local-validation-audit.md:69`) | R |
 
 ## 6. Only with a change of the unit

@@ -144,12 +144,12 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
     const a = road ?? tk;
     return Math.abs(a) >= 20 ? a : (a >= 0 ? 25 : -25);                                // at least "slight"
   };
-  const judge = d => { const c = choice(d); return c ? angleOf(c) : null; };
-  const roadAngle = d => { const c = choice(d); return c && c.road !== null ? angleOf(c) : null; };   // the cue's angle, from the road headings when it has one
+  // the cue at a point: its angle, and whether the angle comes from the road headings
+  const cue = d => { const c = choice(d), a = c && angleOf(c); return a == null ? null : { a, road: c.road !== null }; };
+  const judge = d => cue(d)?.a ?? null;
   const R = runs.filter(r => r.d1 - r.d0 >= 6), points = [];
-  for (let k = 1; k < R.length; k++) { if (R[k].li === R[k - 1].li) continue; const d = R[k - 1].d1, c = choice(d); if (!c) continue;
-    const a = angleOf(c); if (a !== null) points.push({ d, a, road: c.road !== null }); }
+  for (let k = 1; k < R.length; k++) { if (R[k].li === R[k - 1].li) continue; const d = R[k - 1].d1, q = cue(d); if (q) points.push({ d, ...q }); }
   let unmatched=0,run=0,longestUnmatched=0;
   for(const li of M){run=li<0?run+STEP:0;if(li<0)unmatched+=STEP;longestUnmatched=Math.max(longestUnmatched,run);}
-  return { points, judge, roadAngle, matched, straightPassage, evidence:{unmatchedMeters:unmatched,longestUnmatchedMeters:longestUnmatched} };
+  return { points, judge, cue, matched, straightPassage, evidence:{unmatchedMeters:unmatched,longestUnmatchedMeters:longestUnmatched} };
 }
