@@ -119,7 +119,7 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
     return true;
   };
   // 2. the choice at a point: branches of all roads that pass within 8 m, relative to the arriving direction
-  const judge = d => {
+  const choice = d => {
     if (d < 15 || d > total - 15) return null;
     if(straightPassage(d))return null;
     const p = at(d), hin = hdg(at(d - 15), p), tk = adiff(hdg(p, at(d + 15)), hin), alts = [];
@@ -131,12 +131,25 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
     if (arms.length < 3) return null;
     const other = alts.filter(q => Math.abs(q) < 150 && Math.abs(adiff(q, tk)) > 20);
     if (!other.length) return null;                                                    // no choice: the road only bends
-    if (other.some(q => Math.abs(q) < Math.abs(tk) + 10)) return Math.abs(tk) >= 20 ? tk : (tk >= 0 ? 25 : -25);   // another way is as straight or straighter: at least "slight"
-    return Math.abs(tk) >= 45 ? tk : null;                                             // the straightest way: only a real turn needs a prompt
+    // The angle of the mapped roads: the arm nearest to the heading of the track, against the arm nearest to the back
+    // direction. Farther than 20 and 40 degrees, the arm is not the rider's (the back arm of another way reads 0 degrees
+    // on a real turn). The chords of the track are noisy (a 25-degree fork reads over 40 degrees); the road headings are not.
+    const arm = heading => { let best = null; for (const q of arms) { const e = Math.abs(adiff(q, heading)); if (!best || e < best[0]) best = [e, q]; } return best; };
+    const out = arm(tk), back = arm(180);
+    return { tk, other, road: out[0] <= 20 && back[0] <= 40 ? adiff(out[1], adiff(back[1], 180)) : null };
   };
+  const angleOf = ({tk, other, road}) => {
+    const fork = other.some(q => Math.abs(q) < Math.abs(tk) + 10);                     // another way is as straight or straighter
+    if (!fork && Math.abs(tk) < 45) return null;                                       // the straightest way: only a real turn needs a prompt
+    const a = road ?? tk;
+    return Math.abs(a) >= 20 ? a : (a >= 0 ? 25 : -25);                                // at least "slight"
+  };
+  const judge = d => { const c = choice(d); return c ? angleOf(c) : null; };
+  const roadAngle = d => { const c = choice(d); return c && c.road !== null ? angleOf(c) : null; };   // the cue's angle, from the road headings when it has one
   const R = runs.filter(r => r.d1 - r.d0 >= 6), points = [];
-  for (let k = 1; k < R.length; k++) { if (R[k].li === R[k - 1].li) continue; const d = R[k - 1].d1, a = judge(d); if (a !== null) points.push({ d, a }); }
+  for (let k = 1; k < R.length; k++) { if (R[k].li === R[k - 1].li) continue; const d = R[k - 1].d1, c = choice(d); if (!c) continue;
+    const a = angleOf(c); if (a !== null) points.push({ d, a, road: c.road !== null }); }
   let unmatched=0,run=0,longestUnmatched=0;
   for(const li of M){run=li<0?run+STEP:0;if(li<0)unmatched+=STEP;longestUnmatched=Math.max(longestUnmatched,run);}
-  return { points, judge, matched, straightPassage, evidence:{unmatchedMeters:unmatched,longestUnmatchedMeters:longestUnmatched} };
+  return { points, judge, roadAngle, matched, straightPassage, evidence:{unmatchedMeters:unmatched,longestUnmatchedMeters:longestUnmatched} };
 }

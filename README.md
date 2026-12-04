@@ -73,8 +73,9 @@ Open https://bariskayhan93.github.io/cc700-map/ in Chrome on Android. The page h
 2. **Map:** text size (12, 14 or 16 px), way back (1, 2 or 3 km), names, climb chart. **More layers** has the rest.
    The page keeps these choices.
 3. **Route:** push **Choose GPX**, or share a GPX file to the page. The page makes the route and shows it as the unit
-   will: **Play** at 1×, 4× or 8×, or move the slider. The first route in a new area makes its map cells from the
-   map data file (Mac, 9 cells: 17 s; a phone takes longer).
+   will: **Play** at 1×, 4× or 8×, or move the slider. It also names **steps on the route** and the **length on rough
+   ways**. The first route in a new area makes its map cells from the map data file (Mac, 9 cells: 17 s; a phone
+   takes longer).
 4. **Send:** close OnelapFit (it holds the Bluetooth connection), stop the navigation on the CC700, push
    **Send to CC700**. The route menu shows the GPX name. The unit lists 5 routes.
 
@@ -99,7 +100,7 @@ with the climb chart.*
 | **Rough tracks** | Unpaved ways, only where OpenStreetMap has surface or track data. |
 | **Way-back line** | Off the route, a purple line along the streets back to the route. |
 | **Climb chart** | Whole route, the next 3 km enlarged, the climb ahead and the distance left. |
-| **Turn prompts** | From the track and from OpenStreetMap junctions, with a `then left · Street` hint for a second turn within 50 m. |
+| **Turn prompts** | From the track and from OpenStreetMap junctions. The arrow follows the turn at the junction: slight under 40 degrees, a full turn from 40 degrees. A `then left · Street` hint names a second turn within 50 m. A road-name cue needs 50 m from the cue before it. |
 
 ## Map legend
 

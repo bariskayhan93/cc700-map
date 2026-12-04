@@ -38,12 +38,41 @@ export function waypointLandmarks(wpts) {
   return (wpts || []).filter(w => Number.isFinite(w.lat) && Number.isFinite(w.lon) && w.name?.trim())
     .map(w => ({ q: [w.lat, w.lon], type: 'waypoint', name: w.name.trim() }));
 }
-function turnCode(a) {                        // a: degrees, + = right
+// Arrow by the turn angle (degrees, + = right), as the large routing engines word it (docs/research/guidance-cues-2026-12-04.md):
+// straight under 20, slight from 20 (a fork or a small turn) to under 40, left or right from 40, U-turn from 160.
+export function turnCode(a) {
   const x = Math.abs(a);
-  if (x < 20) return [TURN.STRAIGHT, ''];
-  if (x >= 160) return [TURN.UTURN, 'wenden'];
-  if (x < 55) return [a > 0 ? TURN.SLIGHT_RIGHT : TURN.SLIGHT_LEFT, ''];
-  return [a > 0 ? TURN.RIGHT : TURN.LEFT, x >= 120 ? (a > 0 ? 'scharf rechts' : 'scharf links') : ''];
+  if (x < 20) return TURN.STRAIGHT;
+  if (x >= 160) return TURN.UTURN;
+  if (x < 40) return a > 0 ? TURN.SLIGHT_RIGHT : TURN.SLIGHT_LEFT;
+  return a > 0 ? TURN.RIGHT : TURN.LEFT;
+}
+// Route notes for the page, made when the route is made (4 Dec): the steps that the track follows. A steps way counts when
+// all its vertices are within 3 m of the track and it runs along the route (either mapping direction). A staircase that
+// only ends at the track, or stands beside it, is no note. Steps within 50 m of each other are one note. The result is
+// the route distances in metres. Nothing goes into the route file.
+export function routeNotes(P, D, stepWays) {
+  const F = frame(P[0][0]), cell = 50, G = new Map();
+  for (let i = 1; i < P.length; i++) {
+    const [ax, ay] = F.m(P[i - 1][0], P[i - 1][1]), [bx, by] = F.m(P[i][0], P[i][1]);
+    for (let x = Math.floor(Math.min(ax, bx) / cell); x <= Math.floor(Math.max(ax, bx) / cell); x++)
+      for (let y = Math.floor(Math.min(ay, by) / cell); y <= Math.floor(Math.max(ay, by) / cell); y++) { const k = x + ',' + y; (G.get(k) || G.set(k, []).get(k)).push([i, ax, ay, bx, by]); }
+  }
+  // the route piece nearest to a point: its distance, the route distance at its foot, and its index
+  const near = (x, y) => { let best = null; const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [i, ax, ay, bx, by] of G.get((cx + dx) + ',' + (cy + dy)) || []) {
+      const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1e-9)));
+      const d = Math.hypot(x - ax - t * vx, y - ay - t * vy); if (!best || d < best[0]) best = [d, D[i - 1] + t * (D[i] - D[i - 1]), i]; }
+    return best; };
+  const found = [];
+  for (const w of stepWays || []) {
+    const pts = w.pts || []; if (pts.length < 2) continue;
+    const hits = pts.map(p => near(...F.m(p[0], p[1])));
+    if (hits.some(h => !h || h[0] > 3)) continue;                                   // a vertex away from the track: the route does not follow these steps
+    const i = hits[0][2], angle = Math.abs(adiff(brg(pts[0], pts.at(-1)), brg(P[i - 1], P[i])));
+    if (Math.min(angle, 180 - angle) <= 45) found.push(Math.min(...hits.map(h => h[1])));   // along the route, not across it: a staircase that ends here
+  }
+  return found.sort((a, b) => a - b).filter((d, k) => !k || d - found[k - 1] >= 50);
 }
 // nearest road for each point (name, kind, roundabout)
 function matchRoads(P, lines, F) {
@@ -178,7 +207,7 @@ export function decisionPoints(P, D, lines, F, grid) {
   const R = runs.filter(r => r.d1 - r.d0 >= 6); let points = [];
   for (let k = 1; k < R.length; k++) {
     if (R[k].li === R[k - 1].li) continue;
-    const d = R[k - 1].d1, a = judge(d); if(a!==null)points.push({d,a});
+    const d = R[k - 1].d1, a = judge(d); if(a!==null)points.push({d,a,road:true});
   }
   const junctions = junctionCandidates(P,D,lines,F);
   const ownerAt = d => {
@@ -195,7 +224,7 @@ export function decisionPoints(P, D, lines, F, grid) {
     if(a===null)continue;
     const existing=points.find(p=>Math.abs(p.d-node.d)<20 && p.a*a>0);
     if(existing)existing.owner=owner;
-    else points.push({d:node.d,a,owner});
+    else points.push({d:node.d,a,owner,road:true});
   }
   points.sort((a,b)=>a.d-b.d);
   let unmatched = 0, run = 0, longestUnmatched = 0;
@@ -256,7 +285,7 @@ export function buildRoute(gpx, allLines, opt) {
     else if (q.d - D[i - 1] <= 1) i--;
     q.i = i; }
   D = [0]; for (let i = 1; i < P.length; i++) D.push(D[i - 1] + hav(P[i - 1], P[i]));
-  for (const q of DP) if (q.i !== undefined) { let i = q.i; while (i + 1 < P.length && Math.abs(D[i + 1] - q.d) < Math.abs(D[i] - q.d)) i++; dpAngle.set(i, q.a); }
+  for (const q of DP) if (q.i !== undefined) { let i = q.i; while (i + 1 < P.length && Math.abs(D[i + 1] - q.d) < Math.abs(D[i] - q.d)) i++; dpAngle.set(i, q); }
   const at = d => { let i = D.findIndex(x => x >= d); if (i < 0) return P.at(-1); if (i === 0) return P[0]; const f = (d - D[i - 1]) / ((D[i] - D[i - 1]) || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f]; };
   const road = matchRoads(P, lines, F);
   // smooth road names (majority of 5)
@@ -281,15 +310,19 @@ export function buildRoute(gpx, allLines, opt) {
   }
   for(const d of reversals){const i=D.findIndex(x=>Math.abs(x-d)<1);if(i>0){cut.add(i);retraced.add(i);turnAngle[i]=180;}}
   // decision points win over shape turns and name changes close to them (one junction = one section end)
-  // (angle: the larger of the two when they agree, the 15 m chord of the junction test cuts corners)
-  for (const [i, a] of dpAngle) { let ang = a;
-    for (const c of [...cut]) if (Math.abs(D[c] - D[i]) < (turnAngle[c] !== undefined ? 12 : 15) && !(retraced.has(c) && Math.abs(a) < 160)) { if (turnAngle[c] !== undefined && turnAngle[c] * a > 0 && Math.abs(turnAngle[c]) > Math.abs(ang)) ang = turnAngle[c]; cut.delete(c); delete turnAngle[c]; }
+  // (angle: that of the mapped roads when the decision point has it. Else the larger of the two when they agree, because
+  // the 15 m chord of the junction test cuts corners. A noisy shape angle must not turn a 25-degree fork into a turn.)
+  for (const [i, q] of dpAngle) { const a = q.a; let ang = a;
+    for (const c of [...cut]) if (Math.abs(D[c] - D[i]) < (turnAngle[c] !== undefined ? 12 : 15) && !(retraced.has(c) && Math.abs(a) < 160)) { if (!q.road && turnAngle[c] !== undefined && turnAngle[c] * a > 0 && Math.abs(turnAngle[c]) > Math.abs(ang)) ang = turnAngle[c]; cut.delete(c); delete turnAngle[c]; }
     cut.add(i); turnAngle[i] = ang; }
   if(navigationPolicy==='legacy') {
     if(NET)for(const c of [...cut])if(turnAngle[c]!==undefined&&Math.abs(turnAngle[c])>=160&&NET.straightPassage(D[c])){cut.delete(c);delete turnAngle[c];}
     if (NET) for (const c of [...cut]) if (turnAngle[c] !== undefined && !dpAngle.has(c) && NET.matched(D[c]) && Math.abs(turnAngle[c]) < 160) {
       let keep=false;for(let e=-10;e<=10&&!keep;e+=2)keep=NET.judge(D[c]+e)!==null;
       if(!keep){delete turnAngle[c];cut.delete(c);if(nm[c]!==nm[c-1]&&nm[c]&&nm[c-1])cut.add(c);}
+      // The arrow of a kept shape turn comes from the road headings of its evidence when they agree in direction: the
+      // shape angle of a noisy track reads 43 degrees on a 25-degree fork (4 Dec).
+      else for(let e=-10;e<=10;e+=2){const a=NET.roadAngle(D[c]+e);if(a!==null&&a*turnAngle[c]>0){turnAngle[c]=a;break;}}
     }
   } else {
   // Shape turns may be a few metres from their network evidence. Associate that
@@ -300,7 +333,7 @@ export function buildRoute(gpx, allLines, opt) {
     let evidence = null;
     for (const offset of [0,-2,2,-4,4,-6,6,-8,8,-10,10]) {
       const choice = NET.judge(D[c] + offset);
-      if (choice !== null && choice * turnAngle[c] > 0) { evidence = { c, d: D[c] + offset, offset: Math.abs(offset), owner: NET.ownerAt(D[c]+offset) }; break; }
+      if (choice !== null && choice * turnAngle[c] > 0) { evidence = { c, d: D[c] + offset, offset: Math.abs(offset), owner: NET.ownerAt(D[c]+offset), angle: choice }; break; }
     }
     const keep = evidence !== null;
     if (keep) shapeEvidence.push(evidence);
@@ -309,15 +342,18 @@ export function buildRoute(gpx, allLines, opt) {
   const ownedEvidence = DP.map(q => ({d:q.d,a:q.a,owner:q.owner}));
   for (const q of shapeEvidence.sort((a,b) => a.offset - b.offset || a.c - b.c)) {
     if (ownedEvidence.some(p => p.a * turnAngle[q.c] > 0 && (p.owner && q.owner ? p.owner === q.owner && Math.abs(p.d-q.d)<35 : Math.abs(p.d-q.d)<12))) { cut.delete(q.c); delete turnAngle[q.c]; }
-    else ownedEvidence.push({ d: q.d, a: turnAngle[q.c], owner:q.owner });
+    else { ownedEvidence.push({ d: q.d, a: q.angle, owner:q.owner }); turnAngle[q.c] = q.angle; }   // the arrow from the road headings
   }
   }
   const wp = {}; for (const w of gpx.wpts || []) { let bi = -1, bd = 40; P.forEach((p, i) => { const d = hav(p, [w.lat, w.lon]); if (d < bd) { bd = d; bi = i; } }); if (bi > 0 && bi < P.length - 1) { cut.add(bi); wp[bi] = w.name || 'Checkpoint'; } }
   let B = [0, ...[...cut].sort((a, b) => a - b), P.length - 1].filter((v, k, a) => k === 0 || v !== a[k - 1]);
   B = B.filter((v, k) => k === 0 || k === B.length - 1 || (D[v] - D[B[k - 1]] >= (turnAngle[v] !== undefined ? T.minSec : 15) || wp[v]));
-  // a section end without a turn (name change) shortly before a turn: drop it. The short section is often passed between
-  // two GPS fixes, and the firmware then never shows the turn at its end (desk simulator, ride 2026-11-12 at 775 m).
-  if (!opt.classic) B = B.filter((v, k) => k === 0 || k === B.length - 1 || turnAngle[v] !== undefined || wp[v] || !(turnAngle[B[k + 1]] !== undefined && D[B[k + 1]] - D[v] < THEN));
+  // a section end without a turn (name change) within THEN of a cue: drop it. Shortly before a turn: the short section is
+  // often passed between two GPS fixes, and the firmware then never shows the turn at its end (desk simulator, ride
+  // 2026-11-12 at 775 m). Shortly after any cue (4 Dec): one cue at a time; 50 m is about 10 s at 18 km/h. The cue before
+  // then names the road of the longer section.
+  if (!opt.classic) B = B.filter((v, k) => k === 0 || k === B.length - 1 || turnAngle[v] !== undefined || wp[v] ||
+    !((turnAngle[B[k + 1]] !== undefined && D[B[k + 1]] - D[v] < THEN) || (k > 0 && D[v] - D[B[k - 1]] < THEN)));
   // file points: no gap > GAP m. The CC700 measures off-route as distance to the nearest route POINT (log min_dst), so the
   // 2.5 m simplification left 350 m gaps on straight roads and a false "off route" at ~220 m (ride 2026-11-11).
   // OnelapFit routes: median gap 9 m. Points are added only in the file; turn and name analysis use P as before.
@@ -344,8 +380,8 @@ export function buildRoute(gpx, allLines, opt) {
   const secs = [];
   for (let k = 0; k < B.length - 1; k++) {
     const i0 = B[k], i1 = B[k + 1], r = road[Math.min(i1 - 1, i0 + Math.floor((i1 - i0) / 2))];
-    const [dir, q] = k + 1 < B.length - 1 ? turnCode(turnAngle[i1] ?? (NET ? 0 : A[i1])) : [0, ''];
-    secs.push({ dist: D[i1], i0, i1, name: nm[Math.floor((i0 + i1) / 2)] || UNNAMED[r.kind] || 'Weg', round: r.round, type: k + 1 < B.length - 1 ? 1 : 2, dir, q });
+    const deg = turnAngle[i1] ?? (NET ? 0 : A[i1]), dir = k + 1 < B.length - 1 ? turnCode(deg) : TURN.STRAIGHT;
+    secs.push({ dist: D[i1], i0, i1, name: nm[Math.floor((i0 + i1) / 2)] || UNNAMED[r.kind] || 'Weg', round: r.round, type: k + 1 < B.length - 1 ? 1 : 2, dir, deg: Math.round(deg * 10) / 10 });
   }
   // text shown for a section: street name; unnamed ways by type; checkpoints. The map and the icon show the rest.
   secs.forEach((s, k) => {
@@ -437,12 +473,15 @@ export function buildRoute(gpx, allLines, opt) {
   // 6. map layer
   const sections = secs.map(s => { const a = []; for (let i = s.i0; i <= s.i1; i++) a.push([P[i][0], P[i][1], D[i] * 100]); return a; });
   const mopt = { ...(opt.map || {}) };
+  // rough parts of the route: ranges in cm along the route, from 20 m. The map draws brown dots on them; the page shows
+  // their length as a route note.
+  const roughRanges = P.reduce((a, p, i) => { if (road[i]?.fl & 64) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000);
   const map = buildStyledSection(sections, { lines: styledLines(allLines, mopt), areas: (opt.areas || []),      // options: real carriageways (lanes), detail ways (details)
       green: (opt.green || []), water: (opt.water || []),
       rails: (opt.rails || []), trams: (opt.trams || []), wlines: (opt.wlines || []),
       signals: (opt.signals || []), stops: (opt.stops || []), landmarks: [...(opt.landmarks || []), ...waypointLandmarks(gpx.wpts)], opt: mopt,
       routeNames: new Set(secs.map(s => s.name)),                                   // A3: names of the route streets first
-      rough: P.reduce((a, p, i) => { if (mopt.rough !== false && (road[i]?.fl & 64)) { const l = a.at(-1); if (l && l[1] >= D[i - 1] * 100) l[1] = D[i] * 100; else a.push([D[i] * 100, D[i] * 100]); } return a; }, []).filter(x => x[1] - x[0] >= 2000) }, F);
+      rough: mopt.rough !== false ? roughRanges : [] }, F);
   if (mopt.poiSymbols!==false && map.stat.blocks.some(b=>b.poiSymbols) &&
       Math.ceil((out.n+map.bytes.length)/4096)*4096>4_000_000)
     return buildRoute(gpx,allLines,{...opt,map:{...opt.map,poiSymbols:false}});
@@ -458,6 +497,7 @@ export function buildRoute(gpx, allLines, opt) {
   if (maxInputGapMeters > 50 && navigationEvidence.longestUnmatchedMeters >= 20) navigationEvidence.warnings.push('sparse-unmatched-route');
   navigationEvidence.streetGap = streetGap(gpx.pts, allLines);   // js/street_gap.js: map data along the route
   if (navigationEvidence.streetGap.meters >= STREET_GAP_WARN) navigationEvidence.warnings.push('no-street-data');
-  return { file: padded, sections: secs, distance: total, mapBlocks: map.blocks, maxBlock: map.maxBlock, mapStat: map.stat, navigationEvidence, navigationPolicy };
+  return { file: padded, sections: secs, distance: total, mapBlocks: map.blocks, maxBlock: map.maxBlock, mapStat: map.stat, navigationEvidence, navigationPolicy,
+    notes: { steps: routeNotes(P, D, opt.stepWays), rough: roughRanges.reduce((s, x) => s + x[1] - x[0], 0) / 100 } };   // route notes of the page (4 Dec)
 }
 function box(pts, F) { let b = [1e18, 1e18, -1e18, -1e18]; for (const p of pts) { const [x, y] = F.m(p[0], p[1]); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return b; }

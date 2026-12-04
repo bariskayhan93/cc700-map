@@ -151,6 +151,7 @@ async function build() {
       speedKmh, id, label: gpx.name, title: gpx.name, nameImage, measureName: nameImageWidth, areas, water, rails, green, wlines, navigationLines,
       trams: layers.trams ? trams : [], signals: layers.signals ? signals : [], stops: layers.stops ? stops : [],
       landmarks: landmarks || [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)
+      stepWays: waybackCells.ways.filter(w => w.tags?.highway === 'steps'),                  // route notes (4 Dec): steps on the route
       map: { ...layers, blockFlags: cc27Flags(sw) },
     });
     // 2 Dec, one design: the detail map near the route (map.handover, 300/450 m) and the far map beyond it, out to the
@@ -181,11 +182,15 @@ async function build() {
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
     osmTiming.parts.forEach((s, i) => log(`pbf part ${i + 1}/${osmTiming.parts.length}: blocks ${s.blocks}, ms ${s.ms}, passes ${s.passMs.join('/')} ms`));
     // 2 Dec: one short status line; warnings on their own line; the details go to the log (?debug).
+    // 4 Dec: route notes as the last lines (js/route.js routeNotes): steps that the route follows, and the length on rough ways.
+    const stepsAt = r.notes.steps.map(d => (d / 1000).toFixed(1)), shown = stepsAt.slice(0, 5);
     const ev = r.navigationEvidence.warnings, g = r.navigationEvidence.streetGap;
     const warn = [...wbWarn, lines.length ? '' : 'No street data: no map and no street names.',
       ev.includes('no-street-data') ? `No street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: no turn instructions there. Load map data that covers the route.` : '',
       ev.includes('sparse-unmatched-route') ? 'The GPX track has few points and does not follow the streets: turn instructions can be missing.' : '',
-      sw.elevation && !gpx.pts.some(p => p[2] != null) ? 'This GPX has no heights: no climb chart. Export it with heights (Komoot, Strava, RideWithGPS).' : ''].filter(Boolean);
+      sw.elevation && !gpx.pts.some(p => p[2] != null) ? 'This GPX has no heights: no climb chart. Export it with heights (Komoot, Strava, RideWithGPS).' : '',
+      stepsAt.length ? `Steps at km ${shown.join(', ')}${stepsAt.length > shown.length ? ` and ${stepsAt.length - shown.length} more` : ''}: carry your bike.` : '',
+      r.notes.rough >= 100 ? `Rough surface: ${(r.notes.rough / 1000).toFixed(1)} km of ${(r.distance / 1000).toFixed(1)} km.` : ''].filter(Boolean);
     say('sum', [gpx.name, `${(r.distance / 1000).toFixed(1)} km`, `${(r.file.length / 1024).toFixed(0)} KB`, wayback, `${s(tEnd - t0)} s`].filter(Boolean).join(' · '));
     say('warn', warn.join('\n')); $('warn').hidden = !warn.length;
     log(`route ${id}${timing} · wider map context in ${r.mapStat.blocks.filter(b=>b.coverageFloor>0).length}/${r.mapBlocks} blocks` +
