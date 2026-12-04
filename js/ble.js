@@ -11,10 +11,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // WINDOW: ack windows of 10 packets in flight. 30 Nov, Mac over BLE (tools/ble_send_timing.py): 1 window 3.6 KB/s
 // (2.72 MB in 738 s, 735 s ack wait), 2 windows 5.7 KB/s, 4 windows 5.7 KB/s; the unit kept each file (CRC check).
 export const WINDOW = 2;
-// PACKET: data bytes per packet; 200 as OnelapFit. A test page can ask for more with ?pkt=N (201..500; a frame is N + 8
-// bytes, GATT max 512). Not known if the stock unit accepts more than 200 (4 Dec test). A retry always uses 200.
+// PACKET: data bytes per packet, as OnelapFit. 4 Dec phone test: the unit gave no ack for 400 B packets (the page
+// retried with 200 B), so 200 stays.
 export const PACKET = 200;
-const testPacket = () => { const n = +new URLSearchParams(globalThis.location?.search ?? '').get('pkt'); return n > PACKET && n <= 500 ? n : PACKET; };
 export class CC700 {
   constructor(log) { this.log = log || (() => {}); this.q = []; }
   async connect() {
@@ -75,7 +74,7 @@ export class CC700 {
     for (let t = 1; ; t++) {
       const as = name.replace(/(\d{8})\.bin$/, (m, d) => String(+d + t - 1).padStart(8, '0') + '.bin');   // the menu shows route_ + 8 digits only
       const prog = onProgress && ((bytes, total) => onProgress(bytes, total, t));   // t: the attempt; a retry starts at 0 bytes
-      try { await this.sendOnce(as, file, ts, prog, t === 1 ? WINDOW : 1, t === 1 ? testPacket() : PACKET); return as; }   // a retry waits for each ack
+      try { await this.sendOnce(as, file, ts, prog, t === 1 ? WINDOW : 1, PACKET); return as; }   // a retry waits for each ack
       catch (e) { if (t >= tries || !this.dev.gatt.connected) throw e; this.log(`attempt ${t} failed: ${e.message}; retry`); await sleep(2000); }
     }
   }
