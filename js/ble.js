@@ -11,6 +11,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // WINDOW: ack windows of 10 packets in flight. 30 Nov, Mac over BLE (tools/ble_send_timing.py): 1 window 3.6 KB/s
 // (2.72 MB in 738 s, 735 s ack wait), 2 windows 5.7 KB/s, 4 windows 5.7 KB/s; the unit kept each file (CRC check).
 export const WINDOW = 2;
+// PACKET: data bytes per packet; 200 as OnelapFit. A test page can ask for more with ?pkt=N (201..500; a frame is N + 8
+// bytes, GATT max 512). Not known if the stock unit accepts more than 200 (4 Dec test). A retry always uses 200.
+export const PACKET = 200;
+const testPacket = () => { const n = +new URLSearchParams(globalThis.location?.search ?? '').get('pkt'); return n > PACKET && n <= 500 ? n : PACKET; };
 export class CC700 {
   constructor(log) { this.log = log || (() => {}); this.q = []; }
   async connect() {
@@ -70,19 +74,19 @@ export class CC700 {
   async sendFile(name, file, ts, onProgress, tries = 3) {
     for (let t = 1; ; t++) {
       const as = name.replace(/(\d{8})\.bin$/, (m, d) => String(+d + t - 1).padStart(8, '0') + '.bin');   // the menu shows route_ + 8 digits only
-      try { await this.sendOnce(as, file, ts, onProgress, t === 1 ? WINDOW : 1); return as; }   // a retry waits for each ack
+      try { await this.sendOnce(as, file, ts, onProgress, t === 1 ? WINDOW : 1, t === 1 ? testPacket() : PACKET); return as; }   // a retry waits for each ack
       catch (e) { if (t >= tries || !this.dev.gatt.connected) throw e; this.log(`attempt ${t} failed: ${e.message}; retry`); await sleep(2000); }
     }
   }
-  async sendOnce(name, file, ts, onProgress, window = WINDOW) {
-    const n = Math.ceil(file.length / 200), crc = crc16xmodem(file);
+  async sendOnce(name, file, ts, onProgress, window = WINDOW, size = PACKET) {
+    const n = Math.ceil(file.length / size), crc = crc16xmodem(file), t0 = Date.now();
     const ok = v => v[0] === 0xb0 && v[1] === 0xf5;
     if (!await this.cmdOn(this.cmd, [0xb0, 0xf2, 0x01, 0x24, 0x01, 0, 0, 0, 0, 0x01, 0x00, ...le(ts, 4), 0, 0, 0, 0, 0, 0], ok)) throw new Error('no answer to begin');
     const info = [0xb0, 0xf2, 0x01, 0x25, 0x06, 0, 0, 0, 0, 0, 0, ...le(file.length, 4), ...le(n, 2), ...le(crc, 2), 0, 0, 0, 0, ...new TextEncoder().encode(name)];
     const r = await this.cmdOn(this.cmd, info, ok); if (!r) throw new Error('no answer to file info');
     const pending = [];                         // ack windows sent, ack not yet seen
     for (let s = 1; s <= n; s++) {
-      const part = file.subarray((s - 1) * 200, s * 200);
+      const part = file.subarray((s - 1) * size, s * size);
       await this.write(this.data, [0xb0, 0xf2, 0x01, 0x26, ...le(s, 2), ...le(part.length, 2), ...part]);
       if (s % 10 === 0 || s === n) {
         pending.push(s);
@@ -97,7 +101,8 @@ export class CC700 {
       }
     }
     if (!await this.cmdOn(this.cmd, [0xb0, 0xf2, 0x01, 0x24, 0x02, 0, 0, 0, 0, 0x01, 0x02, ...le(ts, 4), 0, 0, 0, 0, 0, 0], ok)) throw new Error('no answer to end');
-    this.log('file sent: ' + name + ' ' + file.length + ' bytes, crc ' + crc.toString(16));
+    const sec = (Date.now() - t0) / 1000;
+    this.log(`file sent: ${name} ${file.length} bytes, crc ${crc.toString(16)}, packet ${size} B, ${sec.toFixed(1)} s, ${(file.length / 1024 / sec).toFixed(1)} KB/s`);
   }
   disconnect() { this.dev && this.dev.gatt.disconnect(); }
 }
