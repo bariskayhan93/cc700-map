@@ -55,7 +55,10 @@ function putVar(out, v) {
 const zig = v => (v < 0 ? -2 * v - 1 : 2 * v);
 
 // opts.frame: 'mid' (format 4) or 'origin' (the version 3 frame: host equality tests only). opts.tolM: thinning.
-export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid', tolM = TOL_M, context = null} = {}) {
+// opts.trim (13 Dec): a cell over 512 entries or 2,048 B gives up its least useful data instead of failing the whole
+// reach: first the extras with the largest route distance, then the nodes with the largest route distance together with
+// every node whose next chain passes through them (no chain may end in a gap). opts.report gets .trimmed {nodes, extras}.
+export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid', tolM = TOL_M, context = null, trim = false, report = null} = {}) {
   if (typeof flagOf !== 'function') throw new Error('encodeWaybackV4 needs flagOf: there is no default grey flag');
   if (!(routeId instanceof Uint8Array) || routeId.length !== 16) throw new Error('route id must be 16 bytes');
   const N0 = model.nodes.length;
@@ -122,6 +125,8 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
   }
   // cells in key order; in a cell the nodes in chain order: a node is followed by its next node where possible. 3 Dec: the
   // other order (a node after its next) gives the version 3 visit order at shared nodes more often, but 4 % more bytes.
+  const layout = () => {
+  const over = [];
   const byKey = new Map();
   for (const i of kept) { const k = keyOf(i); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }
   const keys = [...byKey.keys()].sort((a, b) => a - b);
@@ -149,7 +154,7 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
   const bodies = cells.map(c => {
     const out = [], cx = (c.key & 0xFFFF) << 11, cy = (c.key >>> 16) << 11;
     c.extras.sort((p, q) => (gOf[p.a] - gOf[q.a]) || (gOf[p.b] - gOf[q.b]));
-    if (c.nodes.length + c.extras.length > V4.ENTRIES) fit4('cell entries');
+    if (c.nodes.length + c.extras.length > V4.ENTRIES) { if (!trim) fit4('cell entries'); over.push({c, excess: c.nodes.length + c.extras.length - V4.ENTRIES}); }
     putVar(out, c.nodes.length); putVar(out, c.g0);
     let px = cx, py = cy;
     c.nodes.forEach((i, l) => {
@@ -164,9 +169,43 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
     for (const e of c.extras) { putVar(out, localOf[e.a] * 8 + e.flags); putVar(out, ref(c.key, e.b)); putVar(out, e.lenDm); }
     xg += c.extras.length;
     out.push(0);                                         // the check byte, set below (it needs the header sum)
-    if (out.length > V4.BODY_MAX) fit4('cell body');
+    if (out.length > V4.BODY_MAX) { if (!trim) fit4('cell body'); over.push({c, excess: Math.ceil((out.length - V4.BODY_MAX) / 4)}); }
     return out;
   });
+  return {cells, bodies, g, xg, over};
+  };
+  let out = layout(), trimmedNodes = 0, trimmedExtras = 0;
+  while (out.over.length) {
+    const drop = new Uint8Array(N0), dropEx = new Set();
+    for (const {c, excess} of out.over) {
+      const n = Math.max(1, excess);
+      if (c.extras.length) {
+        c.extras.slice().sort((p, q) => Math.max(steps[q.a], steps[q.b]) - Math.max(steps[p.a], steps[p.b])).slice(0, n).forEach(e => dropEx.add(e));
+      } else {
+        c.nodes.filter(i => kNext(i) >= 0).sort((p, q) => steps[q] - steps[p]).slice(0, n).forEach(i => { drop[i] = 1; });
+      }
+    }
+    if (!dropEx.size && !drop.some(Boolean)) fit4('cell entries');   // only route nodes left in a full cell
+    // close under predecessors: a node whose next chain reaches a dropped node is dropped too
+    const state = new Int8Array(N0);   // 0 unknown, 1 keep, -1 drop
+    for (const i of kept) {
+      const path = [];
+      let j = i;
+      while (j >= 0 && !state[j] && !drop[j]) { path.push(j); j = kNext(j); }
+      const v = j >= 0 && (drop[j] || state[j] === -1) ? -1 : 1;
+      if (j >= 0 && drop[j]) state[j] = -1;
+      for (const k of path) state[k] = v;
+    }
+    let n = 0;
+    for (const i of kept) if (state[i] === 1) kept[n++] = i; else trimmedNodes++;
+    kept.length = n;
+    n = 0;
+    for (const e of ex0) if (!dropEx.has(e) && state[e.a] === 1 && state[e.b] === 1) ex0[n++] = e; else trimmedExtras++;
+    ex0.length = n;
+    if (!kept.length) fit4('trim left no node');
+    out = layout();
+  }
+  const {cells, bodies, g, xg} = out;
   const bodyBytes = bodies.reduce((s, b) => s + b.length, 0), C = cells.length;
   const bytes = new Uint8Array(HEADER + 8 * (C + 1) + bodyBytes), dv = new DataView(bytes.buffer);
   bytes.set([0x43, 0x43, 0x57, 0x42], 0);
@@ -186,6 +225,7 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
     bytes[at + off + n - 1] = (256 - (sum & 255)) & 255;
     off += n;
   });
+  if (report) report.trimmed = {nodes: trimmedNodes, extras: trimmedExtras};
   return bytes;
 }
 

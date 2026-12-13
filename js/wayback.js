@@ -58,7 +58,9 @@ export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k',
   const tree = context ? withinMap(graph, context) : graph;
   const encode = model => {
     const points = model.nodes.map(n => n.point);
-    return {bytes: encodeWaybackV4(model, routeId, greyFlags(routeBytes, makeFrame(points, {mid: true})), {context})};   // thinned inside
+    const report = {};
+    const bytes = encodeWaybackV4(model, routeId, greyFlags(routeBytes, makeFrame(points, {mid: true})), {context, trim: true, report});   // thinned inside; a full cell trims (13 Dec)
+    return {bytes, trimmed: report.trimmed};
   };
   const make = (rch, prefer = forward) => {
     const model = buildWaybackModel(tree, route, {reach: rch, forward: prefer, context});
@@ -146,7 +148,8 @@ export async function addWayback(routeBytes, {maxBytes = 0, reach = 'line2k', ce
   if (!made) throw new Error(maxBytes ? 'way-back data exceeds ' + maxBytes + ' bytes' : 'way-back data does not fit ' + FORMAT_LIMIT);
   if (!made.model.stats.stored) throw new Error('no stored street');
   const header = new DataView(made.bytes.buffer, made.bytes.byteOffset);
-  const stats = {...made.model.stats, encodedNodes: header.getUint32(52, true), encodedExtras: header.getUint32(56, true)};
+  const stats = {...made.model.stats, encodedNodes: header.getUint32(52, true), encodedExtras: header.getUint32(56, true),
+    trimmedNodes: made.trimmed?.nodes ?? 0, trimmedExtras: made.trimmed?.extras ?? 0};
   return {wayback: made.bytes, bytes: made.bytes.length, reach: made.reach, stats,
     snapshot, graph: made.graph, boxes: src.boxes, bbox: src.bbox, route, made: {reach: r, maxBytes}};
 }
