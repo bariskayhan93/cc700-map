@@ -73,3 +73,28 @@ const multi = Uint8Array.from(Array.from({length: 5}, (_, i) => [...extract({
 const gates = await pbfRegion(bytesSource(multi), ['1023,85']);
 assert.deepEqual(gates.nodesAnswer(1023, 85).map(n => [n.id, n.tags.name]),
   [0, 1, 2, 3, 4].map(i => [2 ** 33 + i, 'Tor ' + i]));
+
+// A directory can cross worker boundaries. The skipped block is still available
+// for far geometry, and changing the requested cell must use its own bounds.
+const indexed = bytesSource(two);
+const first = await pbfRegion(indexed, ['1023,85']);
+const again = bytesSource(two);
+again.directory = structuredClone(indexed.directory);
+const warm = await pbfRegion(again, ['1023,85']);
+assert.equal(warm.stats.scanned, 1);
+assert.deepEqual(warm.mapAnswer(1023,85), first.mapAnswer(1023,85));
+assert.equal(warm.time, first.time);
+const moved = await pbfRegion(again, ['1026,85']);
+assert.equal(moved.stats.nearNodes, 1);
+assert.deepEqual(moved.mapAnswer(1026,85), (await pbfRegion(bytesSource(two), ['1026,85'])).mapAnswer(1026,85));
+again.directory.size++;
+assert.equal((await pbfRegion(again, ['1023,85'])).stats.scanned, 2);
+
+// Relations can live in a distant block and reference a nearby untagged way.
+const distant = bytesSource(Uint8Array.from([
+  ...extract({nodes, ways}), ...extract({nodes:[[200,53,8]], ways:[], rels}),
+]));
+await pbfRegion(distant, ['1060,100']);
+const local = await pbfRegion(distant, ['1023,85']);
+assert.deepEqual(local.mapAnswer(1023,85), map);
+assert.deepEqual(local.nodesAnswer(1023,85), nn);

@@ -19,3 +19,11 @@ The previous ride used the deployed build. Returning to the start left roughly 5
 ## Short field check
 
 The hypothesis is that rounded-corner cue placement contributes to a late countdown. On the existing compatible firmware use a fresh, unused route ID for a familiar loop with a sharp corner, broad turn, close fork and separate finish. Record the original selected route and preserve original files. Limit to 15 minutes. A mounted recorder or observer should capture the display with timestamps aligned to FIT. Compare first heading change, card switch and selected branch. A delay on sharp and broad turns alike points to a wider issue. Early dismissal before the correct exit fails the test. Record any blank screen with popup timing and position. Stop safely for missing guidance or a restart and preserve logs. Remove only the new test file, restore the original selection and confirm its map and guidance. Run the separate D2 procedure only with its stated precautions.
+
+## Follow-up · PBF scan reuse
+
+Implemented same-session block reuse for the most recently converted region. The first pass records each block's kinds, node ID range and cell bounds. Later batches skip unrelated first-pass blocks, retain all relations, and still read any distant coordinates needed by a selected way. A replacement import, a different file, missing directory or mismatched size starts a full scan. Reloading clears the in-memory directory. No change to firmware, route format or cell batch size.
+
+On the December Düsseldorf extract, a neighbouring 17-cell conversion spanning two batches took 37.147 s at commit 2ce625f and 33.453 s with reuse. First-pass reads fell from 2,898 blocks per batch to 2,328 and 2,338. SHA-256 matched for both the initial cell and the 17-cell run, excluding the cache write timestamp. The directory serialized to 299,841 bytes. Node process peak RSS including the entire extract was about 1,887 and 1,822 MiB respectively. These are single host samples. Cold timings varied with concurrent work. Phone speed, heap usage and final device rendering remain unmeasured.
+
+Run `node tools/benchmark_pbf_directory.mjs path/to/duesseldorf-regbez-261201-internal.osm.pbf` with and without `--full-scan` to isolate reuse on the current code. Map data © OpenStreetMap contributors.

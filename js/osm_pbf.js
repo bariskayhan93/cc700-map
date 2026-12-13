@@ -4,7 +4,7 @@
 // type then id. buildCell and nodeCell then make the cells as before. tools/pbf_parity.mjs compares both.
 //
 // Passes over the file (the file is never in memory as a whole; src.read gives one part):
-// 1. every block: the coordinates of the nodes near the selected cells, the tagged nodes, the relations we keep;
+// 1. every block on first use, then overlapping node blocks and all relation blocks: the coordinates of the nodes near the selected cells, the tagged nodes, the relations we keep;
 // 2. the way blocks: the ways we keep (our tags and a node near the cells, or a member of a relation we keep);
 // 3. the node blocks: the coordinates of the other nodes of these ways (a way keeps its full geometry, as in Overpass).
 // "Near" is the cell or one of its 8 neighbours (>= 5.5 km): a way that crosses a cell has a node near it, unless one
@@ -184,12 +184,22 @@ const PASS = ['nodes', 'ways', 'far nodes'];
 export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const cells = new Set(cellKeys), near = new Set(), t0 = Date.now();
   for (const k of cells) { const [r, c] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.add(key(r + i, c + j)); }
-  const isNear = (la, lo) => near.has(key(Math.floor(la / 1e7 / DLAT), Math.floor(lo / 1e7 / DLON)));
-  const coords = new Coords(), tagged = [], rels = new Map(), blocks = [];
-  let time = null, cur = null;
+  // The directory belongs to one immutable source. Never skip mixed relation blocks.
+  const cached = src.directory?.size === src.size ? src.directory : null;
+  const blocks = cached?.blocks ?? [], coords = new Coords(), tagged = [], rels = new Map();
+  let time = cached?.time ?? null, cur, scanned = 0;
+  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity;
+  for (const k of cells) {
+    const [r, c] = k.split(',').map(Number);
+    south = Math.min(south, r - 1); north = Math.max(north, r + 1);
+    west = Math.min(west, c - 1); east = Math.max(east, c + 1);
+  }
+  const relevant = b => (b.kinds & 4) || (b.n >= south && b.s <= north && b.e >= west && b.w <= east);
   const report = (pass, f) => onProgress?.((pass + f) / 3, `pass ${pass + 1}/3 (${PASS[pass]})`);
   const each = async (pass, want, on, pick = () => true) => {   // blocks of the kinds in want (0: all, pass 1) that pick accepts
-    const list = want ? blocks.filter(b => b.kinds & want && pick(b)) : blocks, bytes = list.reduce((s, b) => s + b.size, 0);
+    const list = want ? blocks.filter(b => b.kinds & want && pick(b)) : cached ? blocks.filter(relevant) : blocks;
+    if (!pass) scanned = list.length;
+    const bytes = list.reduce((s, b) => s + b.size, 0);
     let read = 0;
     // Overlap decompression for ordinary blocks, consuming results in source order.
     for (let i = 0; i < list.length; i += 4) {
@@ -198,7 +208,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
       for (const [j, b] of batch.entries()) {
         cur = b;
         const kinds = primitive(data[j], on);
-        if (!want) b.kinds = kinds;
+        if (!want && !cached) b.kinds = kinds;
         read += b.size;
         report(pass, bytes ? read / bytes : 1);
       }
@@ -206,16 +216,29 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
     report(pass, 1);   // also when the pass reads nothing: the bar then moves on
   };
   // pass 1: the block list, near node coordinates, tagged nodes, relations with our tags
-  for (let off = 0; off < src.size;) {
+  for (let off = 0; !cached && off < src.size;) {
     const b = await blob(src, off); off = b.next;
     if (b.type === 'OSMHeader') time = header(await blobData(src, b.off, b.size)).time;
-    else if (b.type === 'OSMData') blocks.push({...b, lo: Infinity, hi: -Infinity});
+    else if (b.type === 'OSMData') blocks.push({off: b.off, size: b.size, lo: Infinity, hi: -Infinity, s: Infinity, n: -Infinity, w: Infinity, e: -Infinity});
   }
   await each(0, 0, {
-    node(id, la, lo, t) { if (id < cur.lo) cur.lo = id; if (id > cur.hi) cur.hi = id;   // the node ids of the block (pass 3 skips blocks)
-      if (!isNear(la, lo)) return; coords.add(id, la, lo); if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t}); },
+    node(id, la, lo, t) {
+      const r = Math.floor(la / 1e7 / DLAT), c = Math.floor(lo / 1e7 / DLON);
+      if (!cached) {
+        if (id < cur.lo) cur.lo = id;
+        if (id > cur.hi) cur.hi = id;
+        if (r < cur.s) cur.s = r;
+        if (r > cur.n) cur.n = r;
+        if (c < cur.w) cur.w = c;
+        if (c > cur.e) cur.e = c;
+      }
+      if (r < south || r > north || c < west || c > east || !near.has(key(r, c))) return;
+      coords.add(id, la, lo);
+      if (t && (nodeOnly(t) || poi(t))) tagged.push({id, la, lo, t});
+    },
     rel(id, members, t) { if (mapRel(t) || poi(t)) rels.set(id, {id, members, t}); },
   });
+  if (!cached && Object.hasOwn(src, 'directory')) src.directory = {size: src.size, time, blocks};
   coords.finish();
   coords.indexIds();
   const t1 = Date.now();
@@ -259,7 +282,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const relGeom = r => ({type: 'relation', id: r.id, members: r.members.map(m => m.type === 'way' && ways.has(m.ref) ? {...m, geometry: geom(ways.get(m.ref).pts)}
     : m.type === 'node' && pt(m.ref) ? {...m, lat: pt(m.ref)[0] / 1e7, lon: pt(m.ref)[1] / 1e7} : {...m}), tags: r.t});
   return {
-    time, stats: {blocks: blocks.length, nearNodes: coords.n, farNodes: far.n, ways: ways.size, relations: rels.size, taggedNodes: tagged.length, incompleteWays: incomplete, ms: Date.now() - t0, passMs: [t1 - t0, t2 - t1, t3 - t2]},
+    time, stats: {blocks: blocks.length, scanned, nearNodes: coords.n, farNodes: far.n, ways: ways.size, relations: rels.size, taggedNodes: tagged.length, incompleteWays: incomplete, ms: Date.now() - t0, passMs: [t1 - t0, t2 - t1, t3 - t2]},
     mapAnswer(r, c) {                          // js/osm.js mapQuery: out geom
       const bx = box7([r * DLAT - MARGIN, c * DLON - MARGIN, (r + 1) * DLAT + MARGIN, (c + 1) * DLON + MARGIN]);
       return [...wayList.filter(w => w.ours && mapWay(w.t) && wayMeets(w, bx)).map(wayGeom), ...relList.filter(x => mapRel(x.t) && relMeets(x, bx)).map(relGeom)];
@@ -274,5 +297,5 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   };
 }
 // A source for pbfRegion from a File or Blob (the page) or from bytes (tests).
-export const blobSource = blob => ({size: blob.size, read: async (off, len) => new Uint8Array(await blob.slice(off, off + len).arrayBuffer())});
-export const bytesSource = bytes => ({size: bytes.length, read: async (off, len) => bytes.subarray(off, off + len)});
+export const blobSource = blob => ({directory: null, size: blob.size, read: async (off, len) => new Uint8Array(await blob.slice(off, off + len).arrayBuffer())});
+export const bytesSource = bytes => ({directory: null, size: bytes.length, read: async (off, len) => bytes.subarray(off, off + len)});

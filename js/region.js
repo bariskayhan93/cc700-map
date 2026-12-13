@@ -74,7 +74,7 @@ async function keep(cache, files) {                                      // the 
 export async function addRegionFiles(chosen) {
   const pbfs = chosen.filter(f => /\.pbf$/i.test(f.name));
   if (!pbfs.length) throw new Error('Choose a .osm.pbf file');
-  const add = [], stamp = Date.now();
+  const add = [], stamp = crypto.randomUUID();
   for (const [i, f] of pbfs.entries()) {
     const info = await pbfInfo(blobSource(f));
     if (!info.bbox) throw new Error(f.name + ': the file has no area box in its header');
@@ -97,7 +97,11 @@ export async function openRegion() {
   const files = await regionFiles();
   return files.length ? joinRegion(files, convertInWorker) : null;
 }
+// Keep only the last imported file's block directory for this page session.
+// Replacement imports get fresh cache keys, even for identical names and sizes.
+let lastScan;
 async function convertInWorker(file, keys, onProgress) {
+  const directory = lastScan?.key === file.key ? lastScan.directory : null;
   const res = await (await caches.open(CACHE)).match(file.key);
   if (!res) throw new Error(`The map data file ${file.name} is gone from this phone. Load it again.`);
   const blob = await res.blob(), worker = new Worker(new URL('./region_worker.js', import.meta.url), {type: 'module'}), out = new Map();
@@ -105,10 +109,14 @@ async function convertInWorker(file, keys, onProgress) {
     return await new Promise((ok, fail) => {
       worker.onmessage = ({data}) => {
         if (data.key) out.set(data.key, data); else if ('progress' in data) onProgress?.(data.progress, data.text);
-        else if (data.error) fail(new Error('Map data: ' + data.error)); else if (data.stats) { out.stats = data.stats; ok(out); }
+        else if (data.error) fail(new Error('Map data: ' + data.error)); else if (data.stats) {
+          lastScan = {key: file.key, directory: data.directory ?? directory};
+          out.stats = data.stats;
+          ok(out);
+        }
       };
       worker.onerror = e => fail(new Error('Map data: the converter stopped (' + (e.message || 'out of memory?') + ')'));
-      worker.postMessage({blob, keys});
+      worker.postMessage({blob, keys, directory});
     });
   } finally { worker.terminate(); }
 }

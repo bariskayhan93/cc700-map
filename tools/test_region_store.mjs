@@ -72,3 +72,24 @@ assert.ok(entries.has(url('region/file.osm.pbf')), 'the earlier file stays where
 await removeRegionFile('Old.osm.pbf');
 assert.ok(!entries.has(url('region/file.osm.pbf')), 'the earlier file is deleted on remove');
 console.log('region store ok');
+
+// Exercise the actual converter across simulated worker lifetimes.
+globalThis.self = {};
+await import('../js/region_worker.js');
+const reused = [];
+globalThis.Worker = class {
+  postMessage(data) {
+    reused.push(Boolean(data.directory));
+    self.postMessage = result => this.onmessage({data: structuredClone(result)});
+    void self.onmessage({data: structuredClone(data)});
+  }
+  terminate() {}
+};
+const same = pbf('Neighbour.osm.pbf', T, BOX_N);
+await addRegionFiles([same]);
+const convert = async () => (await openRegion()).convert(['1023,85']);
+assert.equal((await convert()).size, 1);
+assert.equal((await convert()).size, 1);
+await addRegionFiles([same]);
+assert.equal((await convert()).size, 1);
+assert.deepEqual(reused, [false,true,false], 'replacement discards the directory even at identical size and source time');
