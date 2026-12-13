@@ -11,7 +11,7 @@ const AIR_SAMPLE_M = 25;    // route samples for the straight-line test
 export const REACH = {line1k: {air: 1000, ride: 2000}, line2k: {air: 2000, ride: 4000}, line3k: {air: 3000, ride: 6000}};
 const GRID_M = 50;          // grid cell for route samples (larger than ROUTE_NEAR_M)
 
-class MinHeap {
+export class MinHeap {
   constructor() { this.a = []; }
   get size() { return this.a.length; }
   push(d, v) {
@@ -55,7 +55,7 @@ export function routeSamples(route, stepM) {
 }
 
 // Splits edges longer than SPLIT_M. Both directions of an edge pair share the same new nodes.
-function splitGraph(graph, pts) {
+export function splitGraph(graph, pts) {
   const index = new Map(graph.nodes.map((n, i) => [n.id, i]));
   const edges = [], chains = new Map();
   for (const e of graph.edges) {

@@ -65,3 +65,11 @@ await convertCells(bytesSource(two), ['1023,85'], {onCell: () => {}, onProgress:
 assert.equal(labels[0], 'part 1/1, pass 1/3 (nodes)');
 assert.equal(labels.at(-1), 'part 1/1, pass 3/3 (far nodes)');
 console.log('osm_pbf ok');
+
+// Cross a four-block batch boundary with distinct tag dictionaries and 64-bit ids.
+const multi = Uint8Array.from(Array.from({length: 5}, (_, i) => [...extract({
+  nodes: [[2 ** 33 + i, 51.17, 6.82, {barrier: 'gate', name: 'Tor ' + i}]], ways: [],
+})]).flat());
+const gates = await pbfRegion(bytesSource(multi), ['1023,85']);
+assert.deepEqual(gates.nodesAnswer(1023, 85).map(n => [n.id, n.tags.name]),
+  [0, 1, 2, 3, 4].map(i => [2 ** 33 + i, 'Tor ' + i]));

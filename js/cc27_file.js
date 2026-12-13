@@ -3,6 +3,8 @@
 import {addWayback, waybackSource, REACH_CHAIN} from './wayback.js';
 import {elevationSection} from './elevation_section.js';
 import {SECTION, embedSections} from './wayback_embed.js';
+import {mapContext} from './wayback_coverage.js';
+import {REACH} from './wayback_tree.js';
 import {farSection} from './far_map.js';
 
 export const F_OWN = 1, F_TEXT = 2, F_AA = 8, F_CYC = 16, F_PROJ = 64;   // firmware/common/types.h
@@ -17,42 +19,65 @@ export function cc27Flags({ownLines = true, testText = true, textSize = 0} = {})
 
 // The route file with its sections (2 Dec: one design). routeFile is the handover route (map.handover: detail map near
 // the route only); the far map (type 4) shows the rest out to the reach, OFF_FAR_M when the way back is off. wayback adds the
-// way-back section (type 1). elevation: the type 3 lens chart; it stays in every case. Over the file limit the far map
-// drops to 2 km, then the reach steps down 3 -> 2 -> 1 km. A failed way back gives the file of way back off (far map
-// OFF_FAR_M, from the street source that was loaded; 3 Dec: a way back over its format area keeps the far map); without
-// a far map the file keeps only the route and the chart.
-// report.waybackError / report.farReason say why a section is missing.
+// way-back section (type 1). Always reduce recovery and map reach together.
+// If no covered recovery fits, try the ordinary 700 m map, then the native route and chart.
 export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
   const make = s => s.length ? embedSections(routeFile, s) : routeFile, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
-  for (let r = wayback ? reach : 'line1k'; r;) {
-    let w = null, ws;
-    onStatus?.(0, 'Way-back data from the map cells');
-    try { ws = await waybackSource(routeFile, {reach: r, cells}); } catch (err) { report.waybackError = err.message; if (!wayback) break; wayback = false; r = 'line1k'; continue; }
-    if (wayback) try { w = await addWayback(routeFile, {source: ws}); } catch (err) { report.waybackError = err.message; wayback = false; }
-    const src = cells?.far; let far = null; report.farReason = src ? null : 'no far map data';
-    const reachM = wayback ? {line1k: 1000, line2k: 2000, line3k: 3000}[w.reach] : OFF_FAR_M;
-    for (const fm of reachM > 2000 ? [reachM, 2000] : [reachM]) {
-      try { far = src && farSection(ws, src, undefined, fm); } catch (err) { report.farReason = err.message; far = null; }
-      if (!far) { report.farReason ??= 'no far map cell'; break; }
-      const sections = [...(wayback ? [{type: SECTION.WAYBACK, bytes: w.wayback}] : []), {type: SECTION.FAR, bytes: far.bytes}, ...tail];
+  const attempts = wayback && REACH[reach] ? REACH_CHAIN.slice(REACH_CHAIN.indexOf(reach)) : [];
+  if (wayback && !attempts.length) report.waybackError = 'unknown reach';
+  onStatus?.(0, 'Way-back data from the map cells');
+  // A verified smaller corridor can survive a missing outer cell.
+  const available = cells && !cells.complete && cells.completeMeters>=1200
+    ? {...cells,complete:true,meters:Math.min(cells.meters,cells.completeMeters)} : cells;
+  let source, graph;
+  for (const candidate of [...attempts, null]) {
+    const r = candidate ?? 'line1k', fm = candidate ? REACH[r].air : OFF_FAR_M;
+    try {
+      // A smaller attempt can reuse the complete larger source and street graph.
+      if (!source) source = await waybackSource(routeFile, {reach: r, cells:available});
+      const ws = {...source, reach: r, graph};
+      if (!cells.far) throw Error('no far map data');
+      const far = farSection(ws, cells.far, undefined, fm);
+      if (!far) throw Error('no far map cell');
+      const sections = [{type: SECTION.FAR, bytes: far.bytes}, ...tail];
+      let w;
+      if (candidate) {
+        if (routeFile.length + far.bytes.length > fileLimit) throw Error(over);
+        ws.context = mapContext(routeFile, far.bytes, ws.route, fm);
+        w = await addWayback(routeFile, {source: ws});
+        graph = w.graph;
+      }
+      if (w) sections.unshift({type: SECTION.WAYBACK, bytes: w.wayback});
       const file = make(sections);
-      if (file.length > fileLimit) { report.farReason = over; continue; }
-      Object.assign(report, {waybackBytes: wayback ? w.wayback.length : 0, farBytes: far.bytes.length, farReachM: fm, reach: wayback ? w.reach : null, stats: w?.stats ?? null,
-        farCells: far.cells, farRemovedLines: far.removedLines, farRemovedAreas: far.removedAreas, farReason: null}, wayback ? {waybackError: null} : {});
+      if (file.length > fileLimit) throw Error(over);
+      Object.assign(report, {waybackBytes: w?.bytes ?? 0, farBytes: far.bytes.length, farReachM: fm, reach: candidate, stats: w?.stats ?? null,
+        farCells: far.cells, farRemovedLines: far.removedLines, farRemovedAreas: far.removedAreas, farReason: null});
+      if (w) report.waybackError = null;
       return {file, sections: sections.map(s => s.type), report};
+    } catch (err) {
+      if (candidate) report.waybackError = err.message;
+      report.farReason = err.message;
+      if (!available?.complete || !cells.far) break;
     }
-    if (!wayback) break;
-    if (!far) {                                          // no far map: the way back alone
-      const sections = [{type: SECTION.WAYBACK, bytes: w.wayback}, ...tail], file = make(sections);
-      if (file.length <= fileLimit) { Object.assign(report, {waybackBytes: w.wayback.length, farBytes: 0, reach: w.reach, stats: w.stats}); return {file, sections: sections.map(s => s.type), report}; }
-    }
-    report.waybackError = `${over} with ${w.reach}`;
-    r = REACH_CHAIN[REACH_CHAIN.indexOf(w.reach) + 1];
-    if (!r) { wayback = false; r = 'line1k'; }
   }
   const file = make(tail);
   if (file.length > fileLimit) throw new Error('file too large');
   return {file, sections: tail.map(s => s.type), report};
+}
+
+// Compare on demand using the same loaded cells. Keep only the selected binary.
+export async function compareSmaller(routeFile, selected, {cells, elevation, cancelled = () => false}) {
+  const index = REACH_CHAIN.indexOf(selected.report.reach);
+  if (index < 0) return [];
+  const summary = ({file, report}) => ({reach: report.reach, bytes: file.length, farMeters: report.farReachM ?? 0});
+  const rows = [summary(selected)];
+  for (const reach of [...REACH_CHAIN.slice(index + 1), null]) {
+    if (cancelled()) return [];
+    const result = await cc27Sections(routeFile, {cells, elevation, wayback: !!reach, reach: reach ?? 'line1k'});
+    if (cancelled()) return [];
+    if (result.report.reach === reach || (!reach && !result.report.reach)) rows.push(summary(result));
+  }
+  return rows;
 }

@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const WINDOW = 2;
 // PACKET: data bytes per packet. The stock unit passes the GATT write length as one byte (0x420d3e84, buffer 0x101),
 // so a frame (8 + data) must be at most 255 B: 247. 4 Dec: 400 B got no ack; OnelapFit used 200.
-export const PACKET = 247, SAFE_PACKET = 200;   // a retry uses 200 B, the size OnelapFit uses
+export const PACKET = 200;   // Use the OnelapFit size from the first attempt.
 export class CC700 {
   constructor(log) { this.log = log || (() => {}); this.q = []; }
   async connect() {
@@ -61,8 +61,9 @@ export class CC700 {
   async routeList() {                         // route files on the device
     // answer: b0f5 0142 06 <count> 00 01 01 <name>\0<name>\0...; keep clean names only
     const r = await this.cmdOn(this.cmd, [0xb0, 0xf1, 0x01, 0x42, 0x06], v => v[2] === 0x01 && v[3] === 0x42);
-    if (!r) return [];
+    if (!r || r.length<9 || r[4]!==6) return null;
     const names = new TextDecoder('latin1').decode(r.slice(9)).split('\0').filter(n => /^route_[^\x00-\x1f/]+\.bin$/.test(n));
+    if (names.length!==r[5]) return null;
     this.log('route files on device: ' + JSON.stringify(names));
     return names;
   }
@@ -70,16 +71,24 @@ export class CC700 {
   // so a failed attempt never becomes a route. Retry the whole transfer (known commands only).
   // 2 Dec: the unit keeps the part of a failed transfer (TMP/TEMP_<name>, "continue trans") and appends a restart to it:
   // the size check then fails. So a retry sends under a new name: the 8 digits + 1 (route_12022217 -> route_12022218; route_x_2.bin stayed out of the menu); the result is the name the unit keeps.
-  async sendFile(name, file, ts, onProgress, tries = 3) {
+  async sendFile(name, file, ts, onProgress, tries = 3, existing = []) {
+    if (!/^route_\d{8}\.bin$/.test(name)) throw Error('Invalid route filename');
+    const used=new Set(existing);
+    let id=Number(name.slice(6,14));
     for (let t = 1; ; t++) {
-      const as = name.replace(/(\d{8})\.bin$/, (m, d) => String(+d + t - 1).padStart(8, '0') + '.bin');   // the menu shows route_ + 8 digits only
+      let as;
+      do {
+        as='route_'+String(id).padStart(8,'0')+'.bin';
+        id=(id+1)%100000000;
+      } while(used.has(as));
+      used.add(as);
       const prog = onProgress && ((bytes, total) => onProgress(bytes, total, t));   // t: the attempt; a retry starts at 0 bytes
-      try { await this.sendOnce(as, file, ts, prog, t === 1 ? WINDOW : 1, t === 1 ? PACKET : SAFE_PACKET); return as; }   // a retry waits for each ack
+      try { await this.sendOnce(as, file, ts, prog, t === 1 ? WINDOW : 1); return as; }   // a retry waits for each ack
       catch (e) { if (t >= tries || !this.dev.gatt.connected) throw e; this.log(`attempt ${t} failed: ${e.message}; retry`); await sleep(2000); }
     }
   }
-  async sendOnce(name, file, ts, onProgress, window = WINDOW, size = PACKET) {
-    const n = Math.ceil(file.length / size), crc = crc16xmodem(file), t0 = Date.now();
+  async sendOnce(name, file, ts, onProgress, window = WINDOW) {
+    const size = PACKET, n = Math.ceil(file.length / size), crc = crc16xmodem(file), t0 = Date.now();
     const ok = v => v[0] === 0xb0 && v[1] === 0xf5;
     if (!await this.cmdOn(this.cmd, [0xb0, 0xf2, 0x01, 0x24, 0x01, 0, 0, 0, 0, 0x01, 0x00, ...le(ts, 4), 0, 0, 0, 0, 0, 0], ok)) throw new Error('no answer to begin');
     const info = [0xb0, 0xf2, 0x01, 0x25, 0x06, 0, 0, 0, 0, 0, 0, ...le(file.length, 4), ...le(n, 2), ...le(crc, 2), 0, 0, 0, 0, ...new TextEncoder().encode(name)];
@@ -93,7 +102,7 @@ export class CC700 {
         while (pending.length >= window || (s === n && pending.length)) {
           // 2 Dec: an ack covers every packet before it. Unit log: it got packet 270 and acked it, the page waited for
           // the lost ack of 260 and the unit stopped after 4 s. So any ack >= w counts and clears the older windows.
-          const w = pending[0], a = await this.wait(v => v[0] === 0xb0 && v[1] === 0xf4 && (v[4] | v[5] << 8) >= w, 5000);
+          const w = pending[0], a = await this.wait(v => v[0] === 0xb0 && v[1] === 0xf4 && (v[4] | v[5] << 8) >= w && (v[4] | v[5] << 8) <= s, 5000);
           if (!a) throw new Error('no ack for packet ' + w);
           const got = a[4] | a[5] << 8; while (pending.length && pending[0] <= got) pending.shift();
           onProgress && onProgress(Math.min(file.length, got * size), file.length);   // bytes the unit acked

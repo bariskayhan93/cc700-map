@@ -15,7 +15,7 @@ function nearby(grid,p) {
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const s of grid.get(key(x+dx,y+dy))||[])out.add(s);
   return out;
 }
-export function junctionCandidates(P,D,lines,F) {
+export function junctionCandidates(P,D,lines,F,near=NEAR) {
   const roads=[], local=lines.map(L=>L.pts.map(p=>F.m(p[0],p[1]))), vertices=new Map(), locations=new Map();
   const grade=i=>(lines[i].fl||8)&31;
   const end=(way,p)=>[local[way][0],local[way].at(-1)].some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.0001);
@@ -58,7 +58,7 @@ export function junctionCandidates(P,D,lines,F) {
     for(const {i,a,b} of nearby(trackGrid,node.xy)){
       const vx=b[0]-a[0],vy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy||1)));
       const error=Math.hypot(x-a[0]-t*vx,y-a[1]-t*vy);
-      if(error<=NEAR)projections.push({d:D[i-1]+t*(D[i]-D[i-1]),error});
+      if(error<=near)projections.push({d:D[i-1]+t*(D[i]-D[i-1]),error});
     }
     projections.sort((a,b)=>a.d-b.d);const visits=[];
     for(const q of projections){const last=visits.at(-1);if(last&&q.d-last.end<20){last.end=q.d;if(q.error<last.best.error)last.best=q;}else visits.push({end:q.d,best:q});}

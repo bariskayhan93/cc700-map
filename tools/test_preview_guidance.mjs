@@ -68,3 +68,12 @@ test('arrival uses exact total distance and clamps negative or overshooting repl
   assert.equal(previewGuidance(route, 200, 100.4).remaining, 0);
   assert.equal(previewGuidance(route, -5, 100.4).remaining, 100.4);
 });
+
+import {roughHighlight} from '../js/preview_guidance.js';
+test('highlight rough climbs without bridging missing heights or different roads',()=>{
+  const spans=[[0,200],[400,500]];
+  assert.equal(roughHighlight([]),null);
+  assert.deepEqual(roughHighlight(spans),{from:0,to:200});
+  const profile=[0,50,100,200,400,480,500].map((distance,i)=>({distance,elevation:[1,null,9,7,10,15,12][i]}));
+  assert.deepEqual(roughHighlight(spans,profile),{from:400,to:480,gain:5});
+});

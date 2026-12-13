@@ -73,33 +73,54 @@ function primitive(data, on) {
   const b = new Pb(data), strs = [], groups = []; let gran = 100, latOff = 0, lonOff = 0, kinds = 0;
   while (b.more()) {
     const f = b.key();
-    if (f === 1) { const t = b.sub(); while (t.more()) { if (t.key() === 1) { const [s, e] = t.range(); strs.push(utf8.decode(data.subarray(s, e))); } else t.skip(); } }
+    if (f === 1 && !on.coordinatesOnly) { const t = b.sub(); while (t.more()) { if (t.key() === 1) { const [s, e] = t.range(); strs.push(data.subarray(s, e)); } else t.skip(); } }
     else if (f === 2) groups.push(b.range()); else if (f === 17) gran = b.varint(); else if (f === 19) latOff = b.int64(); else if (f === 20) lonOff = b.int64(); else b.skip();
   }
   const deg7 = gran === 100 && !latOff && !lonOff ? (off, v) => v      // the default precision: the value is already in 1e-7°
     : (off, v) => { const e9 = off + gran * v; if (e9 % 100) throw new Error('PBF: coordinate finer than 1e-7°'); return e9 / 100; };
-  const tags = (keys, vals) => { const t = {}; for (let i = 0; i < keys.length; i++) t[strs[keys[i]]] = strs[vals[i]]; return t; };
+  // Way-only blocks in the first pass and distant ways need no string decoding.
+  const string = i => {
+    const value = strs[i];
+    return value instanceof Uint8Array ? (strs[i] = utf8.decode(value)) : value;
+  };
+  const tags = (keys, vals) => { const t = {}; for (let i = 0; i < keys.length; i++) t[string(keys[i])] = string(vals[i]); return t; };
   for (const [s, e] of groups) {
     const g = new Pb(data, s, e);
     while (g.more()) {
       const f = g.key();
-      if (f === 1) { kinds |= 1; const n = g.sub(); let id = 0, la = 0, lo = 0, k = [], v = [];
-        while (n.more()) { const x = n.key(); if (x === 1) id = n.sint(); else if (x === 2) k = n.packed(); else if (x === 3) v = n.packed(); else if (x === 8) la = n.sint(); else if (x === 9) lo = n.sint(); else n.skip(); }
+      if (f === 1) { kinds |= 1; const n = g.sub(); if (!on.node) continue; let id = 0, la = 0, lo = 0, k = [], v = [];
+        while (n.more()) { const x = n.key(); if (x === 1) id = n.sint(); else if (x === 2 && !on.coordinatesOnly) k = n.packed(); else if (x === 3 && !on.coordinatesOnly) v = n.packed(); else if (x === 8) la = n.sint(); else if (x === 9) lo = n.sint(); else n.skip(); }
         on.node?.(id, deg7(latOff, la), deg7(lonOff, lo), k.length ? tags(k, v) : null); }
-      else if (f === 2) { kinds |= 1; const d = g.sub(); let ids = [], la = [], lo = [], kv = [];
-        while (d.more()) { const x = d.key(); if (x === 1) ids = d.packed(true, true); else if (x === 8) la = d.packed(true, true); else if (x === 9) lo = d.packed(true, true); else if (x === 10) kv = d.packed(); else d.skip(); }
-        if (!on.node) continue;
-        for (let i = 0, j = 0; i < ids.length; i++) {
+      else if (f === 2) { kinds |= 1; const d = g.sub(); if (!on.node) continue;
+        // Read the three delta streams together, without expanding whole blocks into arrays.
+        let ids, lats, lons, kv;
+        while (d.more()) {
+          const x = d.key();
+          if (x === 1) ids = d.sub();
+          else if (x === 8) lats = d.sub();
+          else if (x === 9) lons = d.sub();
+          else if (x === 10 && !on.coordinatesOnly) kv = d.sub();
+          else d.skip();
+        }
+        let id = 0, la = 0, lo = 0;
+        while (ids?.more()) {
+          if (!lats?.more() || !lons?.more()) throw new Error('PBF: missing dense coordinate');
+          id += ids.sint(); la += lats.sint(); lo += lons.sint();
           let t = null;
-          if (kv.length) { while (kv[j] !== 0) { (t ??= {})[strs[kv[j]]] = strs[kv[j + 1]]; j += 2; } j++; }
-          on.node(ids[i], deg7(latOff, la[i]), deg7(lonOff, lo[i]), t);
-        } }
+          while (kv?.more()) {
+            const k = kv.varint();
+            if (!k) break;
+            (t ??= {})[string(k)] = string(kv.varint());
+          }
+          on.node(id, deg7(latOff, la), deg7(lonOff, lo), t);
+        }
+      }
       else if (f === 3) { kinds |= 2; const w = g.sub(); if (!on.way) continue; let id = 0, k = [], v = [], refs = [];
         while (w.more()) { const x = w.key(); if (x === 1) id = w.varint(); else if (x === 2) k = w.packed(); else if (x === 3) v = w.packed(); else if (x === 8) refs = w.packed(true, true); else w.skip(); }
-        on.way(id, refs, tags(k, v)); }
+        on.way(id, refs, k, v, tags); }
       else if (f === 4) { kinds |= 4; const r = g.sub(); if (!on.rel) continue; let id = 0, k = [], v = [], roles = [], mem = [], types = [];
         while (r.more()) { const x = r.key(); if (x === 1) id = r.varint(); else if (x === 2) k = r.packed(); else if (x === 3) v = r.packed(); else if (x === 8) roles = r.packed(); else if (x === 9) mem = r.packed(true, true); else if (x === 10) types = r.packed(); else r.skip(); }
-        on.rel(id, mem.map((ref, i) => ({type: ['node', 'way', 'relation'][types[i]], ref, role: strs[roles[i]]})), tags(k, v)); }
+        on.rel(id, mem.map((ref, i) => ({type: ['node', 'way', 'relation'][types[i]], ref, role: string(roles[i])})), tags(k, v)); }
       else g.skip();
     }
   }
@@ -120,7 +141,17 @@ class Coords {
     for (const k of ['id', 'la', 'lo']) { const a = new this[k].constructor(this.n); o.forEach((j, i) => { a[i] = this[k][j]; }); this[k] = a; }
     this.sorted = true;
   }
-  at(id) { let a = 0, b = this.n - 1; while (a <= b) { const m = (a + b) >> 1, x = this.id[m]; if (x === id) return m; if (x < id) a = m + 1; else b = m - 1; } return -1; }
+  // At most 8 MiB. Reject absent references before binary search. Collisions still require an exact id.
+  indexIds() {
+    this.bits = new Uint32Array(2 ** Math.min(21, Math.ceil(Math.log2(Math.max(1, this.n / 2)))));
+    for (let i = 0; i < this.n; i++) {
+      const id = this.id[i];
+      this.bits[(id >>> 5) & (this.bits.length - 1)] |= 1 << (id & 31);
+    }
+  }
+  at(id) {
+    if (this.bits && !(this.bits[(id >>> 5) & (this.bits.length - 1)] & (1 << (id & 31)))) return -1;
+    let a = 0, b = this.n - 1; while (a <= b) { const m = (a + b) >> 1, x = this.id[m]; if (x === id) return m; if (x < id) a = m + 1; else b = m - 1; } return -1; }
 }
 
 // Does the polyline pts ([[lat7, lon7]]) meet the box [s, w, n, e] (inclusive)? A point inside or a segment across.
@@ -137,11 +168,12 @@ function meets(pts, [s, w, n, e]) {
   }
   return false;
 }
-const key = (r, c) => r + ',' + c;
+// Longitude spans 4,500 columns at DLON. Avoid allocating a string for every regional node.
+const key = (r, c) => r * 8192 + c;
 const bounds = pts => { let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity; for (const [a, o] of pts) { if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; } return [s, w, n, e]; };
 const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];   // two boxes [s, w, n, e]
 const wayMeets = (w, bx) => overlaps(w.bb, bx) && meets(w.pts, bx);                           // the box test first (2 Dec: 207,000 ways per cell)
-const cellOf = (la7, lo7) => [Math.floor(la7 / 1e7 / DLAT), Math.floor(lo7 / 1e7 / DLON)];
+
 const box7 = vals => vals.map(v => Math.round(Number(v.toFixed(4)) * 1e7));   // the query box (4 decimals, as js/osm.js)
 
 const PASS = ['nodes', 'ways', 'far nodes'];
@@ -152,19 +184,24 @@ const PASS = ['nodes', 'ways', 'far nodes'];
 export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const cells = new Set(cellKeys), near = new Set(), t0 = Date.now();
   for (const k of cells) { const [r, c] = k.split(',').map(Number); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.add(key(r + i, c + j)); }
-  const isNear = (la, lo) => near.has(key(...cellOf(la, lo)));
+  const isNear = (la, lo) => near.has(key(Math.floor(la / 1e7 / DLAT), Math.floor(lo / 1e7 / DLON)));
   const coords = new Coords(), tagged = [], rels = new Map(), blocks = [];
   let time = null, cur = null;
   const report = (pass, f) => onProgress?.((pass + f) / 3, `pass ${pass + 1}/3 (${PASS[pass]})`);
   const each = async (pass, want, on, pick = () => true) => {   // blocks of the kinds in want (0: all, pass 1) that pick accepts
     const list = want ? blocks.filter(b => b.kinds & want && pick(b)) : blocks, bytes = list.reduce((s, b) => s + b.size, 0);
     let read = 0;
-    for (const b of list) {
-      cur = b;
-      const kinds = primitive(await blobData(src, b.off, b.size), on);
-      if (!want) b.kinds = kinds;
-      read += b.size;
-      report(pass, bytes ? read / bytes : 1);
+    // Overlap decompression for ordinary blocks, consuming results in source order.
+    for (let i = 0; i < list.length; i += 4) {
+      const batch = list.slice(i, i + 4);
+      const data = await Promise.all(batch.map(b => blobData(src, b.off, b.size)));
+      for (const [j, b] of batch.entries()) {
+        cur = b;
+        const kinds = primitive(data[j], on);
+        if (!want) b.kinds = kinds;
+        read += b.size;
+        report(pass, bytes ? read / bytes : 1);
+      }
     }
     report(pass, 1);   // also when the pass reads nothing: the bar then moves on
   };
@@ -180,12 +217,15 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
     rel(id, members, t) { if (mapRel(t) || poi(t)) rels.set(id, {id, members, t}); },
   });
   coords.finish();
+  coords.indexIds();
   const t1 = Date.now();
   // pass 2: ways
   const memberOf = new Set(); for (const r of rels.values()) for (const m of r.members) if (m.type === 'way') memberOf.add(m.ref);
   const ways = new Map();
-  await each(1, 2, {way(id, refs, t) {
-    const ours = mapWay(t) || poi(t) || steps(t), close = (ours || memberOf.has(id)) && refs.some(n => coords.at(n) >= 0);
+  await each(1, 2, {way(id, refs, keys, values, tags) {
+    const close = refs.some(n => coords.at(n) >= 0);
+    if (!close && !memberOf.has(id)) return;
+    const t = tags(keys, values), ours = mapWay(t) || poi(t) || steps(t);
     if ((ours && close) || memberOf.has(id)) ways.set(id, {id, refs, t, ours, close});
   }});
   // the relations near the cells keep all their member ways; the others go
@@ -200,7 +240,7 @@ export async function pbfRegion(src, cellKeys, {onProgress = null} = {}) {
   const far = new Coords();
   // only the node blocks whose id range holds a missing id (2 Dec: 9 cells, 4.9 s for all node blocks)
   const ids = Float64Array.from(missing).sort(), holds = b => { let a = 0, z = ids.length; while (a < z) { const m = (a + z) >> 1; if (ids[m] < b.lo) a = m + 1; else z = m; } return a < ids.length && ids[a] <= b.hi; };
-  await each(2, 1, {node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }}, holds);   // no missing id: no block holds one
+  await each(2, 1, {coordinatesOnly: true, node(id, la, lo) { if (missing.has(id)) far.add(id, la, lo); }}, holds);   // no missing id: no block holds one
   far.finish();
   const t3 = Date.now();
   const pt = id => { let i = coords.at(id); if (i >= 0) return [coords.la[i], coords.lo[i]]; i = far.at(id); return i >= 0 ? [far.la[i], far.lo[i]] : null; };

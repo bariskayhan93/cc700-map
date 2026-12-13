@@ -55,7 +55,7 @@ function putVar(out, v) {
 const zig = v => (v < 0 ? -2 * v - 1 : 2 * v);
 
 // opts.frame: 'mid' (format 4) or 'origin' (the version 3 frame: host equality tests only). opts.tolM: thinning.
-export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid', tolM = TOL_M} = {}) {
+export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid', tolM = TOL_M, context = null} = {}) {
   if (typeof flagOf !== 'function') throw new Error('encodeWaybackV4 needs flagOf: there is no default grey flag');
   if (!(routeId instanceof Uint8Array) || routeId.length !== 16) throw new Error('route id must be 16 bytes');
   const N0 = model.nodes.length;
@@ -86,6 +86,36 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
   for (let i = 0; i < N0; i++) if (keep[i]) kept.push(i);
   const kNext = i => { let j = nx[i]; while (j >= 0 && !keep[j]) j = nx[j]; return j; };
   const keyOf = i => ((Y[i] >> 11) << 16) | (X[i] >> 11);
+  // Check each final (thinned, quantised) street once. Dropping an uncovered
+  // suffix must drop all its predecessors, never turn a gap into a route node.
+  if (context) {
+    const {xy, inside, drawn} = context;
+    const points = [];
+    for (const i of kept) points[i] = xy(frame.toE7(X[i]*2, Y[i]*2).map(x => x/1e7));
+    const covered = (a,b) => drawn(points[a],points[b]) && inside(points[a],points[b]);
+    const good = new Int8Array(N0), stack = [];
+    for (const i of kept) {
+      let j = i;
+      while (!good[j] && nx[j] >= 0) {
+        good[j] = -1;
+        stack.push(j);
+        j = kNext(j);
+      }
+      if (nx[j] < 0) good[j] = 1;
+      while (stack.length) {
+        const a = stack.pop();
+        good[a] = good[j] === 1 && covered(a,j) ? 1 : -1;
+        j = a;
+      }
+    }
+    let n = 0;
+    for (const i of kept) if (good[i] === 1) kept[n++] = i;
+    kept.length = n;
+    n = 0;
+    for (const e of ex0) if (good[e.a] === 1 && good[e.b] === 1 && covered(e.a,e.b)) ex0[n++] = e;
+    ex0.length = n;
+    if (!n && !kept.some(i => nx[i] >= 0)) throw Error('no covered way-back street');
+  }
   // cells in key order; in a cell the nodes in chain order: a node is followed by its next node where possible. 3 Dec: the
   // other order (a node after its next) gives the version 3 visit order at shared nodes more often, but 4 % more bytes.
   const byKey = new Map();

@@ -84,7 +84,8 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
   // Source geometry anchors the longer probes: accumulated noisy distance can
   // place a shape peak beside a junction rather than at its centre. Do not use
   // this evidence across separate junctions (short departures and re-entries).
-  const junctions=junctionCandidates(P,D,lines,F), reversals=supportedReversals;
+  const transitions=junctionCandidates(P,D,lines,F,14);
+  const junctions=transitions.filter(n=>{const p=at(n.d);return Math.hypot(p[0]-n.xy[0],p[1]-n.xy[1])<=12;}), reversals=supportedReversals;
   const straightPassage=d=>{
     const p=at(d), nodes=[];
     let lo=0,hi=junctions.length;
@@ -148,7 +149,58 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
   const cue = d => { const c = choice(d), a = c && angleOf(c); return a == null ? null : { a, road: c.road !== null }; };
   const judge = d => cue(d)?.a ?? null;
   const R = runs.filter(r => r.d1 - r.d0 >= 6), points = [];
-  for (let k = 1; k < R.length; k++) { if (R[k].li === R[k - 1].li) continue; const d = R[k - 1].d1, q = cue(d); if (q) points.push({ d, ...q }); }
+  // Only refine an existing road transition at one isolated mapped junction.
+  // Runs and junction visits are both ordered by distance along the route.
+  let j=0, i=0;
+  for(let k=1;k<R.length;k++){
+    const prev=R[k-1], next=R[k], d=prev.d1;
+    if(prev.li===next.li)continue;
+    let q=cue(d);
+    while(j<transitions.length && transitions[j].d<d-30)j++;
+    const node=transitions[j];
+    if(node && Math.abs(node.d-d)<=12 && !(transitions[j+1]?.d<=d+30) &&
+       node.ways.has(prev.li) && node.ways.has(next.li) && next.d0-d<=12 &&
+       ![...node.ways].some(li=>lines[li].kind&128)){
+      const p=at(node.d), incoming=hdg(at(node.d-15),p), outgoing=hdg(p,at(node.d+15));
+      const angle=adiff(outgoing,incoming);
+      // The general 20° arm clustering can merge adjacent exits. At a
+      // well-aligned fork compare the actual matched ways before clustering.
+      if(node.d>=15 && node.d<=total-15 && Math.hypot(p[0]-node.xy[0],p[1]-node.xy[1])<=1 &&
+         Math.abs(angle)>=12 && Math.abs(angle)<=60){
+        const arms=[...node.ways].flatMap(li=>branches(li,node.xy));
+        const aligns=(li,h)=>branches(li,node.xy).some(a=>Math.abs(adiff(a,h))<=3);
+        if(aligns(prev.li,incoming+180) && aligns(next.li,outgoing) &&
+           arms.some(a=>Math.abs(adiff(a,incoming))<=3) &&
+           !arms.some(a=>Math.abs(adiff(a,outgoing))>3 && Math.abs(adiff(a,outgoing))<10)){
+          q={a:Math.sign(angle)*Math.max(20,Math.abs(angle)),road:true};
+        }
+      }
+      // For a wider arc the centre can miss the normal 8 m road probe.
+      // Require straight legs on the mapped arms and three consistent bends.
+      while(i+1<D.length && D[i+1]<d)i++;
+      if(node.ways.size===2 && i>0 && i+3<D.length && d-D[i]>12 && d-D[i]<=25 &&
+         Math.abs(D[i+1]-d)<=5 && D[i]-D[i-1]>=15 && D[i+3]-D[i+2]>=15){
+        const h=[i,i+1,i+2,i+3].map(k=>hdg(at(D[k-1]),at(D[k])));
+        const a=adiff(h[3],h[0]), bends=h.slice(1).map((b,k)=>adiff(b,h[k])*Math.sign(a));
+        const arms=branches(prev.li,node.xy), has=(list,b)=>list.some(v=>Math.abs(adiff(v,b))<=5);
+        if(Math.abs(a)>=70 && Math.abs(a)<=110 && bends.every(b=>b>=12 && b<=60) &&
+           has(arms,h[0]+180) && has(arms,h[0]) && has(branches(next.li,node.xy),h[3]) &&
+           Math.abs(adiff(hdg(at(D[i]),node.xy),h[0]))<=5 &&
+           Math.abs(adiff(hdg(node.xy,at(D[i+2])),h[3]))<=5)
+          q={a,road:true,entry:P[i]};
+      }
+      // A rounded corner starts before the road match changes. Remember
+      // the actual entry vertex, keeping the decision at d for deduplication.
+      if(q && Math.abs(q.a)>=40 && Math.abs(q.a)<135 && node.ways.size===2){
+        if(i>0 && d-D[i]>=5 && d-D[i]<=12 && D[i]-D[i-1]>=15 && total-d>=20){
+          const approach=hdg(at(D[i]-15),at(D[i])), arc=hdg(at(D[i]),at(d));
+          const first=adiff(arc,approach)*Math.sign(q.a), rest=adiff(hdg(at(d),at(d+20)),arc)*Math.sign(q.a);
+          if(first>=15 && first<=40 && rest>=30 && first+rest<=125)q.entry=P[i];
+        }
+      }
+    }
+    if(q)points.push({d,...q});
+  }
   let unmatched=0,run=0,longestUnmatched=0;
   for(const li of M){run=li<0?run+STEP:0;if(li<0)unmatched+=STEP;longestUnmatched=Math.max(longestUnmatched,run);}
   return { points, judge, cue, matched, straightPassage, evidence:{unmatchedMeters:unmatched,longestUnmatchedMeters:longestUnmatched} };

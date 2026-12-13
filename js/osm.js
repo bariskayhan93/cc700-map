@@ -286,15 +286,34 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   const outside = new Set([...required].filter(k => !have.get(k).cell && time.get(k) === null));
   if (outside.size) throw new Error(region ? `Map data not loaded: the route leaves the loaded area near km ${leaveKm(track, outside)}. Load map data that covers it.` : 'Map data not loaded: no map data on this phone. Load it under Map data.');
   const due = keys.filter(k => time.get(k) !== null && (cellDue(have.get(k).cell, k) || nodesDue(have.get(k).nc, k)));
-  const made = due.length ? await timed('convertMs', region.convert(due, (f, text) => onProgress?.(f * 0.95, `Map data: ${text}`))) : new Map();
+  const convert = async batch => batch.length ? timed('convertMs', region.convert(batch, (f, text) => onProgress?.(f * 0.95, `Map data: ${text}`))) : new Map();
+  let made;
+  try { made = await convert(due); }
+  catch (error) {
+    const mandatory = due.filter(k=>required.has(k));
+    if (mandatory.length===due.length) throw error;
+    made = await convert(mandatory);
+    timing.outerFailure = error.message;
+  }
+  const unavailable = new Set();
+  async function cache(key,value) {
+    if(timing.cacheFailure)return;
+    try { await timed('cacheMs',store.put(key,value)); }
+    catch(error) { timing.cacheFailure=error.message || 'write failed'; }
+  }
   timing.parts = made.stats ?? [];   // page log: one stats entry per converted part (js/osm_pbf.js pbfRegion)
   for (const key of keys) {
     const extra = wbOnly.has(key);
     onProgress?.(0.95 + 0.05 * n++ / total, 'Map data');
     let {cell, nc} = have.get(key);
     const got = made.get(key);
-    if (got && cellDue(cell, key)) { cell = { ...got.cell, t: time.get(key), v: NAMES_V }; await timed('cacheMs', store.put(key, cell)); timing.fetched++; }
-    if (got && nodesDue(nc, key)) { nc = { ...got.nodes, t: time.get(key) }; await timed('cacheMs', store.put('n' + key, nc)); }
+    if (got && cellDue(cell, key)) { cell = { ...got.cell, t: time.get(key), v: NAMES_V }; await cache(key,cell); timing.fetched++; }
+    if (got && nodesDue(nc, key)) { nc = { ...got.nodes, t: time.get(key) }; await cache('n'+key,nc); }
+    if (!got && time.get(key)!==null && (cellDue(cell,key)||nodesDue(nc,key))) {
+      if(required.has(key))throw Error('Map data not loaded: cell '+key+' was not made');
+      cell=null;
+    }
+    if (!cell || !(nc?.v>=4)) unavailable.add(key);
     if (!cell && required.has(key)) throw new Error('Map data not loaded: cell ' + key + ' was not made');
     if (!cell) { if (extra) wayback.missing++; else coverage.missingCells++; continue; }   // optional: outside the region file
     farCells.push(cell);                                                   // the far map takes the areas of every cell (30 Nov)
@@ -338,6 +357,19 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
   };
   recoverSurface(lines,navigationSource);
   recoverSurface(navigationLines,mergeNavigationSources(navigationCells.filter(c=>required.has(c.key))));
+  // Test smaller corridors only after a gap. Never use an incomplete
+  // corridor for recovery, even when the missing cell contains no roads.
+  const meters=Math.max(coverageMeters,waybackMeters);
+  let completeMeters=meters;
+  if(unavailable.size){
+    completeMeters=0;
+    for(const radius of [2200,1200]){
+      if(radius>=meters)continue;
+      const inner=new Set(required);
+      around(radius,inner);
+      if(![...unavailable].some(k=>inner.has(k))){completeMeters=radius;break;}
+    }
+  }
   timing.cells = cells.size;
   return { coverage, timing, navigationSource, navigationLines:[...navigationLines.values()], lines: [...lines.values()], areas: [...areas.values()], water: [...water.values()], rails: [...rails.values()],
     green: [...green.values()], trams: [...trams.values()], wlines: [...wlines.values()], signals: [...signals.values()], stops: [...stops.values()],
@@ -346,5 +378,5 @@ export async function loadOSM(track, onProgress, store = phone, {coverageMeters 
     // complete only when no cell is missing and every node cell is of version 4
     waybackCells: {far: cellFar(farCells), ways: [...mergeNavigationSources([...navigationCells, ...wayback.nav]).ways, ...steps.values()], access, t: wayback.t,
       complete: !coverage.missingCells && !wayback.missing && !wayback.oldNodes, missingCells: coverage.missingCells + wayback.missing,
-      oldNodeCells: wayback.oldNodes, meters: Math.max(coverageMeters, waybackMeters), cells: total} };
+      oldNodeCells: wayback.oldNodes, meters, completeMeters, cells: total} };
 }

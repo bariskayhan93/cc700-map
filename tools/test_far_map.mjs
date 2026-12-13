@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {makeFrame} from '../js/wayback_format.js';
 import {HANDOVER_M, HANDOVER_LONG_M} from '../js/mapsec.js';
-import {farClassOf, areaClassOf, buildFarCells, encodeFar, readFar, fitFar, proveFar, FAR_CAPS, FILL_STACK, FAR} from '../js/far_map.js';
+import {farClassOf, areaClassOf, buildFarCells, packFarLines, encodeFar, readFar, fitFar, proveFar, FAR_CAPS, FILL_STACK, FAR} from '../js/far_map.js';
 
 const ok = name => console.log('PASS ' + name);
 const LAT = 51.0, mN = 1 / 111320, mE = 1 / (111320 * Math.cos(LAT * Math.PI / 180));
@@ -137,4 +137,24 @@ ok('fill stack');
   const yf = full.cells.flatMap(c => c.items.flatMap(i => i.pts.map(p => p[1]))), y1 = (Math.round(route[0][0] * 1e7) - full.frame.lat0E7) * full.frame.latU / 65536;
   assert(yf.some(y => (y - y1) / U > 2200), 'default: the full 3 km reach of line3k');
   ok('far reach 3 km by default, 2 km on request (file guard)');
+}
+
+{
+  const road = (...xs) => ({cls: FAR.MINOR, pts: xs.map(x => [x * 8, 0])});
+  const area = {cls: FAR.WATER, pts: [[0, 0], [8, 0], [0, 8]]};
+  const main = {...road(2, 3), cls: FAR.MAIN};
+  const full = road(...Array.from({length: 32}, (_, i) => i + 10));
+  const cell = {key: 0, items: [road(0, 1), main, road(1, 2), road(4, 2), area, area, full, road(41, 42)]};
+  const original = structuredClone(cell);
+  const packed = packFarLines(cell);
+  assert.deepEqual(packed.items, [main, road(4, 2, 1, 0), area, area, full, road(41, 42)]);
+  assert.deepEqual(cell, original);
+  const size = c => encodeFar([c], FAR_CAPS, frame).length;
+  assert.equal(size(cell) - size(packed), 10);
+  const bridge = {key: 0, items: [road(0, 1), road(3, 2), road(1, 2)]};
+  assert.deepEqual(packFarLines(bridge).items, [road(0, 1, 2, 3)]);
+  // Reversing this stroke would cost six extra bytes to save five.
+  const costly = {key: 0, items: [road(512, 448, 384, 320, 256, 192, 128), road(512, 511)]};
+  assert.deepEqual(packFarLines(costly), costly);
+  ok('display packing preserves classes, areas, point limits and the smaller encoding');
 }

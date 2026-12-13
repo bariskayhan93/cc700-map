@@ -30,10 +30,11 @@ await test('two windows in flight, every packet once and in order', async () => 
   assert.deepEqual(prog, [10, 20, 30, 40, 50, 60, 70, 80, 90].map(i => i * PACKET).concat(file.length));   // acked bytes
   assert.ok(f.ahead() > 10 && f.ahead() <= 20, String(f.ahead()));
 });
-await test('the retry size of 200 B sends the same bytes in more packets', async () => {
+await test('sendFile starts with 200 B and two windows', async () => {
   const f = fake({size: 200});
-  await f.d.sendOnce('route_1.bin', file, 1, null, 1, 200);
-  assert.equal(PACKET, 247);
+  await f.d.sendFile('route_12131630.bin', file, 1);
+  assert.ok(f.ahead() > 10);
+  assert.equal(PACKET, 200);
   assert.equal(f.got.length, Math.ceil(file.length / 200));
   assert.deepEqual(Uint8Array.from(f.bytes), file);
 });
@@ -61,5 +62,21 @@ await test('write: writeValueWithoutResponse where the browser has it; writeValu
   };
   await d.write('newer', [1]); await d.write('older', [1]);
   assert.deepEqual(calls, ['without', 'old']);
+});
+
+await test('same-minute send and retry skip occupied names without extra list requests',async()=>{
+  const d=new CC700(), names=[];
+  d.dev={gatt:{connected:true}};
+  d.sendOnce=async name=>{names.push(name);if(names.length===1)throw Error('lost ack');};
+  const last=await d.sendFile('route_99999999.bin',file,1,null,2,['route_99999999.bin','route_00000001.bin']);
+  assert.deepEqual(names,['route_00000000.bin','route_00000002.bin']);
+  assert.equal(last,names.at(-1));
+});
+await test('list timeout and truncated listings differ from empty storage',async()=>{
+  const d=new CC700();
+  for(const [reply,expected] of [[null,null],[[176,245,1,66,6,1,0,1,1],null],[[176,245,1,66,6,0,0,1,1],[]]]){
+    d.cmdOn=async()=>reply && Uint8Array.from(reply);
+    assert.deepEqual(await d.routeList(),expected);
+  }
 });
 console.log(`${pass} pass`);

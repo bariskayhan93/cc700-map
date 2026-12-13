@@ -186,7 +186,7 @@ export function buildFarCells({ways = [], areas = [], route, frame, reachM}) {
 
 function varint(out, v) { let x = v >>> 0; while (x >= 0x80) { out.push((x & 0x7F) | 0x80); x >>>= 7; } out.push(x); }
 const zz = v => (v >= 0 ? 2 * v : -2 * v - 1), unzz = z => (z % 2 === 0 ? z / 2 : -(z + 1) / 2);
-function body(cell) {
+function body(cell, enforceLimit = true) {
   const out = [], cx = (cell.key & 0xFFFF) * CELL, cy = (cell.key >>> 16) * CELL;
   const groups = DRAW_ORDER.map(cls => [cls, cell.items.filter(i => i.cls === cls)]).filter(g => g[1].length);
   varint(out, groups.length);
@@ -199,7 +199,7 @@ function body(cell) {
       for (let k = 1; k < q.length; k++) { varint(out, zz(q[k][0] - q[k - 1][0])); varint(out, zz(q[k][1] - q[k - 1][1])); }
     }
   }
-  if (out.length > MAX_BODY) throw new Error('far cell over 2048 B');
+  if (enforceLimit && out.length > MAX_BODY) throw new Error('far cell over 2048 B');
   return out;
 }
 // Header (48 B): "CCFM", cell shift, quantum shift, version, stride shift; u32 cells, body bytes, pixCap, ptCap, fillCap,
@@ -208,7 +208,7 @@ function body(cell) {
 export function encodeFar(cells, caps = FAR_CAPS, frame) {
   if (!frame) throw new Error('far map: no frame');
   const n = cells.length; if (!n) return null; if (n > MAX_CELLS) throw new Error('far map over 16,384 cells');
-  const bodies = cells.map(body); let shift = 4; while (Math.ceil(n / (1 << shift)) > MAX_KEYS) shift++;
+  const bodies = cells.map(cell => body(cell)); let shift = 4; while (Math.ceil(n / (1 << shift)) > MAX_KEYS) shift++;
   const stride = 1 << shift, m = Math.ceil(n / stride), total = bodies.reduce((t, b) => t + b.length, 0);
   const bytes = new Uint8Array(HEADER + 4 * m + (n + 1) * ENTRY + total), dv = new DataView(bytes.buffer);
   bytes.set(MAGIC, 0); bytes[4] = CELL_SHIFT; bytes[5] = Q_SHIFT; bytes[6] = VERSION; bytes[7] = shift;
@@ -280,6 +280,40 @@ export function fitFar(cells, caps = FAR_CAPS, maxRemovals = 20000) {
   return {cells: out, removedLines, removedAreas, proof: proveFar(out, caps)};
 }
 
+// The opaque far renderer normalizes segment direction (raster.c rs_seg).
+// Join only display strokes within one cell and class, after fitting. Never
+// change a route or infer a graph connection from coincident endpoints.
+export function packFarLines({key, items}) {
+  const packed = [], ends = new Map();
+  for (const item of items) {
+    const {cls, pts} = item;
+    if (cls >= FAR.WATER) { packed.push(item); continue; }
+    const endpoint = ([x, y]) => cls + ',' + x + ',' + y;
+    let path = pts;
+    // Each join consumes one earlier stroke and saves a five-byte header.
+    while (path.length < MAX_POINTS) {
+      const start = endpoint(path[0]), end = endpoint(path.at(-1));
+      const prev = ends.get(start) ?? ends.get(end);
+      if (!prev || prev.pts.length + path.length - 1 > MAX_POINTS) break;
+      const a = endpoint(prev.pts[0]), b = endpoint(prev.pts.at(-1));
+      if (ends.get(a) === prev) ends.delete(a);
+      if (ends.get(b) === prev) ends.delete(b);
+      if (b === start) path = prev.pts.concat(path.slice(1));
+      else if (a === end) path = path.concat(prev.pts.slice(1));
+      else if (a === start) path = prev.pts.slice().reverse().concat(path.slice(1));
+      else path = path.concat(prev.pts.slice(0, -1).reverse());
+      prev.pts = null;
+    }
+    const line = {cls, pts: path};
+    packed.push(line);
+    ends.set(endpoint(path[0]), line);
+    ends.set(endpoint(path.at(-1)), line);
+  }
+  const result = {key, items: packed.filter(i => i.pts)};
+  // Reversing a -64 delta can add a varint byte. Keep the original if bigger.
+  return result.items.length < items.length && body(result, false).length < body({key, items}, false).length ? result : {key, items};
+}
+
 // The section bytes of one route file (null: no far cell). w: waybackSource or addWayback (snapshot, bbox, route, reach);
 // src: cellFar of js/osm.js ({areas, waterLines}). The frame covers the query box, so every far point has non-negative units.
 export function farSection(w, src, caps = FAR_CAPS, reachM = REACH[w.reach].air) {
@@ -289,5 +323,5 @@ export function farSection(w, src, caps = FAR_CAPS, reachM = REACH[w.reach].air)
   const cells = buildFarCells({ways, areas: src.areas, route: w.route.map(r => r.point), frame, reachM});
   if (!cells.length) return null;
   const fit = fitFar(cells, caps);
-  return fit.cells.length ? {bytes: encodeFar(fit.cells, caps, frame), removedLines: fit.removedLines, removedAreas: fit.removedAreas, cells: fit.cells.length} : null;
+  return fit.cells.length ? {bytes: encodeFar(fit.cells.map(packFarLines), caps, frame), removedLines: fit.removedLines, removedAreas: fit.removedAreas, cells: fit.cells.length} : null;
 }

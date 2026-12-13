@@ -8,17 +8,31 @@ export const STREET_GAP_WARN = 500;                 // metres
 // track [[lat, lon]], lines [{pts: [[lat, lon]]}] -> {meters, fromMeters} (route metres from the start)
 export function streetGap(track, lines) {
   if (track.length < 2) return {meters: 0, fromMeters: 0};
-  const F = frame(track[0][0]), has = new Set(), key = (x, y) => Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
-  for (const l of lines) {
-    let prev = null;
-    for (const p of l.pts) {
-      const [x, y] = F.m(p[0], p[1]); has.add(key(x, y));
-      if (prev) { const n = Math.ceil(Math.hypot(x - prev[0], y - prev[1]) / (CELL / 2)); for (let k = 1; k < n; k++) has.add(key(prev[0] + (x - prev[0]) * k / n, prev[1] + (y - prev[1]) * k / n)); }
-      prev = [x, y];
+  const F = frame(track[0][0]), grid = new Map();
+  // Index short pieces by their bounding cells, including diagonal crossings.
+  // The grid only shortlists segments. Distance decides whether a road is near.
+  for (const {pts} of lines) for (let i=1;i<pts.length;i++) {
+    const [x,y]=F.m(...pts[i-1]), [u,v]=F.m(...pts[i]);
+    const n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/CELL)), dx=(u-x)/n, dy=(v-y)/n;
+    for(let k=0;k<n;k++){
+      const a=x+k*dx,b=y+k*dy,seg={a,b,dx,dy};
+      for(let cx=Math.floor(Math.min(a,a+dx)/CELL);cx<=Math.floor(Math.max(a,a+dx)/CELL);cx++)
+        for(let cy=Math.floor(Math.min(b,b+dy)/CELL);cy<=Math.floor(Math.max(b,b+dy)/CELL);cy++){
+          const key=cx+','+cy;
+          if(!grid.has(key))grid.set(key,[]);
+          grid.get(key).push(seg);
+        }
     }
   }
-  const R = Math.ceil(RADIUS / CELL), near = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (has.has((cx + i) + ',' + (cy + j))) return true; return false; };
+  function near(x,y){
+    for(let i=Math.floor((x-RADIUS)/CELL);i<=Math.floor((x+RADIUS)/CELL);i++)
+      for(let j=Math.floor((y-RADIUS)/CELL);j<=Math.floor((y+RADIUS)/CELL);j++)
+        for(const {a,b,dx,dy} of grid.get(i+','+j)??[]){
+          const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
+          if((x-a-t*dx)**2+(y-b-t*dy)**2<=RADIUS**2)return true;
+        }
+    return false;
+  }
   let d = 0, run = 0, runFrom = 0, best = {meters: 0, fromMeters: 0};
   for (let i = 1; i < track.length; i++) {
     const a = track[i - 1], b = track[i], len = hav(a, b), n = Math.max(1, Math.ceil(len / SAMPLE));

@@ -35,3 +35,28 @@ test('fresh service-worker install can load the complete local module graph offl
  }
  assert(seen.size>5,'actual module graph was not traversed');
 });
+
+test('fresh offline share opens the shell twice, failed fetch responses cannot replace it',async()=>{
+ const handlers={},deleted=[],scope='https://cc700.local/maps/',store=new Map([['./',new Response('shell')]]);
+ const self={addEventListener:(k,fn)=>handlers[k]=fn,clients:{claim:async()=>{}}};
+ const cache={match:async k=>store.get(k)?.clone(),put:async(k,v)=>store.set(k,v)};
+ const caches={open:async()=>cache,keys:async()=>['cc700-share','cc700-app-v1','cc700-maps'],delete:async k=>deleted.push(k)};
+ let online=false;
+ vm.runInNewContext(await fs.readFile(path.join(root,'sw.js'),'utf8'),{self,Response,URL,caches,location:new URL(scope+'sw.js'),
+   fetch:async()=>{if(!online)throw Error('offline');return new Response('error',{status:503});}});
+ let pending;
+ handlers.activate({waitUntil:p=>pending=p});await pending;
+ assert.deepEqual(deleted,['cc700-app-v1']);
+ const send=async request=>{handlers.fetch({request,respondWith:p=>pending=p});return pending;};
+ for(const text of ['one','two']){
+   const response=await send({method:'POST',url:scope+'share',formData:async()=>new Map([['gpx',new File([text],'ride.gpx')]])});
+   const url=response.headers.get('location');
+   assert.equal(url,scope+'?shared=1');
+   assert.equal(await (await cache.match('shared.gpx')).text(),text);
+   assert.equal(await (await send({method:'GET',url,mode:'navigate'})).text(),'shell');
+   online=true;
+   assert.equal((await send({method:'GET',url,mode:'navigate'})).status,503);
+   online=false;
+ }
+ assert.equal(await send({method:'GET',url:scope+'?unrelated',mode:'navigate'}),undefined);
+});

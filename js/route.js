@@ -327,6 +327,16 @@ export function buildRoute(gpx, allLines, opt) {
   // then names the road of the longer section.
   if (!opt.classic) B = B.filter((v, k) => k === 0 || k === B.length - 1 || turnAngle[v] !== undefined || wp[v] ||
     !((turnAngle[B[k + 1]] !== undefined && D[B[k + 1]] - D[v] < THEN) || (k > 0 && D[v] - D[B[k - 1]] < THEN)));
+  // Move only an isolated turn boundary. Keep checkpoints, chained turns
+  // and all track vertices in place, including the rest of the curve.
+  for(let k=1;k<B.length-1;k++){
+    const v=B[k], entry=dpAngle.get(v)?.entry;
+    if(entry && P[v-1]===entry && !wp[v] && D[v-1]-D[B[k-1]]>THEN && D[B[k+1]]-D[v]>THEN){
+      B[k]=v-1;
+      turnAngle[v-1]=turnAngle[v];
+      delete turnAngle[v];
+    }
+  }
   // file points: no gap > GAP m. The CC700 measures off-route as distance to the nearest route POINT (log min_dst), so the
   // 2.5 m simplification left 350 m gaps on straight roads and a false "off route" at ~220 m (ride 2026-11-11).
   // OnelapFit routes: median gap 9 m. Points are added only in the file; turn and name analysis use P as before.
@@ -463,14 +473,16 @@ export function buildRoute(gpx, allLines, opt) {
   const padded = new Uint8Array(Math.ceil(file.length / 4096) * 4096); padded.set(file);
   let maxInputGapMeters = 0;
   for (let i = 1; i < gpx.pts.length; i++) maxInputGapMeters = Math.max(maxInputGapMeters, hav(gpx.pts[i - 1], gpx.pts[i]));
-  const navigationEvidence = { maxInputGapMeters, ...(NET?.evidence || { unmatchedMeters: null, longestUnmatchedMeters: null }), warnings: [] };
+  const navigationEvidence = { endpointGapMeters: hav(gpx.pts[0],gpx.pts.at(-1)), maxInputGapMeters, ...(NET?.evidence || { unmatchedMeters: null, longestUnmatchedMeters: null }), warnings: [] };
   // This is a missing-evidence warning, not a route-quality score. A coarse
   // diagonal may omit real corners. Filling file point gaps cannot recover
   // those choices and must not silently replace the user's route with guesses.
+  if (total>=1000 && navigationEvidence.endpointGapMeters>=10 && navigationEvidence.endpointGapMeters<=150) navigationEvidence.warnings.push('separate-finish');
   if (maxInputGapMeters > 50 && navigationEvidence.longestUnmatchedMeters >= 20) navigationEvidence.warnings.push('sparse-unmatched-route');
   navigationEvidence.streetGap = streetGap(gpx.pts, allLines);   // js/street_gap.js: map data along the route
   if (navigationEvidence.streetGap.meters >= STREET_GAP_WARN) navigationEvidence.warnings.push('no-street-data');
   return { file: padded, sections: secs, distance: total, mapBlocks: map.blocks, maxBlock: map.maxBlock, mapStat: map.stat, navigationEvidence, navigationPolicy,
+    roughSpans: roughRanges.map(([a,b])=>[a/100,b/100]),
     rough: roughRanges.reduce((s, x) => s + x[1] - x[0], 0) / 100 };   // metres on rough ways, a note of the page (4 Dec)
 }
 function box(pts, F) { let b = [1e18, 1e18, -1e18, -1e18]; for (const p of pts) { const [x, y] = F.m(p[0], p[1]); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return b; }

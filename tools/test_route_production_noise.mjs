@@ -69,3 +69,36 @@ test('rounded-turnaround evidence uses sustained legs across dense source sample
  const result=generate(xy,[road('main',[[0,0],[0,100],[0,200]]),road('side',[[0,100],[100,100]])]);
  assert(result.sections.some(s=>s.dir===TURN.UTURN&&Math.abs(s.dist-111)<5),'dense sampling must retain the same real reversal');
 });
+
+test('production uses the selected fork arm regardless of parallel exit order',()=>{
+ const end=a=>[120*Math.sin(a*Math.PI/180),100+120*Math.cos(a*Math.PI/180)];
+ for(const side of [-1,1])for(const [angle,other,code] of [[15,30,4],[22,37,4],[30,45,4],[45,30,3]]){
+  const lines=[road('main',[[0,0],[0,100],[0,220]]),road('other',[[0,100],end(side*other)]),road('selected',[[0,100],end(side*angle)])];
+  for(const order of [lines,lines.slice().reverse()]){
+   labelled(generate([[0,0],[0,100],end(side*angle)],order),[[side>0?code:code-2,100]],3);
+   labelled(generate([[0,0],[0,220]],order),[]);
+  }
+ }
+});
+
+test('production counts down to the entry of an isolated rounded turn, retaining the curve',()=>{
+ for(const side of [-1,1]){
+  const xy=[[0,0],[0,85],[side*4.4,95.6],[side*15,100],[side*120,100]];
+  const lines=[road('main',[[0,0],[0,100],[0,220]]),road('exit',[[0,100],[side*120,100]])];
+  const r=generate(xy,lines);
+  labelled(r,[[side>0?TURN.RIGHT:TURN.LEFT,85]],1);
+  assert(Math.abs(r.distance-generate(xy,[]).distance)<.01);
+  const pts=readFile(r.file).secs.flat().map(p=>frame(0).m(p[0],p[1]));
+  for(const [x,y] of xy)assert(pts.some(([a,b])=>Math.hypot(x-a,y-b)<.3));
+  labelled(generate(xy,[...lines,road('earlier',[[0,78],[side*100,78]])]),[[side>0?TURN.RIGHT:TURN.LEFT,94]],3);
+ }
+});
+
+test('wide rounded exits use the first bend only with aligned road evidence',()=>{
+ for(const side of [-1,1]) for(const radius of [18,20,25,30]){
+  const xy=[[0,0],[0,100-radius],[side*.293*radius,100-.293*radius],[side*radius,100],[side*120,100]];
+  const lines=[road('main',[[0,0],[0,100],[0,220]]),road('exit',[[0,100],[side*120,100]])];
+  labelled(generate(xy,lines),[[side>0?TURN.RIGHT:TURN.LEFT,100-radius]],1);
+  if(radius===30)assert(!generate(xy,lines.slice(0,1)).sections.some(s=>s.dir && Math.abs(s.dist-70)<1));
+ }
+});

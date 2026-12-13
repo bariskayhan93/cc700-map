@@ -26,3 +26,23 @@ export function previewGuidance(sections, distance, totalDistance) {
     (outgoing?.caption ?? outgoing?.text ?? target?.caption ?? target?.text ?? '');
   return { sectionIndex, targetIndex, remaining, dir, finished, caption };
 }
+
+// Spans and profile distances are in route metres. Only count uphill
+// intervals bracketed by real elevations within one rough stretch.
+export function roughHighlight(spans,profile=[]) {
+  let longest=null,climb=null,i=0;
+  for(const [from,to] of spans){
+    if(!longest || to-from>longest.to-longest.from)longest={from,to};
+    while(i<profile.length && profile[i].distance<from)i++;
+    let start=null;
+    for(;i<profile.length && profile[i].distance<=to;i++){
+      const p=profile[i],prev=profile[i-1];
+      if(!Number.isFinite(p.elevation)){start=null;continue;}
+      if(!start || p.elevation<prev.elevation)start=p;
+      const gain=p.elevation-start.elevation;
+      if(gain>0 && p.distance>start.distance && (!climb || p.distance-start.distance>climb.to-climb.from))
+        climb={from:start.distance,to:p.distance,gain};
+    }
+  }
+  return climb??longest;
+}

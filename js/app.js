@@ -4,10 +4,10 @@ import { parseGPX, buildRoute } from './route.js';
 import { nameImage, nameImageWidth } from './names.js';
 import { readFile, draw } from './preview.js';
 import { CC700 } from './ble.js';
-import { previewGuidance } from './preview_guidance.js';
+import { previewGuidance, roughHighlight } from './preview_guidance.js';
 import {auditMapSection,budgetFailures,transitionPeak,TRANSITION_BUDGET} from './map_budget.js';
 import { checkWayback } from './wayback.js';
-import { cc27Flags, cc27Sections } from './cc27_file.js';
+import { cc27Flags, cc27Sections, compareSmaller } from './cc27_file.js';
 import { readRouteElevations } from './native_route.js';
 const $ = id => document.getElementById(id);
 function say(id, text) {
@@ -88,6 +88,7 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['testText', 'cc700-text'], ['
 // 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
 const KB_PER_KM = {off: 11.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
 const reachOn = () => {                                          // the reach only with the way back; the size estimate
+  $('compareSizes').disabled = !$('wayback').checked;
   $('waybackReach').disabled = !$('wayback').checked;
   say('sizeEst', `50 km ≈ ${Math.round(50 * KB_PER_KM[$('wayback').checked ? $('waybackReach').value : 'off'] / 50) * 50} KB`);
 };
@@ -114,6 +115,7 @@ for (const k of LAYERS) {
     requestBuild();
   };
 }
+$('compareSizes').onchange = requestBuild;
 function requestBuild() {
   stopPlayback();
   needsBuild = true;
@@ -159,31 +161,55 @@ async function build() {
     let model = r.model = readFile(r.file); const check = verify(r, model); if (check) throw new Error('Check failed: ' + check);
     const tRoute = performance.now();
     let wayback = '', wbWarn = [];
+    $('sizes').hidden = true;
     progress(80, 'Far map and way back from the map cells');
     try {
       const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value,
         cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
       if (needsBuild) return;
+      if ($('compareSizes').checked && c.report.reach) {
+        progress(99, 'Comparing smaller files');
+        try {
+          const rows = await compareSmaller(r.file, c, {cells: waybackCells, elevation: sw.elevation, cancelled: () => needsBuild});
+          say('sizes', rows.map(({reach, bytes, farMeters}) =>
+            (reach ? farMeters / 1000 + ' km' : 'Off (far map ' + farMeters + ' m)') + ' · ' + bytes.toLocaleString() + ' B').join(' / '));
+        } catch {
+          say('sizes', 'Comparison unavailable. Selected file kept.');
+        }
+        if (needsBuild) return;
+        $('sizes').hidden = false;
+      }
       r.file = c.file;
       if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
-      wayback = c.report.waybackBytes ? `way back ${c.report.reach[4]} km` : '';
-      wbWarn = [c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
+      wayback = c.report.waybackBytes ? `way back ${c.report.reach[4]} km` : c.report.farReachM ? `far map ${c.report.farReachM} m` : '';
+      wbWarn = [c.report.reach && c.report.reach!==$('waybackReach').value && `Way back and far map reduced to ${c.report.farReachM / 1000} km.`, c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
       log(JSON.stringify({cc27: c.report}));
     } catch (e) {
       if (needsBuild) return;
       wbWarn = ['No far map or way back: ' + e.message];               // the route file alone
       log(e.stack || e.message);
     }
+    const heights=sw.elevation ? readRouteElevations(r.file) : [];
     built = { ...r, model, speedKmh, textSize: sw.textSize, name: `route_${id}.bin`,
-      profile: sw.elevation ? readRouteElevations(r.file).filter(p => Number.isFinite(p.elevation)) : null };   // climb chart in the preview band
+      profile: sw.elevation ? heights.filter(p => Number.isFinite(p.elevation)) : null };   // climb chart in the preview band
     const s = t => ((t) / 1000).toFixed(1);
     const tEnd = performance.now(), timing = ` · time ${s(tEnd - t0)} s (map load ${s(tOsm - t0)}, route ${s(tRoute - tOsm)}, check and way-back ${s(tEnd - tRoute)})`;
     log(JSON.stringify({ms: {osm: Math.round(tOsm - t0), route: Math.round(tRoute - tOsm), wayback: Math.round(tEnd - tRoute), convertMs: Math.round(osmTiming.convertMs), cellsMade: osmTiming.fetched, cacheMs: Math.round(osmTiming.cacheMs)}}));
     osmTiming.parts.forEach((s, i) => log(`pbf part ${i + 1}/${osmTiming.parts.length}: blocks ${s.blocks}, ms ${s.ms}, passes ${s.passMs.join('/')} ms`));
     // 2 Dec: one short status line; warnings on their own line; the details go to the log (?debug).
     // 4 Dec: the length on rough ways as the last line (js/route.js rough).
+    const rough=roughHighlight(r.roughSpans, gpx.pts.every(p => Number.isFinite(p[2])) ? heights : []);
+    $('restoreView').hidden=true;
+    $('roughView').hidden=!rough;
+    if(rough){
+      say('roughView',`${rough.gain ? 'Rough climb' : 'Rough stretch'} · ${km.format(rough.from/1000)}–${km.format(rough.to/1000)} km`);
+      $('roughView').onclick=()=>inspect(rough.from);
+    }
     const ev = r.navigationEvidence.warnings, g = r.navigationEvidence.streetGap;
-    const warn = [...wbWarn, lines.length ? '' : 'No street data: no map and no street names.',
+    const warn = [...wbWarn,
+      osmTiming.cacheFailure ? 'Map data could not be cached. The next build may take longer.' : '',
+      osmTiming.outerFailure ? 'Some outer map data could not be converted.' : '', lines.length ? '' : 'No street data: no map and no street names.',
+      ev.includes('separate-finish') ? `The GPX ends ${Math.round(r.navigationEvidence.endpointGapMeters)} m from the start in a straight line. Check the finish in the preview if you intend to ride back to the start.` : '',
       ev.includes('no-street-data') ? `No street data from km ${(g.fromMeters / 1000).toFixed(1)} to ${((g.fromMeters + g.meters) / 1000).toFixed(1)}: no turn instructions there. Load map data that covers the route.` : '',
       ev.includes('sparse-unmatched-route') ? 'The GPX track has few points and does not follow the streets: turn instructions can be missing.' : '',
       sw.elevation && !gpx.pts.some(p => p[2] != null) ? 'This GPX has no heights: no climb chart. Export it with heights (Komoot, Strava, RideWithGPS).' : '',
@@ -221,6 +247,22 @@ function verify(r, model) {
   if (model.blocks.length !== r.sections.length) return 'map index';
   return null;
 }
+
+function inspect(distance){
+  if(!built)return;
+  stopPlayback();
+  built.savedPosition ??= +$('pos').value;
+  $('restoreView').hidden=false;
+  $('pos').value=distance;
+  show(distance);
+}
+$('finishView').onclick=()=>{if(built)inspect(built.distance);};
+$('restoreView').onclick=()=>{
+  if(built?.savedPosition==null)return;
+  inspect(built.savedPosition);
+  delete built.savedPosition;
+  $('restoreView').hidden=true;
+};
 
 function show(distance = +$('pos').value) {
   if (!built) return;
@@ -307,6 +349,7 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
     // The CC700 reports no free storage over BLE (not found in the protocol). The unit keeps a route only after its CRC
     // check, so a full storage shows as a failed send or a missing route: then the rider gets the reason and the fix.
     const before = await dev.routeList();
+    if (!before) throw Error("Could not read the CC700 route list. Reconnect before sending.");
     const full = `Maybe the CC700 is full (${before.length} routes): delete old routes and send again.`;
     say('dev', `Sending ${kb} KB …`); $('sendProg').hidden = false;
     const t0 = performance.now(); let sentName = name, at = 0, t1 = t0;
@@ -317,7 +360,7 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
         const s = (performance.now() - t1) / 1000, rate = s > 1 ? bytes / 1024 / s : 0, left = rate ? (total - bytes) / 1024 / rate : 0;
         $('sendProg').max = total; $('sendProg').value = bytes;
         say('dev', `${attempt > 1 ? `Attempt ${attempt}/3: ` : ''}Sending ${kb} KB: ${(bytes / 1024).toFixed(0)} KB` + (rate ? `, ${rate.toFixed(1)} KB/s, about ${Math.ceil(left)} s left` : ''));
-      });
+      }, 3, before);
     } catch (e) {
       log(e.stack || e.message);
       say('dev', `Route not saved (${e.message}). ` + (dev.dev?.gatt.connected ? full : 'Connection lost: hold the CC700 close and send again.'));
@@ -326,7 +369,7 @@ $('sendBtn').onclick = async () => {             // one button: connect when nec
     const sec = (performance.now() - t0) / 1000, rate = ` (${kb} KB, ${sec.toFixed(0)} s)`;
     log(JSON.stringify({send: {bytes: sent.length, ms: Math.round(sec * 1000)}}));
     const list = await dev.routeList();
-    say('dev', list.includes(sentName) ? `Sent: ${sentName}${rate}. ${list.length} routes on the unit.${note}`
+    say('dev', !list ? `Transfer finished, save unverified. Check ${sentName} on the CC700.` : list.includes(sentName) ? `Sent: ${sentName}${rate}. ${list.length} routes on the unit.${note}`
       : `Route not in the route list of the CC700: ${sentName}. ${full}`);
   } catch (e) { say('dev', 'Error: ' + e.message); log(e.stack || e.message); } finally {
     $('sendProg').hidden = true;
