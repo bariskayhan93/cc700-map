@@ -54,35 +54,90 @@ export function areaClassOf(t = {}) {
   return null;
 }
 
-// Distance to the route in metres: a chamfer map on a 32 m grid over the route box plus the reach (error < 32 m).
-function distanceMap(routeU, reachM) {
+// Distance to the route in metres (13 Dec): exact wherever a decision depends on it, so the far map ends where Way Back
+// ends (js/wayback_coverage.js measures the same route polyline exactly). The old chamfer value was up to 8 % too large
+// beyond 1,200 m: the far map of a 3 km reach stopped at 2.7-2.9 km and the 13 Dec map rule dropped the Way Back there
+// (docs/reports/wayback-coverage-loss-2026-12-13.md).
+// 1. A 32 m grid keeps, for each cell, a route segment near its centre: seeded on the route, then raster passes that try
+//    the segment of each neighbour (nearest-segment propagation). A query takes the nearest of the segments of its cell
+//    and the 8 neighbours: a true distance to a real segment, so never below the exact value (measured: at most 17 m above).
+// 2. Exact value (pruned bucket search) where it decides something: within 1,200 m (the handover at 280/430 m) and from
+//    the reach to reach x 1.06 + 64 m (the far edge). Between, the upper bound only says "inside the reach".
+export function distanceMap(routeU, reachM) {
   const GS = 32 * U_M, pad = (reachM + 200) * U_M;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of routeU) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
-  const NX = Math.ceil((x1 - x0) / GS) + 2, NY = Math.ceil((y1 - y0) / GS) + 2, D = new Float32Array(NX * NY).fill(1e9);
-  // exact distance near the route (the cells next to it), chamfer beyond
-  const seg = [];
-  for (let i = 1; i < routeU.length; i++) seg.push([routeU[i - 1], routeU[i]]);
-  // 30 Nov (speed): the segments in 128 m buckets; exact() looks only at the buckets within g + 64 m. The true distance is
-  // at most g + 46 m (grid rounding at both ends; the chamfer is never below the straight distance), so the nearest
-  // segment is always in the set and the result is the same number as the scan over all segments.
-  const B = 128 * U_M, bk = (ix, iy) => (ix + 32768) * 65536 + (iy + 32768), idx = new Map();
-  for (const s of seg) { const [a, c] = s;
-    for (let ix = Math.floor(Math.min(a[0], c[0]) / B); ix <= Math.floor(Math.max(a[0], c[0]) / B); ix++) for (let iy = Math.floor(Math.min(a[1], c[1]) / B); iy <= Math.floor(Math.max(a[1], c[1]) / B); iy++) {
-      const k = bk(ix, iy); (idx.get(k) || idx.set(k, []).get(k)).push(s); } }
-  const near = (px, py, g) => { const R = (g + 64) * U_M, out = [];
-    for (let ix = Math.floor((px - R) / B); ix <= Math.floor((px + R) / B); ix++) for (let iy = Math.floor((py - R) / B); iy <= Math.floor((py + R) / B); iy++) { const v = idx.get(bk(ix, iy)); if (v) out.push(v); }
-    return out; };
-  const exact = (px, py, g) => { let b = Infinity; for (const list of near(px, py, g)) for (const [a, c] of list) { const dx = c[0] - a[0], dy = c[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L)); b = Math.min(b, Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t)); } return b / U_M; };
-  for (const [a, c] of seg) { const n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / (GS / 2)) || 1;
-    for (let k = 0; k <= n; k++) { const gx = Math.round((a[0] + (c[0] - a[0]) * k / n - x0) / GS), gy = Math.round((a[1] + (c[1] - a[1]) * k / n - y0) / GS); D[gy * NX + gx] = 0; } }
-  const d1 = 32, d2 = 32 * Math.SQRT2, at = (x, y) => y * NX + x;
-  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let v = D[at(x, y)]; if (x) v = Math.min(v, D[at(x - 1, y)] + d1); if (y) { v = Math.min(v, D[at(x, y - 1)] + d1); if (x) v = Math.min(v, D[at(x - 1, y - 1)] + d2); if (x < NX - 1) v = Math.min(v, D[at(x + 1, y - 1)] + d2); } D[at(x, y)] = v; }
-  for (let y = NY - 1; y >= 0; y--) for (let x = NX - 1; x >= 0; x--) { let v = D[at(x, y)]; if (x < NX - 1) v = Math.min(v, D[at(x + 1, y)] + d1); if (y < NY - 1) { v = Math.min(v, D[at(x, y + 1)] + d1); if (x < NX - 1) v = Math.min(v, D[at(x + 1, y + 1)] + d2); if (x) v = Math.min(v, D[at(x - 1, y + 1)] + d2); } D[at(x, y)] = v; }
-  // near the reach limits the chamfer error matters: use the exact distance there (grid value within 1,200 m)
-  return ([px, py]) => { const gx = Math.round((px - x0) / GS), gy = Math.round((py - y0) / GS);
-    if (gx < 0 || gy < 0 || gx >= NX || gy >= NY) return 1e9; const g = D[at(gx, gy)]; return g <= 1200 ? exact(px, py, g) : g; };
+  const NX = Math.ceil((x1 - x0) / GS) + 2, NY = Math.ceil((y1 - y0) / GS) + 2;
+  const D = new Float64Array(NX * NY).fill(Infinity), S = new Int32Array(NX * NY).fill(-1);
+  const ax = [], ay = [], bx = [], by = [];
+  for (let i = 1; i < routeU.length; i++) { ax.push(routeU[i - 1][0]); ay.push(routeU[i - 1][1]); bx.push(routeU[i][0]); by.push(routeU[i][1]); }
+  if (!ax.length && routeU.length) { ax.push(routeU[0][0]); ay.push(routeU[0][1]); bx.push(routeU[0][0]); by.push(routeU[0][1]); }
+  const segDist = (px, py, k) => {   // units
+    const dx = bx[k] - ax[k], dy = by[k] - ay[k], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - ax[k]) * dx + (py - ay[k]) * dy) / L));
+    return Math.hypot(px - ax[k] - dx * t, py - ay[k] - dy * t);
+  };
+  const cx = x => x0 + x * GS, cy = y => y0 + y * GS;
+  const offer = (c, k) => { const d = segDist(cx(c % NX), cy((c / NX) | 0), k); if (d < D[c]) { D[c] = d; S[c] = k; } };
+  // seeds: every cell a segment passes (sampled at GS / 2) and its 8 neighbours
+  for (let k = 0; k < ax.length; k++) {
+    const n = Math.ceil(Math.hypot(bx[k] - ax[k], by[k] - ay[k]) / (GS / 2)) || 1;
+    for (let j = 0; j <= n; j++) {
+      const gx = Math.round((ax[k] + (bx[k] - ax[k]) * j / n - x0) / GS), gy = Math.round((ay[k] + (by[k] - ay[k]) * j / n - y0) / GS);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const x = gx + ox, y = gy + oy;
+        if (x >= 0 && y >= 0 && x < NX && y < NY) offer(y * NX + x, k);
+      }
+    }
+  }
+  const pass = (y0p, y1p, dy, x0p, x1p, dx) => {
+    for (let y = y0p; y !== y1p; y += dy) for (let x = x0p; x !== x1p; x += dx) {
+      const c = y * NX + x;
+      for (const [ox, oy] of [[-dx, 0], [-dx, -dy], [0, -dy], [dx, -dy]]) {
+        const u = x + ox, v = y + oy;
+        if (u < 0 || v < 0 || u >= NX || v >= NY) continue;
+        const k = S[v * NX + u];
+        if (k >= 0 && k !== S[c]) offer(c, k);
+      }
+    }
+  };
+  pass(0, NY, 1, 0, NX, 1);
+  pass(NY - 1, -1, -1, NX - 1, -1, -1);
+  pass(0, NY, 1, 0, NX, 1);   // a third pass repairs the rare cell that the two passes leave with a farther segment
+  // exact search: segments in B buckets; buckets in order of their box distance, stop when the box is farther than the best
+  const B = 256 * U_M, idx = new Map(), bk = (ix, iy) => (ix + 32768) * 65536 + (iy + 32768);
+  for (let k = 0; k < ax.length; k++)
+    for (let ix = Math.floor(Math.min(ax[k], bx[k]) / B); ix <= Math.floor(Math.max(ax[k], bx[k]) / B); ix++)
+      for (let iy = Math.floor(Math.min(ay[k], by[k]) / B); iy <= Math.floor(Math.max(ay[k], by[k]) / B); iy++) {
+        const key = bk(ix, iy); (idx.get(key) || idx.set(key, []).get(key)).push(k);
+      }
+  const exact = (px, py, bound) => {   // bound: an upper bound (units); returns units
+    let best = bound;
+    const r = bound, list = [];
+    for (let ix = Math.floor((px - r) / B); ix <= Math.floor((px + r) / B); ix++) for (let iy = Math.floor((py - r) / B); iy <= Math.floor((py + r) / B); iy++) {
+      const v = idx.get(bk(ix, iy)); if (!v) continue;
+      const ddx = Math.max(ix * B - px, 0, px - (ix + 1) * B), ddy = Math.max(iy * B - py, 0, py - (iy + 1) * B);
+      list.push([Math.hypot(ddx, ddy), v]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    for (const [boxD, v] of list) { if (boxD > best) break; for (const k of v) { const d = segDist(px, py, k); if (d < best) best = d; } }
+    return best;
+  };
+  const hi = (reachM * 1.06 + 64) * U_M;
+  return ([px, py]) => {
+    const gx = Math.round((px - x0) / GS), gy = Math.round((py - y0) / GS);
+    if (gx < 0 || gy < 0 || gx >= NX || gy >= NY) return 1e9;
+    let best = Infinity;
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const x = gx + ox, y = gy + oy;
+      if (x < 0 || y < 0 || x >= NX || y >= NY) continue;
+      const k = S[y * NX + x];
+      if (k >= 0) best = Math.min(best, segDist(px, py, k));
+    }
+    if (best === Infinity) return 1e9;
+    if (best <= 1200 * U_M || (best >= reachM * U_M && best <= hi)) best = exact(px, py, best);
+    return best / U_M;
+  };
 }
 
 function rdp(pts, tol) {
@@ -103,10 +158,13 @@ function farRuns(ptsU, dist, lim, reachM) {
   for (let i = 1; i < ptsU.length; i++) { const a = ptsU[i - 1], b = ptsU[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (STEP_M * U_M)));
     for (let k = 1; k <= n; k++) D.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
   const d = D.map(dist), inFar = v => v > lim && v <= reachM, runs = []; let run = null;
-  const cross = (i, j) => { const t = Math.max(0, Math.min(1, (lim - d[i]) / ((d[j] - d[i]) || 1))); return [D[i][0] + (D[j][0] - D[i][0]) * t, D[i][1] + (D[j][1] - D[i][1]) * t]; };
+  // 13 Dec: a run ends at the interpolated crossing of the limit it passes: the handover (lim) or the reach, so the far
+  // line reaches the same edge as Way Back (js/wayback_coverage.js inside), not the last 20 m sample before it.
+  const cross = (i, j, at) => { const t = Math.max(0, Math.min(1, (at - d[i]) / ((d[j] - d[i]) || 1))); return [D[i][0] + (D[j][0] - D[i][0]) * t, D[i][1] + (D[j][1] - D[i][1]) * t]; };
+  const edge = (i, j) => cross(i, j, d[i] <= lim ? lim : reachM);   // d[i] outside the far band
   for (let i = 0; i < D.length; i++) {
-    if (inFar(d[i])) { if (!run) { run = i && d[i - 1] <= lim ? [cross(i - 1, i)] : []; runs.push(run); } run.push(D[i]); }
-    else if (run) { if (d[i] <= lim) run.push(cross(i - 1, i)); run = null; }
+    if (inFar(d[i])) { if (!run) { run = i ? [edge(i - 1, i)] : []; runs.push(run); } run.push(D[i]); }
+    else if (run) { run.push(edge(i, i - 1)); run = null; }
   }
   return runs.filter(r => r.length >= 2);
 }

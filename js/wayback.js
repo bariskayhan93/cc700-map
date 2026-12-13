@@ -7,6 +7,7 @@ import {bikeWayPolicy} from './recovery_graph.js';
 import {buildWaybackModel, REACH} from './wayback_tree.js';
 import {encodeWaybackV4, makeFrame} from './wayback_format.js';
 import {greyFlags} from './wayback_grey.js';
+import {withinMap} from './wayback_coverage.js';
 import {SECTION, readSections, routePart} from './wayback_embed.js';
 import {readNativeRoute} from './native_route.js';
 import {hav} from './geo.js';
@@ -52,12 +53,15 @@ export function waybackFromSnapshot(snapshot, route, routeId, {reach = 'line2k',
   if (!routeBytes) throw new Error('way-back data needs routeBytes: the grey flags come from the map (D0 item 4)');
   checkCover(snapshot, waybackBbox(route, reach), reach);   // snapshot.json too: no silent cut (20 Nov)
   const graph = preparedGraph ?? buildTransitionGraph(snapshot, {wayPolicy, unsupportedRestrictions: 'keep'})   // 25 Nov: the tree has no turn rules;
+  // 13 Dec: with a map context the tree uses only streets inside the far-map border, so a node whose shortest way leaves
+  // the border takes another drawn way instead of being dropped by the encoder. graph (unrestricted) is returned for reuse.
+  const tree = context ? withinMap(graph, context) : graph;
   const encode = model => {
     const points = model.nodes.map(n => n.point);
     return {bytes: encodeWaybackV4(model, routeId, greyFlags(routeBytes, makeFrame(points, {mid: true})), {context})};   // thinned inside
   };
   const make = (rch, prefer = forward) => {
-    const model = buildWaybackModel(graph, route, {reach: rch, forward: prefer, context});
+    const model = buildWaybackModel(tree, route, {reach: rch, forward: prefer, context});
     try { return {...encode(model), reach: rch, model, graph}; }
     catch (e) {
       if (model.forwardStarts && (e.message === 'forward link lost coverage' || /does not fit version 4/.test(e.message))) return make(rch, false);

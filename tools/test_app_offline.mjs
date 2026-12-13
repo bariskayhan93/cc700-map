@@ -141,8 +141,10 @@ Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:tr
   const noGreySize = embedSections(plain, [{type: 1, bytes: sec(1)}]).length;
   assert(noGreySize < full.file.length && plain.length < noGreySize);
   const noGrey = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize, elevation: false});
-  assert.deepEqual([noGrey.sections, noGrey.report.reach], [[1, 4], 'line2k'], '2 Dec: the far map stays, the reach steps down');
-  assert.equal(noGrey.report.farReachM,2000);
+  // 13 Dec: the exact far edge makes the 2 km file larger, so this fixture limit can step down to 1 km; the rule is the same
+  assert.deepEqual(noGrey.sections, [1, 4], '2 Dec: the far map stays');
+  assert.ok(['line2k', 'line1k'].includes(noGrey.report.reach), '2 Dec: the reach steps down, far map and Way Back together');
+  assert.equal(noGrey.report.farReachM, {line2k: 2000, line1k: 1000}[noGrey.report.reach], 'one reach for both sections');
   const smaller = await cc27Sections(plain, {cells, reach: 'line3k', fileLimit: noGreySize - 1, elevation: false});
   assert(smaller.file.length <= noGreySize - 1, JSON.stringify(smaller.sections));
   assert(smaller.sections[0] !== 1 || ['line2k', 'line1k'].includes(smaller.report.reach), smaller.report.reach);
