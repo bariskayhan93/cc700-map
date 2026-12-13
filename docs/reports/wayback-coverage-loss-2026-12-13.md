@@ -7,7 +7,7 @@ the route list are not significant. Bollards and other barriers are a separate, 
 capacity change first.
 
 **Implemented (13 Dec, owner: "far map is the border of Way Back").** Production coverage is now **91.68 %**
-(13 Dec production 79.52 %, before 13 Dec 91.02 %). No route steps down its reach. Commits:
+(13 Dec map rule 79.52 %; no map rule, as on 4 Dec, 91.02 %). Files against the 4 Dec code: −3.0 to +0.3 %. No route steps down its reach. Commits:
 
 | Commit | Change |
 |---|---|
@@ -21,18 +21,23 @@ is stored outside the far map. Far-map areas also lie under the detail band: by 
 area fills (`js/mapsec.js:97`). Far lines overlap the detail lines by 20 m (`OVERLAP_M`) at the seam only.
 
 Per route (covered %, production): D2 83.9, D3 90.3, Burg 93.4, 70 km 92.7, Home dense 91.3, 400 m North 88.6,
-2200 m North 91.9, dense 92.5, urban 90.2, rural 96.9, Lotzweg 77.4. Files: D2 507 → 536 KB, 70 km 1,920 → 2,084 KB,
+2200 m North 91.9, dense 92.5, urban 90.2, rural 96.9, Lotzweg 77.4. Study files against the 13 Dec map rule: D2 507 → 536 KB, 70 km 1,920 → 2,084 KB,
 urban 2,170 → 2,265 KB. Far-map build 0.4–3.3 s per route on the PC. Tests: 610 of 610 pass.
 
-Whole route files, before (13 Dec 19:5x, `.local/size13/*.log`) and after (`*.after.log`, same OSM caches), bytes as
-the page writes them. Way back off does not change.
+Whole route files: 4 Dec code (`2be26e5`, the last code before 13 Dec; worktree run of `.local/size13/run.mjs`, same
+GPX) against now (`a905afe`), bytes as the page writes them.
 
-| Route | km | 1 km reach | 2 km reach | 3 km reach | 3 km KB/km |
+| Route | km | off | 1 km reach | 2 km reach | 3 km reach |
 |---|---:|---:|---:|---:|---:|
-| dense | 43.6 | 921,600 → 954,368 (+3.6 %) | 1,249,280 → 1,302,528 (+4.3 %) | 1,462,272 → 1,531,904 (+4.8 %) | 35.1 |
-| 70 km | 69.8 | 1,093,632 → 1,142,784 (+4.5 %) | 1,536,000 → 1,671,168 (+8.8 %) | 1,990,656 → 2,162,688 (+8.6 %) | 31.0 |
-| rural | 87.1 | 819,200 → 835,584 (+2.0 %) | 1,101,824 → 1,146,880 (+4.1 %) | 1,384,448 → 1,449,984 (+4.7 %) | 16.6 |
-| urban | 102.6 | 1,683,456 → 1,724,416 (+2.4 %) | 1,957,888 → 2,027,520 (+3.6 %) | 2,207,744 → 2,306,048 (+4.5 %) | 22.5 |
+| dense | 43.6 | 671,744 → 655,360 (−2.4 %) | 978,944 → 954,368 (−2.5 %) | 1,343,488 → 1,302,528 (−3.0 %) | 1,576,960 → 1,531,904 (−2.9 %) |
+| 70 km | 69.8 | 831,488 → 819,200 (−1.5 %) | 1,150,976 → 1,142,784 (−0.7 %) | 1,679,360 → 1,671,168 (−0.5 %) | 2,191,360 → 2,162,688 (−1.3 %) |
+| rural | 87.1 | 622,592 → 618,496 (−0.7 %) | 843,776 → 835,584 (−1.0 %) | 1,146,880 → 1,146,880 (0.0 %) | 1,445,888 → 1,449,984 (+0.3 %) |
+| urban | 102.6 | 1,368,064 → 1,347,584 (−1.5 %) | 1,753,088 → 1,724,416 (−1.6 %) | 2,060,288 → 2,027,520 (−1.6 %) | 2,342,912 → 2,306,048 (−1.6 %) |
+
+Against 4 Dec the files are 0–3 % smaller. The 13 Dec map rule (19:17, never released) made them 2–9 % smaller still;
+this fix gave most of that back with the coverage (`.local/size13/*.log` against `*.after.log`). Coverage of the 4 Dec
+code is not measured exactly: its nearest variant here (no map rule, barrier rule of 17 Nov) is 91.0 %, so against 4 Dec
+coverage is about the same (91.0 → 91.7 %), with one exact reach for the far map and Way Back.
 
 Longest route under the 4,000,000 B guard at 3 km (linear): dense 114 km, 70 km route 129 km, urban 178 km, rural 240 km.
 The page estimate (`js/app.js` KB_PER_KM) now uses the 70 km rates of this table.
