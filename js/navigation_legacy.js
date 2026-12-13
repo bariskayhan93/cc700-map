@@ -163,9 +163,13 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
        ![...node.ways].some(li=>lines[li].kind&128)){
       const p=at(node.d), incoming=hdg(at(node.d-15),p), outgoing=hdg(p,at(node.d+15));
       const angle=adiff(outgoing,incoming);
+      const offset=Math.hypot(p[0]-node.xy[0],p[1]-node.xy[1]);
+      const sustained=node.d>=25 && total-node.d>=25 &&
+        Math.abs(adiff(hdg(at(node.d-25),p),incoming))<=3 &&
+        Math.abs(adiff(hdg(p,at(node.d+25)),outgoing))<=3;
       // The general 20° arm clustering can merge adjacent exits. At a
       // well-aligned fork compare the actual matched ways before clustering.
-      if(node.d>=15 && node.d<=total-15 && Math.hypot(p[0]-node.xy[0],p[1]-node.xy[1])<=1 &&
+      if(node.d>=15 && node.d<=total-15 && (offset<=1 || (offset<=3 && sustained)) &&
          Math.abs(angle)>=12 && Math.abs(angle)<=60){
         const arms=[...node.ways].flatMap(li=>branches(li,node.xy));
         const aligns=(li,h)=>branches(li,node.xy).some(a=>Math.abs(adiff(a,h))<=3);
@@ -175,6 +179,15 @@ export function legacyDecisionPoints(P, D, lines, F, grid, supportedReversals = 
           q={a:Math.sign(angle)*Math.max(20,Math.abs(angle)),road:true};
         }
       }
+      // An optional one-fix lead at a single sharp junction. Keep the
+      // physical corner and never advance a fork, arc or compound decision.
+      if(q && q.a*angle>0 && Math.abs(angle)>=70 && Math.abs(angle)<=110 &&
+         sustained && offset<=2 && Math.abs(d-node.d)<=4 &&
+         ![...node.ways].some(li=>li!==next.li &&
+           branches(li,node.xy).some(h=>Math.abs(adiff(h,outgoing))<30)) &&
+         branches(prev.li,node.xy).some(h=>Math.abs(adiff(h,incoming+180))<=5) &&
+         branches(next.li,node.xy).some(h=>Math.abs(adiff(h,outgoing))<=5))
+        q.early=node.d-7;
       // For a wider arc the centre can miss the normal 8 m road probe.
       // Require straight legs on the mapped arms and three consistent bends.
       while(i+1<D.length && D[i+1]<d)i++;

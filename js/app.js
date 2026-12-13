@@ -102,6 +102,7 @@ $('textSize').onchange = () => {
   try { localStorage.setItem('cc700-text-size', $('textSize').value); } catch {}
   requestBuild();
 };
+$('earlyTurns').onchange = () => requestBuild();
 $('forwardJoin').onchange = () => requestBuild();
 $('waybackReach').onchange = () => {
   try { localStorage.setItem('cc700-reach', $('waybackReach').value); } catch {}
@@ -152,6 +153,7 @@ async function build() {
     const d = new Date(), z = n => String(n).padStart(2, '0');
     const id = z(d.getMonth() + 1) + z(d.getDate()) + z(d.getHours()) + z(d.getMinutes());
     const routeOpt = () => ({
+      earlyTurns: $('earlyTurns').checked,
       speedKmh, id, label: gpx.name, title: gpx.name, nameImage, measureName: nameImageWidth, areas, water, rails, green, wlines, navigationLines,
       trams: layers.trams ? trams : [], signals: layers.signals ? signals : [], stops: layers.stops ? stops : [],
       landmarks: landmarks || [],                                // cc27: the landmark types; 28 Nov: the conveniences too (osm.js POIS)

@@ -102,3 +102,26 @@ test('wide rounded exits use the first bend only with aligned road evidence',()=
   if(radius===30)assert(!generate(xy,lines.slice(0,1)).sections.some(s=>s.dir && Math.abs(s.dist-70)<1));
  }
 });
+
+test('offset fork follows the sustained selected arm while a parallel through ride stays silent',()=>{
+ for(const side of [-1,1]){
+  const end=a=>[side*120*Math.sin(a*Math.PI/180),100+120*Math.cos(a*Math.PI/180)];
+  const lines=[road('main',[[0,0],[0,100],[0,220]]),road('other',[[0,100],end(30)]),road('fork',[[0,100],end(15)])];
+  for(const order of [lines,lines.slice().reverse()]){
+   const offset=([x,y])=>[x+side*2.5,y];
+   labelled(generate([[0,0],[0,100],end(15)].map(offset),order),[[side>0?TURN.SLIGHT_RIGHT:TURN.SLIGHT_LEFT,100]],4);
+   labelled(generate([[0,0],[0,220]].map(offset),order),[]);
+  }
+ }
+});
+
+test('early cue uses the approach to a clear corner and preserves the apex and checkpoints',()=>{
+ const xy=[[0,0],[0,100],[100,100]], lines=[road('main',[[0,0],[0,100],[0,220]]),road('exit',[[0,100],[100,100]])];
+ const build=(roads,wpts=[])=>buildRoute({name:'early',pts:xy.map(point),wpts},roads,{earlyTurns:true,id:'test',nameImage:()=>new Uint8Array(42),map:{}});
+ const r=build(lines);
+ labelled(r,[[TURN.RIGHT,93]],1);
+ assert.ok(readFile(r.file).secs.flat().some(p=>Math.abs(p[0]*111320-100)<.3 && Math.abs(p[1])<.000001));
+ assert.ok(Math.abs(r.distance-generate(xy,lines).distance)<.01);
+ labelled(build(lines,[{lat:100/111320,lon:0,name:'Stop'}]),[[TURN.RIGHT,100]],3);
+ labelled(build([...lines,road('early exit',[[0,85],[100,85]])]),[[TURN.RIGHT,100]],3);
+});

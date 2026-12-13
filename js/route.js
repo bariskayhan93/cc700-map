@@ -252,6 +252,13 @@ export function buildRoute(gpx, allLines, opt) {
   reversals.push(...roundedReversals(P0,P,D,lines,F,grid));
   // decision points from the road network; each gets a track point of its own, so a section can end exactly there
   const NET = opt.classic || !lines.length ? null : (navigationPolicy==='legacy'?legacyDecisionPoints:decisionPoints)(P, D, lines, F, grid, reversals), DP = NET ? NET.points : [], dpAngle = new Map();
+  if (opt.earlyTurns && !gpx.wpts?.length) {
+    for (let k=0;k<DP.length;k++) {
+      const q=DP[k];
+      if (q.early!=null && !q.entry && q.early-(DP[k-1]?.d ?? 0)>THEN &&
+          (DP[k+1]?.d ?? D.at(-1))-q.d>THEN) q.d=q.early;
+    }
+  }
   for (const q of DP) { let i = D.findIndex(x => x >= q.d); if (i <= 0) continue;
     if (D[i] - q.d > 1 && q.d - D[i - 1] > 1) { const f = (q.d - D[i - 1]) / (D[i] - D[i - 1]), a = P[i - 1], b = P[i];
       P.splice(i, 0, [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] == null || b[2] == null ? null : a[2] + (b[2] - a[2]) * f]); D.splice(i, 0, q.d); }
