@@ -4,6 +4,11 @@ import { validateRoutingSnapshot } from './routing_snapshot.js';
 import { buildCandidateGraph } from './recovery_graph.js';
 const allowed=new Set(['yes','designated','official','permissive']);
 const knownBarriers=new Set(['bollard','cycle_barrier','gate','lift_gate','swing_gate','entrance']);
+// 13 Dec (owner: apply the study fixes): OSM documents bollards, cycle barriers and entrances as passable for bicycles by
+// default. They pass without a bicycle tag when no access, vehicle or bicycle tag closes them (the lines above). Gates
+// and lift gates can be locked and kerbs have no height in the map cells: they still need an explicit bicycle tag.
+// docs/reports/wayback-coverage-loss-2026-12-13.md: bollards were 1,371 of the blocked nodes on Tour D2.
+const openBarriers=new Set(['bollard','cycle_barrier','entrance']);
 const kinds=new Set(['no_left_turn','no_right_turn','no_straight_on','no_u_turn','no_entry','no_exit',
  'only_left_turn','only_right_turn','only_straight_on','only_u_turn']);
 const conditional=t=>Object.keys(t).some(k=>k.includes('conditional')||/^(day|hour|date)_(on|off)$/.test(k));
@@ -11,7 +16,7 @@ function nodeBlock(t){
  if(conditional(t)||Object.keys(t).some(k=>/^(access|vehicle|bicycle):/.test(k)))return 'unsupported-node-access';
  if(t.bicycle&&!allowed.has(t.bicycle))return 'node-bicycle-access-not-admitted';
  if(!allowed.has(t.bicycle)&&[t.access,t.vehicle].some(v=>v&&!allowed.has(v)))return 'node-access-not-admitted';
- if(t.barrier&&t.barrier!=='no'&&(!knownBarriers.has(t.barrier)||!allowed.has(t.bicycle)))return 'barrier-access-unverified';
+ if(t.barrier&&t.barrier!=='no'&&!openBarriers.has(t.barrier)&&(!knownBarriers.has(t.barrier)||!allowed.has(t.bicycle)))return 'barrier-access-unverified';
  return null;
 }
 // unsupportedRestrictions 'keep' (way-back data, 25 Nov): the tree ignores turn rules, so an unsupported restriction keeps

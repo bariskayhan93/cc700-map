@@ -115,3 +115,13 @@ test('way-back keep option: an unsupported restriction leaves its ways in the gr
  assert(kept.restrictionAudit.some(a=>a.id===100&&a.status==='unsupported-ignored'));
  assert.equal(kept.turnRules.length,0);
 });
+test('13 Dec: bollards, cycle barriers and entrances pass by the OSM default; closed or unknown barriers stay blocked',()=>{
+ for(const tags of [{barrier:'bollard'},{barrier:'cycle_barrier'},{barrier:'entrance'},{barrier:'bollard',access:'yes'}]){
+  const g=graph([node(1),node(2,tags),node(3),way(10,[1,2,3])]);
+  assert.equal(findRecovery(g,req(1,3)).status,'candidate',JSON.stringify(tags));
+ }
+ for(const tags of [{barrier:'bollard',access:'no'},{barrier:'bollard',bicycle:'no'},{barrier:'cycle_barrier',vehicle:'private'},{barrier:'gate'},{barrier:'lift_gate'},{barrier:'kerb'},{barrier:'bollard','access:conditional':'no @ (22:00-06:00)'}]){
+  const g=graph([node(1),node(2,tags),node(3),way(10,[1,2,3])]);
+  assert.equal(findRecovery(g,req(1,3)).status,'unavailable',JSON.stringify(tags));
+ }
+});
