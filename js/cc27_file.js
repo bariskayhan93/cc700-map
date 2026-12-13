@@ -38,7 +38,7 @@ export async function cc27Sections(routeFile, {wayback = true, forward = false, 
       // A smaller attempt can reuse the complete larger source and street graph.
       if (!source) source = await waybackSource(routeFile, {reach: r, cells:available});
       const ws = {...source, reach: r, graph, forward};
-      if (!cells.far) throw Error('no far map data');
+      if (!cells?.far) throw Error('no far map data');
       const far = farSection(ws, cells.far, undefined, fm);
       if (!far) throw Error('no far map cell');
       const sections = [{type: SECTION.FAR, bytes: far.bytes}, ...tail];

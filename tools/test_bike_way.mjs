@@ -34,3 +34,11 @@ assert.equal(bikeWay({highway:'track',tracktype:'grade2',access:'forestry',bicyc
 assert.equal(bikeWayPolicy({highway:'track',tracktype:'grade2','vehicle:forward':'no'}).forward,false);
 assert.equal(bikeWayPolicy({highway:'cycleway','access:backward':'private'}).backward,false);
 assert.equal(bikeWayPolicy({highway:'cycleway','vehicle:backward':'no','bicycle:backward':'yes'}).backward,true);
+// 13 Dec review: optional_sidepath (road use is legal) and destination stay ways to ride, in both directions;
+// they do not open a way with a closed access tag.
+assert.equal(bikeWay({highway:'secondary',bicycle:'optional_sidepath'}),'ride');
+assert.equal(bikeWay({highway:'residential',bicycle:'destination'}),'ride');
+assert.deepEqual(bikeWayPolicy({highway:'secondary',bicycle:'optional_sidepath'}),{forward:true,backward:true});
+assert.equal(bikeWay({highway:'service',access:'private',bicycle:'destination'}),null);
+assert.equal(bikeWay({highway:'secondary',bicycle:'use_sidepath'}),null);
+ok('optional_sidepath and destination are ways to ride');

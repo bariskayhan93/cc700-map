@@ -27,14 +27,16 @@ export function exitWayPolicy(t){
 // paths in open land). 'ride' = a way to draw and route; 'exit' = allowed by law but no evidence that it is firm (the
 // way-back tree uses it only to lead out); null = cut (not allowed, or a way a rider does not take: driveways, private,
 // motorways, trails, steps). Protected areas (LNatSchG § 59) are not modelled: a gap.
-const BYES=allowed,ACC_NO=new Set(['no','private','customers','delivery','agricultural','forestry','emergency','military','permit']);
+// BIKE_OK: legal riding values. optional_sidepath (road use is legal) and destination stay ways to ride; only BYES
+// overrides a closed access or vehicle tag.
+const BYES=allowed,BIKE_OK=new Set([...allowed,'optional_sidepath','destination']),ACC_NO=new Set(['no','private','customers','delivery','agricultural','forestry','emergency','military','permit']);
 const FIRM=new Set(['asphalt','paved','concrete','paving_stones','sett','compacted','fine_gravel','gravel','pebblestone','chipseal']);
 const BROAD=new Set(['residential','unclassified','living_street','road','tertiary','tertiary_link','secondary','secondary_link','primary','primary_link','service','cycleway','trunk','trunk_link']);
 const NOT_STREET=new Set(['construction','proposed','abandoned','disused','razed','platform','corridor','elevator','bus_guideway','busway','raceway','escape','motorway','motorway_link']);
 export function bikeWay(t={}){
  const h=t.highway;
  if(!h||NOT_STREET.has(h)||t.area==='yes'||t.indoor==='yes'||t.motorroad==='yes')return null;
- if(t.bicycle&&!BYES.has(t.bicycle))return null;
+ if(t.bicycle&&!BIKE_OK.has(t.bicycle))return null;
  if(!BYES.has(t.bicycle)&&(ACC_NO.has(t.access)||ACC_NO.has(t.vehicle)))return null;
  if(['driveway','parking_aisle','drive-through','emergency_access'].includes(t.service))return null;
  if(['very_bad','horrible','very_horrible','impassable'].includes(t.smoothness))return null;
@@ -54,7 +56,7 @@ export function bikeWayPolicy(t={}){
  if(!['yes','1','true','-1','no','0','false'].includes(direction))return {reason:'unknown-direction'};
  const permits=side=>{
   const v=t['bicycle:'+side]??t.bicycle??t['vehicle:'+side]??t['access:'+side];
-  return !v||BYES.has(v);
+  return !v||BIKE_OK.has(v);
  };
  const forward=direction!=='-1'&&permits('forward');
  const backward=['no','0','false','-1'].includes(direction)&&permits('backward');

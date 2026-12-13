@@ -193,8 +193,6 @@ async function build() {
       log(JSON.stringify({cc27: c.report}));
     } catch (e) {
       if (needsBuild) return;
-      if (c.report.reach && $('forwardJoin').checked)
-        wayback += !forward ? ' · waypoints, ordinary return' : c.report.stats?.forwardLinks ? ' · forward links ' + c.report.stats.forwardLinks : ' · ordinary return';
       wbWarn = ['No far map or way back: ' + e.message];               // the route file alone
       log(e.stack || e.message);
     }
