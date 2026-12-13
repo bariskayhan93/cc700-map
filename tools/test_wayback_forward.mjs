@@ -44,6 +44,15 @@ test('ambiguous visits, gaps, restrictions and unavailable evidence retain ordin
   }
 });
 import {runCore} from './wayback_core_host.mjs';
+// Simulate consecutive line frames less than five seconds apart, as in wb_device.c.
+function replay(bytes,id,fixes) {
+  let keep=0;
+  return fixes.map(fix=>{
+    const [row]=runCore(bytes,id,[{...fix,keep}],{defines:['WB_TIE','WB_BONUS']});
+    keep=row.state===1?(row.piece&0xffffff)+1:0;
+    return row;
+  });
+}
 test('shared branch keeps its tree, noisy fixes on the bridge keep the later target',()=>{
   const {graph,route}=fixture();
   graph.edges.push({from:6,to:2,meters:80,way:3});
@@ -52,11 +61,42 @@ test('shared branch keeps its tree, noisy fixes on the bridge keep the later tar
   assert.equal(model.stats.forwardLinks,1);
   const id=new Uint8Array(16), bytes=encodeWaybackV4(model,id,()=>false,{context});
   const fixes=[80,90,98,101,99,102,110,120].map((x,i)=>({
-    latE7:i%2?180:-180,lonE7:Math.round(x/111320*1e7),flags:3,keep:i?1:0
+    latE7:i%2?180:-180,lonE7:Math.round(x/111320*1e7),flags:3
   }));
-  const rows=runCore(bytes,id,fixes);
+  const rows=replay(bytes,id,fixes);
   rows.forEach((r,i)=>{
     assert.equal(r.state,1);
     assert.ok(Math.abs(r.distanceDm/10-(200-fixes[i].lonE7*111320/1e7))<2);
   });
 });
+test('isolated connector holds across piece boundaries in either travel direction',()=>{
+  const {graph,route}=fixture(), id=new Uint8Array(16);
+  const bytes=encodeWaybackV4(buildWaybackModel(graph,route,{forward:true,context}),id,()=>false,{context});
+  const xs=[40,54,68,54,68,95,105,135,149,132,150,160];
+  for(const order of [xs,[...xs].reverse()]){
+    const rows=replay(bytes,id,order.map(x=>({latE7:0,lonE7:Math.round(x/111320*1e7),flags:3})));
+    rows.forEach(r=>{
+      assert.equal(r.state,1);
+      // The previous piece can clamp distance at its endpoint. Check the actual join.
+      assert.ok(Math.abs(r.points.at(-1)[1]*111320/1e7-200)<1);
+    });
+  }
+});
+function sharedTargets(forward){
+  const {graph,route}=fixture(), id=new Uint8Array(16);
+  graph.nodes.push({id:8,point:point(60,-55)});
+  for(const [from,to] of [[2,8],[8,2]])graph.edges.push({from,to,meters:55,way:3});
+  const bytes=encodeWaybackV4(buildWaybackModel(graph,route,{forward,context}),id,()=>false,{context});
+  const xs=[54,68,54,68,54];
+  const rows=replay(bytes,id,xs.map(x=>({latE7:0,lonE7:Math.round(x/111320*1e7),flags:3})));
+  rows.forEach(r=>assert.equal(r.state,1));
+  return rows.map(r=>Math.round(r.points.at(-1)[1]*111320/1e7));
+}
+test('ordinary recovery keeps the earlier join across shared entrance jitter',()=>{
+  assert.ok(sharedTargets(false).every(x=>Math.abs(x)<1));
+});
+test('later rejoin should stay stable across shared entrance jitter',
+  {todo:'With ±7 m jitter the target alternates between 0 and 200 m'},()=>{
+    const targets=sharedTargets(true);
+    assert.equal(new Set(targets).size,1,JSON.stringify(targets));
+  });
