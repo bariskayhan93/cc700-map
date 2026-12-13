@@ -1,7 +1,7 @@
 // Compile one explicitly directed excursion on the host. The caller supplies
 // trusted ordered junctions (OSM id -> progress in metres, null for ambiguity).
 // Do not infer the rider's departure from the nearest street or the display.
-import {MinHeap,splitGraph} from './wayback_tree.js';
+import {MinHeap,splitGraph} from '../js/wayback_tree.js';
 
 export function targetPath(graph,{exit,first,visits,target,stops,limit,context}) {
   const start=visits?.get(exit);

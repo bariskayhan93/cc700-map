@@ -57,7 +57,7 @@ test('detect edits further down a chosen chain and upstream exposure', () => {
   assert.deepEqual(dependencies(nodes,edits),{shared:1,cascades:1});
 });
 
-import {targetPath} from '../js/wayback_target.js';
+import {targetPath} from './wayback_target_path.mjs';
 import {makeGraph} from './wayback_fixture.mjs';
 const graph=makeGraph([[0,0],[150,0],[150,20],[240,0]],[[0,1,'one'],[1,2],[1,3]]);
 const options={exit:0,first:1,visits:new Map([[0,0],[2,200],[3,500]]),target:600,

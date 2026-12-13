@@ -1,8 +1,8 @@
 // Candidate graph with barrier nodes and turn restrictions. No production access-profile changes.
 // Pure code, shared by the page and the host tools (tools/recovery_transitions.mjs).
 import { validateRoutingSnapshot } from './routing_snapshot.js';
-import { buildCandidateGraph } from './recovery_graph.js';
-const allowed=new Set(['yes','designated','official','permissive']);
+import { buildCandidateGraph, BIKE_ALLOWED } from './recovery_graph.js';
+const allowed=BIKE_ALLOWED;   // 13 Dec review: one list with js/recovery_graph.js (destination opens a way, not a barrier: owner decision open)
 const knownBarriers=new Set(['bollard','cycle_barrier','gate','lift_gate','swing_gate','entrance']);
 // 13 Dec (owner: apply the study fixes): OSM documents bollards, cycle barriers and entrances as passable for bicycles by
 // default. They pass without a bicycle tag when no access, vehicle or bicycle tag closes them (the lines above). Gates

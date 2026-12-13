@@ -85,3 +85,26 @@ test('a far line ends at the reach crossing, not at the last 20 m sample before 
     assert.ok(Math.abs(edge - reach) <= 2, `reach ${reach}: far line ends at ${edge.toFixed(1)} m`);
   }
 });
+
+test('one border: the far map (distanceMap) and Way Back (corridor) agree on inside the reach (13 Dec review)', async () => {
+  const {distanceMap} = await import('../js/far_map.js');
+  const {corridor} = await import('../js/wayback_coverage.js');
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const segD = ([px, py], [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0; return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
+  for (const reach of [1000, 2000, 3000]) {
+    const route = [[5000, 5000]];
+    for (let i = 0; i < 40; i++) { const [x, y] = route.at(-1); route.push([x + 200 + rnd() * 300, y + (rnd() - 0.5) * 600]); }
+    const far = distanceMap(route.map(([x, y]) => [x * 16, y * 16]), reach), wb = corridor([route], reach);
+    let checked = 0;
+    for (let k = 0; k < 4000; k++) {
+      const s = Math.floor(rnd() * (route.length - 1)), t = rnd(), a = route[s], b = route[s + 1];
+      const ang = rnd() * 2 * Math.PI, r = reach * (0.8 + rnd() * 0.4);
+      const p = [a[0] + (b[0] - a[0]) * t + r * Math.cos(ang), a[1] + (b[1] - a[1]) * t + r * Math.sin(ang)];
+      const exact = Math.min(...route.slice(1).map((q, i) => segD(p, route[i], q)));
+      if (Math.abs(exact - reach) <= 1) continue;                  // on the edge itself: either answer is right
+      assert.equal(far([p[0] * 16, p[1] * 16]) <= reach, wb(p, p), `reach ${reach}: point ${exact.toFixed(1)} m from the route`);
+      checked++;
+    }
+    assert.ok(checked > 3800);
+  }
+});

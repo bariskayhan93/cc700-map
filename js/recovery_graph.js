@@ -2,7 +2,9 @@
 // Pure code, shared by the page and the host tools (tools/recovery_study.mjs).
 import {mergeNavigationSources} from './navsource.js';
 import {hav} from './geo.js';
-const allowed=new Set(['yes','designated','official','permissive']);
+// The one list of bicycle access values that admit a way, a node or a barrier (js/recovery_transitions.js imports it).
+export const BIKE_ALLOWED=new Set(['yes','designated','official','permissive']);
+const allowed=BIKE_ALLOWED;
 const roads=new Set(['residential','living_street','service','unclassified','tertiary','secondary','primary','cycleway']);
 const canonical=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 export function conservativeWayPolicy(t){

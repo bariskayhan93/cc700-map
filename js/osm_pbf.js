@@ -1,7 +1,7 @@
 // Map data from an OpenStreetMap extract on the phone (2 Dec). The page reads a .osm.pbf file (for example a region
 // of download.geofabrik.de) in parts and gives, for each map cell, the same elements as the two Overpass queries of
 // js/osm.js (mapQuery, nodesQuery): the same tags (js/osm_filter.js), the same box rules, full geometry, the order
-// type then id. buildCell and nodeCell then make the cells as before. tools/pbf_parity.mjs compares both.
+// type then id. buildCell and nodeCell then make the cells as before. (13 Dec: the Overpass parity tool is removed; the region file is the only source since 30 Nov.)
 //
 // Passes over the file (the file is never in memory as a whole; src.read gives one part):
 // 1. every block on first use, then overlapping node blocks and all relation blocks: the coordinates of the nodes near the selected cells, the tagged nodes, the relations we keep;

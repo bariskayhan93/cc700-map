@@ -3,7 +3,7 @@
 **Result.** The local check `tools/validate_local.py` does not run 12 of the 79 Node test files, among them every test
 of the Way Back border. The page code has no import cycle, no file that the page loads and the service worker does not keep, and no
 dead function. Two rules are defined twice, so they can drift apart: the Way Back border (far map against Way Back) and
-the bicycle access values (ways against nodes). The code to remove is small: 5 tools that nothing names (542 lines) and
+the bicycle access values (ways against nodes). The code to remove is small: 3 tools that nothing uses (240 lines; 2 more were wrongly listed, see Done) and
 one retired page module (`js/overpass_client.js`). Firmware: no change since the 4 Dec release; the 25 Nov review
 (`docs/research/code-review-2026-11-25.md`) stays valid.
 
@@ -54,6 +54,18 @@ Ranked by risk.
 | Exports that only their own file uses | 12, for example `coverGaps` (`js/wayback.js:85`), `lo_hi` (`js/route.js:9`), `unionArea` | 0 B | Keep: no gain |
 | Tools named only in docs | 17 tools, 2,210 lines (for example `section_bytes.mjs`, `access_loss_study.mjs`) | — | Keep: the reports name them to reproduce their numbers |
 | Firmware | test text (F_TEXT, at least 120 B) | — | Keep until the ride tests end (owner, 23 Nov); grey draw code already removed (12753c5) |
+
+## Done (13 Dec, owner: "do all fixes and removals")
+
+| Finding | Change |
+|---|---|
+| 0 | `tools/validate_local.py` runs every `tools/test_*.mjs` with a glob; run of 13 Dec: node pass, the other steps as on 4 Dec (python 264 OK, 5 skipped; historical known failures) |
+| 1 | `tools/test_far_distance.mjs`: 4,000 points per reach (1, 2, 3 km); `distanceMap` and `corridor` give the same inside answer except within 1 m of the edge |
+| 2 | One set `BIKE_ALLOWED` in `js/recovery_graph.js`, imported by `js/recovery_transitions.js`. `bicycle=destination` on a barrier still blocks (owner decision open) |
+| 4 | `js/wayback_target.js` → `tools/wayback_target_path.mjs`; `js/overpass_client.js`, `tools/test_overpass_client.mjs`, `tools/pbf_parity.mjs` removed |
+| Part 3 | Removed `tools/label_route_cover.mjs`, `measure_line_widths.py`, `wayback_draw_svg.mjs`. **Kept** `patch_loader_host.py` (`tools/test_patch_loader.py`, `tools/cc700_replay.py` import it) and `recovery_session_audit.py` (`tools/test_recovery_audit.py`): the first search missed Python imports. Study tool: far+ removed, `pre` uses `withinMap` |
+
+App cache v86. Node tests: 606 of 606 (5 Overpass tests removed, 1 border test added).
 
 ## Gaps
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {follow} from './wayback_stability.mjs';
 import {deserialize} from 'node:v8';
 import assert from 'node:assert/strict';
-import {targetPath} from '../js/wayback_target.js';
+import {targetPath} from './wayback_target_path.mjs';
 import {hav} from '../js/geo.js';
 import {checkWayback,routeIdentity,waybackSource} from '../js/wayback.js';
 import {readNativeRoute} from '../js/native_route.js';

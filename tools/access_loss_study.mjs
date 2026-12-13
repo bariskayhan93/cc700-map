@@ -4,7 +4,7 @@
 //   none (before 13 Dec), inside (reach corridor only), full (corridor + drawn street, 13 Dec), pre (rule applied to the
 //   graph before the tree), far+ (far map with the exact outer edge), far+svc (+ hidden service roads count as drawn),
 //   far+band (+ no drawn test within 500 m), all (far+svc + pre), bar+fix / kerb+fix / gate+fix (far+svc + barriers passable).
-// Since 12562aa js/far_map.js is exact at the edge, so far+ equals full; EXACT_FAR is a no-op kept for old runs. Policies: cur, nocond (conditional keys ignored), smart.
+// Since 12562aa: far+ removed (the far map is exact at the edge) and pre equals full (production filters the graph). Policies: cur, nocond (conditional keys ignored), smart.
 // Metric: rider samples every 10 m on ways the far map may draw, 30 m .. 3 km from the route; covered = a stored Way Back
 // piece within 15 m (the unit search radius). Host only; not a device or ride test.
 import fs from 'node:fs';
@@ -18,7 +18,7 @@ import {buildTransitionGraph} from '../js/recovery_transitions.js';
 import {bikeWay, bikeWayPolicy} from '../js/recovery_graph.js';
 import {farSection, readFar, buildFarCells, encodeFar, FAR} from '../js/far_map.js';
 import {readFile} from '../js/preview.js';
-import {corridor} from '../js/wayback_coverage.js';
+import {corridor, withinMap} from '../js/wayback_coverage.js';
 import {makeFrame} from '../js/wayback_format.js';
 import {mapContext} from '../js/wayback_coverage.js';
 import {decodeWaybackV4} from '../js/wayback_format.js';
@@ -169,11 +169,8 @@ function diagnose(model, ctx, {src, cells, air, routeFile, xy, toRoute}) {
   return out;
 }
 
-// pre: remove graph edges that fail the context before the tree is built, so upstream nodes find another drawn path.
-function preFilter(graph, ctx) {
-  const pt = new Map(graph.nodes.map(n => [n.id, n.point]));
-  return {...graph, edges: graph.edges.filter(e => { const a = ctx.xy(pt.get(e.from)), b = ctx.xy(pt.get(e.to)); return ctx.inside(a, b) && ctx.drawn(a, b); })};
-}
+// pre: since 12562aa production builds the tree on withinMap (js/wayback_coverage.js); pre = full.
+const preFilter = withinMap;
 
 // ---- one route ------------------------------------------------------------------------------------------------
 const nameImage = t => { const w = Math.min(400, 7 * [...t].length + 4), st = Math.ceil(w / 4), p = new Uint8Array(40 + st * 16).fill(0xff, 40); p.fill(0, 0, 40); p[4] = 8; new DataView(p.buffer).setUint32(16, w, true); new DataView(p.buffer).setUint32(20, 16, true); const o = new Uint8Array(2 + p.length); new DataView(o.buffer).setUint16(0, p.length, true); o.set(p, 2); return o; };
@@ -192,13 +189,7 @@ async function study(file) {
   console.log('farMs', Math.round(performance.now() - tf));
   const ctxFull = mapContext(r.file, far.bytes, src.route, air);
   const ctxInside = {...ctxFull, drawn: () => true};
-  // far+: the far map drawn past the true reach (its chamfer distance overestimates; 8 % covers the measured gap);
-  // Way Back stays inside the true 3 km corridor. svc: hidden service roads (detail map 'short' and < 50 m) count as drawn.
-  globalThis.EXACT_FAR = true; tf = performance.now();
-  const farPlus = farSection(src, cells.far, undefined, air);
-  console.log('farExactMs', Math.round(performance.now() - tf)); globalThis.EXACT_FAR = false;
-  const ctxPlus = mapContext(r.file, farPlus.bytes, src.route, air);
-  const ctxFarPlus = {...ctxPlus, inside: ctxFull.inside};
+  const ctxPlus = ctxFull, ctxFarPlus = ctxFull;   // since 12562aa the far map edge is exact: the old far+ variant equals full
   const svcNode = new Map(src.snapshot.nodes.map(x => [x.id, x.point])), svcLines = [];
   for (const w of src.snapshot.ways) if (w.tags.highway === 'service') svcLines.push(w.nodes.map(id => svcNode.get(id)).filter(Boolean).map(p => ctxFull.xy(p)));
   const svc = corridor(svcLines, 10);
@@ -264,7 +255,7 @@ async function study(file) {
         variants.push([name, ctxFarSvc, buildTransitionGraph(sn, {wayPolicy: motor(policy), unsupportedRestrictions: 'keep'})]);
       }
     }
-    if (pname === 'cur') variants.push(['pre', ctxFull, preFilter(graph, ctxFull)], ['far+', ctxFarPlus, graph],
+    if (pname === 'cur') variants.push(['pre', ctxFull, preFilter(graph, ctxFull)],
       ['far+svc', ctxFarSvc, graph], ['far+band', ctxBand, graph], ['all', ctxFarSvc, preFilter(graph, ctxFarSvc)]);
     for (const [cname, context, g] of variants) {
       const made = waybackFromSnapshot(src.snapshot, src.route, id, {reach, routeBytes: r.file, context}, g);
@@ -320,7 +311,7 @@ async function study(file) {
         console.log('cause', JSON.stringify(cause));
         uncovered = Object.fromEntries(Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 25));
       }
-      rows.push({policy: pname, context: cname, bytes: made.bytes.length, farBytes: cname.startsWith('far') || cname === 'all' ? farPlus.bytes.length : far.bytes.length, nodes: d.nodes, extras: d.extras,
+      rows.push({policy: pname, context: cname, bytes: made.bytes.length, farBytes: far.bytes.length, nodes: d.nodes, extras: d.extras,
         covered: cov, coveredPct: +(100 * cov / samples.length).toFixed(2), coveredCond: covCond,
         bands: Object.fromEntries(Object.entries(band).map(([k, [a, n]]) => [k, +(100 * a / (n || 1)).toFixed(1)]))});
       console.log(path.basename(file), pname, cname, rows.at(-1).bytes, rows.at(-1).coveredPct, rows.at(-1).bands);
