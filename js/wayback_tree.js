@@ -101,7 +101,75 @@ export function forwardChainsOpen(model) {
   return {open, maxSteps};
 }
 
-export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
+// A fixed direction is safe to scope only to an isolated connector. Never
+// redirect a shared branch or change either anchor's ordinary route guidance.
+function forwardLinks(graph, pts, anchors, onRoute, out, incoming, keep, next, dist, limit, context) {
+  const starts = new Map();
+  if (!context || !graph.sourceComplete || graph.issues?.length || graph.turnRules?.length ||
+      graph.restrictionAudit?.some(r => r.status === 'unsupported-ignored')) return {starts};
+  const visit = i => anchors.get(i);
+  // Require a connected approach / departure following the ordered trace.
+  const follows = (edges, i, sign) => edges.some(e => {
+    const j = sign < 0 ? e.u : e.v;
+    return !e.exit && e.m >= 8 && onRoute[j]?.some(g => Math.abs(g - visit(i) - sign * e.m) <= 4);
+  });
+  if (!anchors.size) return {starts};
+  for (const [a, start] of anchors) {
+    if (!follows(incoming[a], a, -1)) continue;
+    for (const first of out[a]) {
+      const path = [];
+      let e = first, length = 0;
+      while (e && !e.exit && e.m > 0 && keep[e.v] && (length += e.m) <= limit) {
+        const {u,v} = e;
+        path.push(e);
+        if (onRoute[v]) {
+          // A shorter ride plus remaining route wins even at the entrance.
+          // Bound skipped progress too, to avoid shortcuts across long loops.
+          const gain = visit(v) - start;
+          if (!(gain >= length && gain <= limit) || path.length < 2 || !follows(out[v], v, 1)) break;
+          if (!path.every(({u,v}) => {
+            const p = context.xy(pts[u]), q = context.xy(pts[v]);
+            return context.inside(p,q) && context.drawn(p,q);
+          })) break;
+          let remaining = 0;
+          for (let k = path.length - 1; k > 0; k--) {
+            const step = path[k];
+            next[step.u] = step.v;
+            dist[step.u] = remaining += step.m;
+          }
+          starts.set(first.v, a);
+          break;
+        }
+        if (out[v].length !== 2 || incoming[v].length !== 2 ||
+            !out[v].some(r => r.v === u && !r.exit)) break;
+        e = out[v].find(r => r.v !== u);
+        if (!e || !incoming[v].some(r => r.u === e.v && !r.exit)) break;
+      }
+    }
+  }
+  // At shared junctions leave both trees untouched. Only bias the connecting
+  // piece when even at its earlier end the later exit wins to the target.
+  // Validate both suffixes, excluding exit-only links and repeated visits.
+  function terminal(i) {
+    while (next[i] >= 0) {
+      if (!out[i].some(e => e.v === next[i] && !e.exit)) return -1;
+      i = next[i];
+    }
+    return i;
+  }
+  function prefer(u,v,m) {
+    if (next[u] < 0 || next[v] < 0 || m + dist[v] > limit) return false;
+    const a = terminal(u), b = terminal(v);
+    if (!anchors.has(a) || !anchors.has(b) || visit(b) - visit(a) > limit ||
+        onRoute[b][0] - onRoute[a].at(-1) <= Math.max(0, m + dist[v] - dist[u])) return false;
+    const p = context.xy(pts[u]), q = context.xy(pts[v]);
+    return follows(incoming[a], a, -1) && follows(out[b], b, 1) &&
+      context.inside(p,q) && context.drawn(p,q);
+  }
+  return {starts, prefer};
+}
+
+export function buildWaybackModel(graph, route, {reach = 'line2k', forward = false, context = null} = {}) {
   if (!REACH[reach] && reach !== 'ride1500') throw new Error(`unknown reach ${reach}`);
   if (!Array.isArray(route) || route.length < 2) throw new Error('route needs two points');
   const R = REACH[reach] ? REACH[reach].ride : 1500, AIR = REACH[reach] ? REACH[reach].air : REACH.line2k.air;
@@ -123,13 +191,20 @@ export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
   }
   const onRoute = new Array(N).fill(null);
   let routeNodes = 0;
+  const anchors = new Map();
   for (let i = 0; i < N; i++) {
     const [x, y] = xy(pts[i]), cx = Math.floor(x / GRID_M), cy = Math.floor(y / GRID_M);
     const g = [];
+    let nearest = Infinity, at;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const s of grid.get(cellKey(cx + dx, cy + dy)) ?? []) if (hav(pts[i], s.point) <= ROUTE_NEAR_M) g.push(s.g);
+      for (const s of grid.get(cellKey(cx + dx, cy + dy)) ?? []) {
+        const d = hav(pts[i], s.point);
+        if (d <= ROUTE_NEAR_M) g.push(s.g);
+        if (forward && d < nearest) { nearest = d; at = s.g; }
+      }
     }
     if (g.length) { onRoute[i] = g.sort((a, b) => a - b); routeNodes++; }
+    if (i < graphNodes && nearest <= 2 && g.at(-1) - g[0] <= 20) anchors.set(i, at);
   }
 
   // Tree A: reversed shortest search from all route nodes.
@@ -183,6 +258,7 @@ export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
     let x = i;
     while (x !== -1 && !chainDone[x]) { chainDone[x] = 1; keep[x] = 1; x = next[x]; }
   }
+  const {starts, prefer} = forwardLinks(graph, pts, anchors, onRoute, outAdj, inAdj, keep, next, dist, R, context);
   const kept = [], newIndex = new Int32Array(N).fill(-1);
   for (let i = 0; i < N; i++) if (keep[i]) { newIndex[i] = kept.length; kept.push(i); }
   const nodes = kept.map(i => ({
@@ -214,10 +290,18 @@ export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
     pairSeen.add(pk);
     if (next[u] === v || next[v] === u) continue;
     const ab = meterOf.get(a + '>' + b), ba = meterOf.get(b + '>' + a);
-    const cutB = shortcut(a, b, ab), cutA = shortcut(b, a, ba), toA = ba !== undefined && !cutA, toB = ab !== undefined && !cutB;
+    const cutB = shortcut(a, b, ab), cutA = shortcut(b, a, ba);
+    let toA = ba !== undefined && !cutA && starts.get(b) !== a;
+    let toB = ab !== undefined && !cutB && starts.get(a) !== b;
+    let forwardBridge = false;
+    if (prefer && toA && toB && admittedDir.has(a + '>' + b) && admittedDir.has(b + '>' + a)) {
+      if (prefer(a,b,ab)) toA = false;
+      else if (prefer(b,a,ba)) toB = false;
+      forwardBridge = !toA || !toB;
+    }
     exitEnds += cutA + cutB;
     if (!toA && !toB) { exitDropped++; continue; }
-    extras.push({a: newIndex[a], b: newIndex[b], meters: Math.min(ab ?? Infinity, ba ?? Infinity), toA, toB});
+    extras.push({a: newIndex[a], b: newIndex[b], meters: Math.min(ab ?? Infinity, ba ?? Infinity), toA, toB, ...(forwardBridge ? {forwardBridge} : {})});
   }
   extras.sort((p, q) => p.a - q.a || p.b - q.b);
 
@@ -225,5 +309,12 @@ export function buildWaybackModel(graph, route, {reach = 'line2k'} = {}) {
   for (let i = 0; i < graphNodes; i++) if (dist[i] === Infinity) { stats.noWay++; if (withinAir(i)) stats.noWayInside2km++; }
 
   const model = {nodes, extras, stats};
+  if (starts.size) {
+    model.forwardStarts = new Map([...starts].map(([i,a]) => [newIndex[i],newIndex[a]]));
+  }
+  if (prefer) {
+    const count = starts.size + extras.filter(e => e.forwardBridge).length;
+    if (count) stats.forwardLinks = count;
+  }
   return model;
 }

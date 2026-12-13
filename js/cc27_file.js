@@ -21,7 +21,7 @@ export function cc27Flags({ownLines = true, testText = true, textSize = 0} = {})
 // the route only); the far map (type 4) shows the rest out to the reach, OFF_FAR_M when the way back is off. wayback adds the
 // way-back section (type 1). Always reduce recovery and map reach together.
 // If no covered recovery fits, try the ordinary 700 m map, then the native route and chart.
-export async function cc27Sections(routeFile, {wayback = true, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, cells = null, onStatus = null} = {}) {
+export async function cc27Sections(routeFile, {wayback = true, forward = false, elevation = true, reach = 'line3k', fileLimit = FILE_LIMIT, cells = null, onStatus = null} = {}) {
   const report = {}, e = elevation ? elevationSection(routeFile) : null, tail = e ? [{type: SECTION.ELEV, bytes: e}] : [];
   if (elevation) report.elevationBytes = e ? e.length : 0;
   const make = s => s.length ? embedSections(routeFile, s) : routeFile, over = `file over ${fileLimit.toLocaleString('en-GB')} B`;
@@ -37,7 +37,7 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
     try {
       // A smaller attempt can reuse the complete larger source and street graph.
       if (!source) source = await waybackSource(routeFile, {reach: r, cells:available});
-      const ws = {...source, reach: r, graph};
+      const ws = {...source, reach: r, graph, forward};
       if (!cells.far) throw Error('no far map data');
       const far = farSection(ws, cells.far, undefined, fm);
       if (!far) throw Error('no far map cell');
@@ -51,6 +51,8 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
       }
       if (w) sections.unshift({type: SECTION.WAYBACK, bytes: w.wayback});
       const file = make(sections);
+      if (file.length > fileLimit && w?.stats.forwardLinks)
+        return cc27Sections(routeFile, {wayback, elevation, reach: candidate, fileLimit, cells, onStatus});
       if (file.length > fileLimit) throw Error(over);
       Object.assign(report, {waybackBytes: w?.bytes ?? 0, farBytes: far.bytes.length, farReachM: fm, reach: candidate, stats: w?.stats ?? null,
         farCells: far.cells, farRemovedLines: far.removedLines, farRemovedAreas: far.removedAreas, farReason: null});
@@ -68,14 +70,14 @@ export async function cc27Sections(routeFile, {wayback = true, elevation = true,
 }
 
 // Compare on demand using the same loaded cells. Keep only the selected binary.
-export async function compareSmaller(routeFile, selected, {cells, elevation, cancelled = () => false}) {
+export async function compareSmaller(routeFile, selected, {cells, elevation, forward = false, cancelled = () => false}) {
   const index = REACH_CHAIN.indexOf(selected.report.reach);
   if (index < 0) return [];
   const summary = ({file, report}) => ({reach: report.reach, bytes: file.length, farMeters: report.farReachM ?? 0});
   const rows = [summary(selected)];
   for (const reach of [...REACH_CHAIN.slice(index + 1), null]) {
     if (cancelled()) return [];
-    const result = await cc27Sections(routeFile, {cells, elevation, wayback: !!reach, reach: reach ?? 'line1k'});
+    const result = await cc27Sections(routeFile, {cells, elevation, forward, wayback: !!reach, reach: reach ?? 'line1k'});
     if (cancelled()) return [];
     if (result.report.reach === reach || (!reach && !result.report.reach)) rows.push(summary(result));
   }

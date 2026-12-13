@@ -79,7 +79,7 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
     if (far(U[e.a], U[e.b])) fit4('extra piece');
     const lenDm = Math.round(e.meters * 10);
     if (!(lenDm >= 0 && lenDm <= V4.LEN_MAX)) fit4('extra length');
-    return {a: e.a, b: e.b, lenDm, flags: (flagOf(U[e.a], U[e.b]) ? 1 : 0) | (e.toA ? 2 : 0) | (e.toB ? 4 : 0)};
+    return {a: e.a, b: e.b, lenDm, forwardBridge: e.forwardBridge, flags: (flagOf(U[e.a], U[e.b]) ? 1 : 0) | (e.toA ? 2 : 0) | (e.toB ? 4 : 0)};
   });
   const keep = thinKeep(X, Y, nx, grey, ex0.flatMap(e => [e.a, e.b]), tolM);
   const kept = [];
@@ -108,12 +108,18 @@ export function encodeWaybackV4(model, routeId, flagOf, {frame: frameKind = 'mid
         j = a;
       }
     }
+    // A clipped forward path must fall back to ordinary recovery, including
+    // the entrance (an extra piece) and the original return near that end.
+    for (const [i,a] of model.forwardStarts ?? [])
+      if (good[i] !== 1 || !covered(a,i)) throw Error('forward link lost coverage');
     let n = 0;
     for (const i of kept) if (good[i] === 1) kept[n++] = i;
     kept.length = n;
     n = 0;
     for (const e of ex0) if (good[e.a] === 1 && good[e.b] === 1 && covered(e.a,e.b)) ex0[n++] = e;
     ex0.length = n;
+    if (model.stats?.forwardLinks) model.stats.forwardLinks =
+      (model.forwardStarts?.size ?? 0) + ex0.filter(e => e.forwardBridge).length;
     if (!n && !kept.some(i => nx[i] >= 0)) throw Error('no covered way-back street');
   }
   // cells in key order; in a cell the nodes in chain order: a node is followed by its next node where possible. 3 Dec: the

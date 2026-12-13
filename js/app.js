@@ -88,6 +88,7 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['testText', 'cc700-text'], ['
 // 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
 const KB_PER_KM = {off: 11.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
 const reachOn = () => {                                          // the reach only with the way back; the size estimate
+  $('forwardJoin').disabled = !$('wayback').checked;
   $('compareSizes').disabled = !$('wayback').checked;
   $('waybackReach').disabled = !$('wayback').checked;
   say('sizeEst', `50 km ≈ ${Math.round(50 * KB_PER_KM[$('wayback').checked ? $('waybackReach').value : 'off'] / 50) * 50} KB`);
@@ -101,6 +102,7 @@ $('textSize').onchange = () => {
   try { localStorage.setItem('cc700-text-size', $('textSize').value); } catch {}
   requestBuild();
 };
+$('forwardJoin').onchange = () => requestBuild();
 $('waybackReach').onchange = () => {
   try { localStorage.setItem('cc700-reach', $('waybackReach').value); } catch {}
   requestBuild();
@@ -164,13 +166,14 @@ async function build() {
     $('sizes').hidden = true;
     progress(80, 'Far map and way back from the map cells');
     try {
+      const forward = $('forwardJoin').checked && !gpx.wpts.length;
       const c = await cc27Sections(r.file, { wayback: $('wayback').checked, elevation: sw.elevation, reach: $('waybackReach').value,
-        cells: waybackCells, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
+        cells: waybackCells, forward, onStatus: (frac, text) => progress(80 + 19 * frac, text) });
       if (needsBuild) return;
       if ($('compareSizes').checked && c.report.reach) {
         progress(99, 'Comparing smaller files');
         try {
-          const rows = await compareSmaller(r.file, c, {cells: waybackCells, elevation: sw.elevation, cancelled: () => needsBuild});
+          const rows = await compareSmaller(r.file, c, {cells: waybackCells, forward, elevation: sw.elevation, cancelled: () => needsBuild});
           say('sizes', rows.map(({reach, bytes, farMeters}) =>
             (reach ? farMeters / 1000 + ' km' : 'Off (far map ' + farMeters + ' m)') + ' · ' + bytes.toLocaleString() + ' B').join(' / '));
         } catch {
@@ -182,10 +185,14 @@ async function build() {
       r.file = c.file;
       if (c.report.farBytes) model = { ...model, far: readFile(c.file).far };   // the preview draws the far map as the unit
       wayback = c.report.waybackBytes ? `way back ${c.report.reach[4]} km` : c.report.farReachM ? `far map ${c.report.farReachM} m` : '';
+      if (c.report.reach && $('forwardJoin').checked)
+        wayback += !forward ? ' · waypoints, ordinary return' : c.report.stats?.forwardLinks ? ' · forward links ' + c.report.stats.forwardLinks : ' · ordinary return';
       wbWarn = [c.report.reach && c.report.reach!==$('waybackReach').value && `Way back and far map reduced to ${c.report.farReachM / 1000} km.`, c.report.farReason && 'No far map: ' + c.report.farReason, c.report.waybackError && 'No way back: ' + c.report.waybackError].filter(Boolean);
       log(JSON.stringify({cc27: c.report}));
     } catch (e) {
       if (needsBuild) return;
+      if (c.report.reach && $('forwardJoin').checked)
+        wayback += !forward ? ' · waypoints, ordinary return' : c.report.stats?.forwardLinks ? ' · forward links ' + c.report.stats.forwardLinks : ' · ordinary return';
       wbWarn = ['No far map or way back: ' + e.message];               // the route file alone
       log(e.stack || e.message);
     }
