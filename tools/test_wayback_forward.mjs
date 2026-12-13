@@ -53,11 +53,20 @@ function replay(bytes,id,fixes) {
     return row;
   });
 }
-test('shared branch keeps its tree, noisy fixes on the bridge keep the later target',()=>{
+test('a shared branch leaves the complete ordinary file unchanged at every reach',()=>{
+  for(const [from,to] of [[6,2],[2,6]]){
+    const {graph,route}=fixture();
+    graph.edges.push({from,to,meters:80,way:3});
+    for(const reach of ['line1k','line2k','line3k']){
+      const encode=forward=>encodeWaybackV4(buildWaybackModel(graph,route,{reach,forward,context}),
+        new Uint8Array(16),()=>false,{context});
+      assert.deepEqual(encode(true),encode(false));
+    }
+  }
+});
+test('isolated connector keeps the later target through noisy midpoint fixes',()=>{
   const {graph,route}=fixture();
-  graph.edges.push({from:6,to:2,meters:80,way:3});
   const model=buildWaybackModel(graph,route,{forward:true,context});
-  assert.deepEqual(model.nodes,buildWaybackModel(graph,route).nodes);
   assert.equal(model.stats.forwardLinks,1);
   const id=new Uint8Array(16), bytes=encodeWaybackV4(model,id,()=>false,{context});
   const fixes=[80,90,98,101,99,102,110,120].map((x,i)=>({
@@ -95,8 +104,6 @@ function sharedTargets(forward){
 test('ordinary recovery keeps the earlier join across shared entrance jitter',()=>{
   assert.ok(sharedTargets(false).every(x=>Math.abs(x)<1));
 });
-test('later rejoin should stay stable across shared entrance jitter',
-  {todo:'With ±7 m jitter the target alternates between 0 and 200 m'},()=>{
-    const targets=sharedTargets(true);
-    assert.equal(new Set(targets).size,1,JSON.stringify(targets));
-  });
+test('later rejoin option retains the same target across shared entrance jitter',()=>{
+  assert.ok(sharedTargets(true).every(x=>Math.abs(x)<1));
+});

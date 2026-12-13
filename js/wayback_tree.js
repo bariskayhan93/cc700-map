@@ -106,14 +106,14 @@ export function forwardChainsOpen(model) {
 function forwardLinks(graph, pts, anchors, onRoute, out, incoming, keep, next, dist, limit, context) {
   const starts = new Map();
   if (!context || !graph.sourceComplete || graph.issues?.length || graph.turnRules?.length ||
-      graph.restrictionAudit?.some(r => r.status === 'unsupported-ignored')) return {starts};
+      graph.restrictionAudit?.some(r => r.status === 'unsupported-ignored')) return starts;
   const visit = i => anchors.get(i);
   // Require a connected approach / departure following the ordered trace.
   const follows = (edges, i, sign) => edges.some(e => {
     const j = sign < 0 ? e.u : e.v;
     return !e.exit && e.m >= 8 && onRoute[j]?.some(g => Math.abs(g - visit(i) - sign * e.m) <= 4);
   });
-  if (!anchors.size) return {starts};
+  if (!anchors.size) return starts;
   for (const [a, start] of anchors) {
     if (!follows(incoming[a], a, -1)) continue;
     for (const first of out[a]) {
@@ -147,26 +147,9 @@ function forwardLinks(graph, pts, anchors, onRoute, out, incoming, keep, next, d
       }
     }
   }
-  // At shared junctions leave both trees untouched. Only bias the connecting
-  // piece when even at its earlier end the later exit wins to the target.
-  // Validate both suffixes, excluding exit-only links and repeated visits.
-  function terminal(i) {
-    while (next[i] >= 0) {
-      if (!out[i].some(e => e.v === next[i] && !e.exit)) return -1;
-      i = next[i];
-    }
-    return i;
-  }
-  function prefer(u,v,m) {
-    if (next[u] < 0 || next[v] < 0 || m + dist[v] > limit) return false;
-    const a = terminal(u), b = terminal(v);
-    if (!anchors.has(a) || !anchors.has(b) || visit(b) - visit(a) > limit ||
-        onRoute[b][0] - onRoute[a].at(-1) <= Math.max(0, m + dist[v] - dist[u])) return false;
-    const p = context.xy(pts[u]), q = context.xy(pts[v]);
-    return follows(incoming[a], a, -1) && follows(out[b], b, 1) &&
-      context.inside(p,q) && context.drawn(p,q);
-  }
-  return {starts, prefer};
+  // A single biased piece at a shared junction would disagree with its
+  // neighbours when GPS switches pieces. Only change whole isolated paths.
+  return starts;
 }
 
 export function buildWaybackModel(graph, route, {reach = 'line2k', forward = false, context = null} = {}) {
@@ -258,7 +241,7 @@ export function buildWaybackModel(graph, route, {reach = 'line2k', forward = fal
     let x = i;
     while (x !== -1 && !chainDone[x]) { chainDone[x] = 1; keep[x] = 1; x = next[x]; }
   }
-  const {starts, prefer} = forwardLinks(graph, pts, anchors, onRoute, outAdj, inAdj, keep, next, dist, R, context);
+  const starts = forwardLinks(graph, pts, anchors, onRoute, outAdj, inAdj, keep, next, dist, R, context);
   const kept = [], newIndex = new Int32Array(N).fill(-1);
   for (let i = 0; i < N; i++) if (keep[i]) { newIndex[i] = kept.length; kept.push(i); }
   const nodes = kept.map(i => ({
@@ -291,17 +274,11 @@ export function buildWaybackModel(graph, route, {reach = 'line2k', forward = fal
     if (next[u] === v || next[v] === u) continue;
     const ab = meterOf.get(a + '>' + b), ba = meterOf.get(b + '>' + a);
     const cutB = shortcut(a, b, ab), cutA = shortcut(b, a, ba);
-    let toA = ba !== undefined && !cutA && starts.get(b) !== a;
-    let toB = ab !== undefined && !cutB && starts.get(a) !== b;
-    let forwardBridge = false;
-    if (prefer && toA && toB && admittedDir.has(a + '>' + b) && admittedDir.has(b + '>' + a)) {
-      if (prefer(a,b,ab)) toA = false;
-      else if (prefer(b,a,ba)) toB = false;
-      forwardBridge = !toA || !toB;
-    }
+    const toA = ba !== undefined && !cutA && starts.get(b) !== a;
+    const toB = ab !== undefined && !cutB && starts.get(a) !== b;
     exitEnds += cutA + cutB;
     if (!toA && !toB) { exitDropped++; continue; }
-    extras.push({a: newIndex[a], b: newIndex[b], meters: Math.min(ab ?? Infinity, ba ?? Infinity), toA, toB, ...(forwardBridge ? {forwardBridge} : {})});
+    extras.push({a: newIndex[a], b: newIndex[b], meters: Math.min(ab ?? Infinity, ba ?? Infinity), toA, toB});
   }
   extras.sort((p, q) => p.a - q.a || p.b - q.b);
 
@@ -311,10 +288,7 @@ export function buildWaybackModel(graph, route, {reach = 'line2k', forward = fal
   const model = {nodes, extras, stats};
   if (starts.size) {
     model.forwardStarts = new Map([...starts].map(([i,a]) => [newIndex[i],newIndex[a]]));
-  }
-  if (prefer) {
-    const count = starts.size + extras.filter(e => e.forwardBridge).length;
-    if (count) stats.forwardLinks = count;
+    stats.forwardLinks = starts.size;
   }
   return model;
 }

@@ -132,12 +132,18 @@ with the climb chart.*
 | Right frame | 2.2 km | 2.5 km `+` |
 
 1. The unit finds a stored street piece within **15 m** of the rider.
-2. It follows the stored links to the nearest route point. That point can be behind the rider.
+2. By default it follows the stored links to the nearest route point. That point can be behind the rider.
 3. It draws the first **32 points** again in each frame. A `+` after the distance means that the way continues.
 4. No street within 15 m, or no permitted way: no purple line. The stock red line stays.
 
 The page stores the links when it makes the route. When the street data for an area is incomplete, the page stores no
 way back for it.
+
+**Prefer later rejoins** can skip part of the planned route on an isolated connecting road.
+The direction is fixed when you build the file. Shared junctions keep ordinary recovery.
+**Count down to 7 m before isolated sharp turns** moves eligible countdown targets onto the approach.
+Both options start off and are disabled for routes with waypoints. Rebuild and transfer the route to apply changes.
+See the [field checks](docs/reports/navigation-field-2026-12-13.md).
 
 ## The climb chart
 

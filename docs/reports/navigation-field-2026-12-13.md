@@ -36,10 +36,18 @@ JS
 
 Both options default off and are skipped for GPX files with waypoints. Keep the original route for comparison and restoration.
 
-- **Prefer later rejoins** can skip planned distance. For a covered connector between clear ordered visits, compare the cost of reaching a later join plus the remaining route with returning to the earlier one. Shared branches retain their ordinary paths. Ambiguity or insufficient coverage keeps ordinary recovery. This encodes a fixed direction, so a rider deliberately heading back may disagree with it. No change to far map reach. On cached Düsseldorf cells the generator reported 13, 22 and 23 eligible links on D2 at 1, 2 and 3 km and none on Burg. These counts do not measure successful recoveries. A host replay of the C lookup held direction across eight noisy fixes inside one connector. Switching between pieces, parallel roads, missed route visits, incomplete access or restriction data, and the full Lotzweg detour remain open. No live heading or departure inference.
+- **Prefer later rejoins** can skip planned distance. Only a whole, covered, isolated connector between clear ordered visits can be redirected. Each interior node must have just the two neighbours on that path, connected in both directions. Ambiguous visits, shared branches or insufficient coverage keep ordinary recovery. This encodes a fixed direction, so a rider deliberately heading back may disagree with it. No change to far map reach. See the shared junction replay below.
 - **Count down to 7 m before isolated sharp turns** targets a point on the approach while retaining the corner. Ambiguous exits and closely spaced decisions keep normal timing. Rebuilding the decoded 22.56 km ride with cached navigation lines kept the same 52 arrow codes and 143,360 bytes. Two cue positions moved from 1202 to 1196 m and 22184 to 22178 m. Original GPX unavailable. Independently, the default generator recognizes sustained fork approaches up to 3 m off the mapped junction. The 2.5 m offset fixture distinguishes a selected 15° branch from its 30° neighbour in either road order and keeps straight travel silent. This does not resolve live GPS selection between parallel roads.
 
 Run `node --test tools/test_wayback_forward.mjs tools/test_route_production_noise.mjs`. Map data © OpenStreetMap contributors.
+
+## Shared junction replay
+
+The first version biased a single connecting piece between two ordinary return paths. At the entrance, a fix on the approach picked the earlier join and a fix just across the junction picked the later one. The first midpoint test missed this boundary and ran without the device's previous-piece preference.
+
+The regression uses the host C core with WB_TIE and WB_BONUS and feeds each selected piece into the next fix, assuming less than five seconds between fixes. On a synthetic 200 m connector with a side street at metre 60, alternating fixes at metres 54 and 68 produced join positions 0, 200, 0, 200, 0. Removing the single-piece preference keeps all five at 0, matching ordinary recovery. The isolated path still leads to metre 200 in both travel directions. These are endpoint positions along the test road, distinct from the displayed distance.
+
+This removes the extra switch at the shared entrance. Ordinary recovery can still switch around an equal-distance midpoint. Parallel roads, incomplete access or restriction data, missed visits, and the full Lotzweg detour remain open. No live heading or departure inference.
 
 ## Bounded ride check
 
