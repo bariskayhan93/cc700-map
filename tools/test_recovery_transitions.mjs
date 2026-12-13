@@ -125,3 +125,9 @@ test('13 Dec: bollards, cycle barriers and entrances pass by the OSM default; cl
   assert.equal(findRecovery(g,req(1,3)).status,'unavailable',JSON.stringify(tags));
  }
 });
+test('13 Dec option B: a node or barrier with destination blocks Way Back, as a destination street does',()=>{
+ for(const tags of [{bicycle:'destination'},{access:'destination'},{barrier:'gate',bicycle:'destination'},{barrier:'bollard',bicycle:'destination'}]){
+  const g=graph([node(1),node(2,tags),node(3),way(10,[1,2,3])]);
+  assert.equal(findRecovery(g,req(1,3)).status,'unavailable',JSON.stringify(tags));
+ }
+});

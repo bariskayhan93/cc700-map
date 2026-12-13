@@ -90,7 +90,9 @@
 <li>It draws the first <strong>32 points</strong> again in each frame. A <code>+</code> after the distance means that the way continues.</li>
 <li>No street within 15 m, or no permitted way: no purple line. The stock red line stays.</li>
 <li>Bollards, cycle barriers and entrances are open unless a tag closes them (OSM default). Gates need <code>bicycle=yes</code>.</li>
+<li>A street, gate or node with <code>destination</code> access (&quot;Anlieger frei&quot;) is not used: the way back rides through, and</li>
 </ol>
+<p><code>destination</code> allows only traffic to a place on that street. The far map still shows the street.</p>
 <p>The page stores the links when it makes the route. When the street data for an area is incomplete, the page stores no way back for it.</p>
 <p><strong>Prefer later rejoins</strong> can skip part of the planned route on an isolated connecting road. The direction is fixed when you build the file. Shared junctions keep ordinary recovery. <strong>Count down to 7 m before isolated sharp turns</strong> moves eligible countdown targets onto the approach. Both options start off and are disabled for routes with waypoints. Rebuild and transfer the route to apply changes. See the <a href="docs/reports/navigation-field-2026-12-13.md">field checks</a>.</p>
 <h2 id="the-climb-chart">The climb chart</h2>

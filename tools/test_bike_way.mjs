@@ -42,3 +42,13 @@ assert.deepEqual(bikeWayPolicy({highway:'secondary',bicycle:'optional_sidepath'}
 assert.equal(bikeWay({highway:'service',access:'private',bicycle:'destination'}),null);
 assert.equal(bikeWay({highway:'secondary',bicycle:'use_sidepath'}),null);
 ok('optional_sidepath and destination are ways to ride');
+// Option B (13 Dec, owner): the far map draws destination streets; Way Back does not ride through them (ways and nodes).
+for (const t of [{highway:'residential',bicycle:'destination'},{highway:'residential',access:'destination'},{highway:'residential',vehicle:'destination'},
+  {highway:'residential','bicycle:forward':'destination'}]) {
+  assert.equal(bikeWay(t),'ride',JSON.stringify(t));
+  const p=bikeWayPolicy(t); assert.ok(p.reason||!p.forward,JSON.stringify(t));
+}
+assert.equal(bikeWayPolicy({highway:'residential',access:'destination'}).reason,'destination-only');
+assert.deepEqual(bikeWayPolicy({highway:'residential',access:'destination',bicycle:'yes'}),{forward:true,backward:true});
+assert.deepEqual(bikeWayPolicy({highway:'residential',motor_vehicle:'destination'}),{forward:true,backward:true});
+ok('destination: drawn on the far map, not a Way Back street (option B)');

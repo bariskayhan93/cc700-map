@@ -61,11 +61,15 @@ Ranked by risk.
 |---|---|
 | 0 | `tools/validate_local.py` runs every `tools/test_*.mjs` with a glob; run of 13 Dec: node pass, the other steps as on 4 Dec (python 264 OK, 5 skipped; historical known failures) |
 | 1 | `tools/test_far_distance.mjs`: 4,000 points per reach (1, 2, 3 km); `distanceMap` and `corridor` give the same inside answer except within 1 m of the edge |
-| 2 | One set `BIKE_ALLOWED` in `js/recovery_graph.js`, imported by `js/recovery_transitions.js`. `bicycle=destination` on a barrier still blocks (owner decision open) |
+| 2 | One set `BIKE_ALLOWED` in `js/recovery_graph.js`, imported by `js/recovery_transitions.js`. `bicycle=destination` on a barrier still blocks |
 | 4 | `js/wayback_target.js` → `tools/wayback_target_path.mjs`; `js/overpass_client.js`, `tools/test_overpass_client.mjs`, `tools/pbf_parity.mjs` removed |
 | Part 3 | Removed `tools/label_route_cover.mjs`, `measure_line_widths.py`, `wayback_draw_svg.mjs`. **Kept** `patch_loader_host.py` (`tools/test_patch_loader.py`, `tools/cc700_replay.py` import it) and `recovery_session_audit.py` (`tools/test_recovery_audit.py`): the first search missed Python imports. Study tool: far+ removed, `pre` uses `withinMap` |
 
 App cache v86. Node tests: 606 of 606 (5 Overpass tests removed, 1 border test added).
+
+Owner decision of 13 Dec, option B: `destination` (in `bicycle`, `vehicle` or `access`) closes a street for Way Back, as
+it already closed a node or barrier (`bikeWayPolicy`, reason `destination-only`). The far map still draws the street
+(`bikeWay` keeps it). This undoes the Way Back part of `39adc35`.
 
 ## Gaps
 

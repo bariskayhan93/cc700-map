@@ -136,6 +136,8 @@ with the climb chart.*
 3. It draws the first **32 points** again in each frame. A `+` after the distance means that the way continues.
 4. No street within 15 m, or no permitted way: no purple line. The stock red line stays.
 5. Bollards, cycle barriers and entrances are open unless a tag closes them (OSM default). Gates need `bicycle=yes`.
+6. A street, gate or node with `destination` access ("Anlieger frei") is not used: the way back rides through, and
+   `destination` allows only traffic to a place on that street. The far map still shows the street.
 
 The page stores the links when it makes the route. When the street data for an area is incomplete, the page stores no
 way back for it.
