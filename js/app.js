@@ -84,9 +84,10 @@ for (const [k, key] of [['wayback', 'cc700-wb2'], ['testText', 'cc700-text'], ['
     requestBuild();
   };
 }
-// 2 Dec: file size of a 50 km route, from the measured rate of the 69.8 km test route (KB/km, all layers on): way back off
-// 22.6 (full detail map), 1 km 18.0, 2 km 27.1, 3 km 35.8. A city route is about 1.75 times larger.
-const KB_PER_KM = {off: 11.6, line1k: 18.0, line2k: 27.1, line3k: 35.8};
+// 13 Dec: file size of a 50 km route, from the measured rate of the 69.8 km test route (KB/km, all layers on, after the
+// far-map border fix 12562aa): off 11.7, 1 km 16.4, 2 km 24.0, 3 km 31.0 (2 Dec: 11.6, 18.0, 27.1, 35.8). At 3 km a dense
+// city route is about 1.1 times and a rural route about 0.55 times this rate (.local/size13, 4 routes).
+const KB_PER_KM = {off: 11.7, line1k: 16.4, line2k: 24.0, line3k: 31.0};
 const reachOn = () => {                                          // the reach only with the way back; the size estimate
   $('forwardJoin').disabled = !$('wayback').checked;
   $('compareSizes').disabled = !$('wayback').checked;

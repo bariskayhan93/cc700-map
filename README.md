@@ -30,7 +30,7 @@ forest tracks with the climb chart.*
 | Points of interest | none | **S** shop, **+** church, **W** drinking water |
 | Missed a turn | a straight red line to the route | a purple line along the streets back to the route |
 | Elevation | none | a climb chart: whole route, next 3 km enlarged, climb ahead |
-| Route file, 50 km | route only | about 600 KB (way back off) to 1.8 MB (3 km reach); the page keeps every file under 4 MB |
+| Route file, 50 km | route only | about 590 KB (way back off) to 1.55 MB (3 km reach); the page keeps every file under 4 MB |
 
 ![Stock firmware on the CC700: turn card, blue route with chevrons, compass, scale and the remaining distance](docs/comparison/onelapfit-user-reference.png)
 
@@ -46,7 +46,7 @@ With the patch, the CC700 gets the navigation features of map-based bike compute
 
 The unit keeps no region map. The page puts the map and the way back into each route file:
 
-- **No map storage to manage.** A route in a new area is one file, about 900 KB for 50 km.
+- **No map storage to manage.** A route in a new area is one file, about 820 KB for 50 km.
 - **The hard work is done before the ride.** The page searches the streets when it makes the route. On the ride, the
   unit only follows stored links. It does no route search.
 - **The map is as new as your map data file.** A new cycleway is in the next route that you make.
@@ -135,6 +135,7 @@ with the climb chart.*
 2. By default it follows the stored links to the nearest route point. That point can be behind the rider.
 3. It draws the first **32 points** again in each frame. A `+` after the distance means that the way continues.
 4. No street within 15 m, or no permitted way: no purple line. The stock red line stays.
+5. Bollards, cycle barriers and entrances are open unless a tag closes them (OSM default). Gates need `bicycle=yes`.
 
 The page stores the links when it makes the route. When the street data for an area is incomplete, the page stores no
 way back for it.
@@ -158,21 +159,21 @@ See the [field checks](docs/reports/navigation-field-2026-12-13.md).
 | Part | Reach | Rule (page code) |
 |---|---|---|
 | **Detailed map** | 300 m | Main roads, rail and tram to 450 m. No area fills (the far map has them). |
-| **Far map** | to the way-back reach, 700 m with the way back off | Areas and main and minor roads, cycleways, tracks, paths and rivers. |
-| **Way-back data** | 1, 2 or 3 km | Version 4. The builder checks source coverage, encoding limits and the final map. It reduces recovery and far map reach together. |
+| **Far map** | to the way-back reach, 700 m with the way back off | Areas and main and minor roads, cycleways, tracks, paths and rivers. It is the border of the way back: with 2 km selected, both end at 2 km. |
+| **Way-back data** | 1, 2 or 3 km | Version 4. Only streets inside the far map; beyond 300 m only streets that the far map draws. A full 256 m cell drops its farthest data, not the reach of the route. The builder reduces recovery and far map reach together. |
 | **File limit** | 4,000,000 B | Starting at the selected reach, try 3 → 2 → 1 km, then the 700 m far map alone, then the native route. Keep the chart when present. |
 
 **File size of a 50 km route** (all layers on). Step 2 of the page shows the same estimate for your choice.
 
 | Way back | File | Send time (Bluetooth) |
 |---|---:|---:|
-| off (far map 700 m) | about 600 KB | about 2 min |
-| 1 km (default) | about 900 KB | about 3 min |
-| 2 km | about 1.35 MB | about 4 min |
-| 3 km | about 1.8 MB | about 5 min |
+| off (far map 700 m) | about 590 KB | about 2 min |
+| 1 km (default) | about 820 KB | about 2.5 min |
+| 2 km | about 1.2 MB | about 3.5 min |
+| 3 km | about 1.55 MB | about 4.5 min |
 
-The figures are the rates of a 70 km test route through towns and fields, scaled to 50 km (2 Dec). The 1–3 km rates are
-measured on the page; the "off" rate is from a host build. A city route is about 1.75 times larger. Bluetooth from the
+The figures are the rates of a 70 km test route through towns and fields, scaled to 50 km (host build, 13 Dec). At 3 km
+a dense city route is about 1.1 times and a rural route about 0.55 times this rate. Bluetooth from the
 page sends 5.7 KB/s (measured from a Mac, not yet from a phone); the unit checks the CRC before it keeps a file.
 
 ## Limits and known gaps
@@ -182,7 +183,9 @@ page sends 5.7 KB/s (measured from a Mac, not yet from a phone); the unit checks
 - **Turns on noisy or sparse tracks** can give a missed or a false prompt (noisy GPS recordings, planner exports with
   few points).
 - **The way-back line** needs a street within 15 m and complete street data for the area. Forest tracks without a
-  bicycle tag are not in the way-back data.
+  bicycle tag are not in the way-back data. On 11 test routes at 3 km, 91.7 % of the rideable streets within the reach
+  have a line (host study, [report](docs/reports/wayback-coverage-loss-2026-12-13.md)); the rest are mostly streets
+  behind gates, in private areas or with no connection to the route.
 - **The phone preview** is near the unit, not the same: it uses the phone's fonts and smooth lines.
 
 ## The patch

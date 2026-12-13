@@ -24,6 +24,19 @@ Per route (covered %, production): D2 83.9, D3 90.3, Burg 93.4, 70 km 92.7, Home
 2200 m North 91.9, dense 92.5, urban 90.2, rural 96.9, Lotzweg 77.4. Files: D2 507 → 536 KB, 70 km 1,920 → 2,084 KB,
 urban 2,170 → 2,265 KB. Far-map build 0.4–3.3 s per route on the PC. Tests: 610 of 610 pass.
 
+Whole route files, before (13 Dec 19:5x, `.local/size13/*.log`) and after (`*.after.log`, same OSM caches), bytes as
+the page writes them. Way back off does not change.
+
+| Route | km | 1 km reach | 2 km reach | 3 km reach | 3 km KB/km |
+|---|---:|---:|---:|---:|---:|
+| dense | 43.6 | 921,600 → 954,368 (+3.6 %) | 1,249,280 → 1,302,528 (+4.3 %) | 1,462,272 → 1,531,904 (+4.8 %) | 35.1 |
+| 70 km | 69.8 | 1,093,632 → 1,142,784 (+4.5 %) | 1,536,000 → 1,671,168 (+8.8 %) | 1,990,656 → 2,162,688 (+8.6 %) | 31.0 |
+| rural | 87.1 | 819,200 → 835,584 (+2.0 %) | 1,101,824 → 1,146,880 (+4.1 %) | 1,384,448 → 1,449,984 (+4.7 %) | 16.6 |
+| urban | 102.6 | 1,683,456 → 1,724,416 (+2.4 %) | 1,957,888 → 2,027,520 (+3.6 %) | 2,207,744 → 2,306,048 (+4.5 %) | 22.5 |
+
+Longest route under the 4,000,000 B guard at 3 km (linear): dense 114 km, 70 km route 129 km, urban 178 km, rural 240 km.
+The page estimate (`js/app.js` KB_PER_KM) now uses the 70 km rates of this table.
+
 Still open: no ride check; the forest-track exit gap and disconnected areas within 1 km (step 5 below).
 
 Host study only. No firmware, device, BLE or ride. Tool: [`tools/access_loss_study.mjs`](../../tools/access_loss_study.mjs).
